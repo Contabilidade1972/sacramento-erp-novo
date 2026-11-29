@@ -1,4 +1,4 @@
-// POST /api/esocial  { acao: 'previa_s1000' | 'previa_s1010', cliente_id, class_trib? }
+// POST /api/esocial  { acao: 'previa_s1000' | 'previa_s1010' | 'previa_s2200', cliente_id, class_trib? }
 // Monta o XML do S-1000 (informacoes do empregador) para CONFERENCIA. Nada e enviado ao governo.
 // O envio ao ambiente de testes (producao restrita) sera uma etapa separada, com a senha do certificado.
 const B = require('./_banco');
@@ -60,6 +60,18 @@ module.exports = async function (req, res) {
         return { rubrica: r.cod, descricao: r.dsc, id: x.id, xml: x.xml };
       });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', evento: 'S-1010', razao_social: emp.razao_social, eventos: eventos });
+    }
+    if (acao === 'previa_s2200') {
+      // Pre-visualizacao com dados FICTICIOS de teste (nenhuma pessoa real, nada e enviado).
+      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj', { service: true });
+      const emp = Array.isArray(rows) ? rows[0] : null;
+      if (!emp || !emp.cnpj) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
+      const a = E.montarS2200({ cnpj: emp.cnpj, ambiente: 2, seq: 1, trabalhador: E.TESTE_TRABALHADOR,
+        vinculo: { matricula: 'TESTE001', dtAdm: '2026-12-01', cnpjSindicato: '00000000000191', cargo: 'ANALISTA DE TESTE', cbo: '252105', salario: 3000 } });
+      const t = E.montarS2300({ cnpj: emp.cnpj, ambiente: 2, seq: 2, trabalhador: E.TESTE_TRABALHADOR, vinculo: { dtInicio: '2026-12-01', codCateg: '701' } });
+      return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: [
+        { rubrica: 'S-2200', descricao: 'Admissao (CLT) - dados ficticios de teste', id: a.id, xml: a.xml },
+        { rubrica: 'S-2300', descricao: 'Trabalhador sem vinculo (autonomo) - dados ficticios de teste', id: t.id, xml: t.xml } ] });
     }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {

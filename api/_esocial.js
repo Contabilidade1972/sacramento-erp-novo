@@ -5,6 +5,8 @@ var nfse = require('./_nfse_nacional.js');
 
 var NS_S1000 = 'http://www.esocial.gov.br/schema/evt/evtInfoEmpregador/v_S_01_03_00';
 var NS_S1010 = 'http://www.esocial.gov.br/schema/evt/evtTabRubrica/v_S_01_03_00';
+var NS_S2200 = 'http://www.esocial.gov.br/schema/evt/evtAdmissao/v_S_01_03_00';
+var NS_S2300 = 'http://www.esocial.gov.br/schema/evt/evtTSVInicio/v_S_01_03_00';
 var C14N = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315';
 
 function so(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
@@ -80,6 +82,78 @@ function montarS1010(dados, r) {
   return { id: id, xml: x };
 }
 
+
+// ---- Trabalhador (comum ao S-2200 e S-2300) ----
+function blocoTrabalhador(t) {
+  var x = '<trabalhador>';
+  x += tag('cpfTrab', so(t.cpf)) + tag('nmTrab', t.nome) + tag('sexo', t.sexo) + tag('racaCor', t.racaCor);
+  if (t.estCiv) x += tag('estCiv', t.estCiv);
+  x += tag('grauInstr', t.grauInstr);
+  x += '<nascimento>' + tag('dtNascto', t.dtNascto) + tag('paisNascto', '105') + tag('paisNac', '105') + '</nascimento>';
+  var e = t.endereco;
+  x += '<endereco><brasil>';
+  if (e.tpLograd) x += tag('tpLograd', e.tpLograd);
+  x += tag('dscLograd', e.logradouro) + tag('nrLograd', e.numero);
+  if (e.complemento) x += tag('complemento', e.complemento);
+  if (e.bairro) x += tag('bairro', e.bairro);
+  x += tag('cep', so(e.cep)) + tag('codMunic', e.codMunic) + tag('uf', e.uf) + '</brasil></endereco>';
+  if (t.fone || t.email) {
+    x += '<contato>' + (t.fone ? tag('fonePrinc', so(t.fone)) : '') + (t.email ? tag('emailPrinc', t.email) : '') + '</contato>';
+  }
+  x += '</trabalhador>';
+  return x;
+}
+function cabecalhoEvento(nome, ns, cnpj, dados) {
+  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var amb = Number(dados.ambiente) === 1 ? 1 : 2;
+  var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + ns + '"><' + nome + ' Id="' + id + '">';
+  x += '<ideEvento>' + tag('indRetif', 1) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
+  x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
+  return { id: id, x: x };
+}
+
+// S-2200 - cadastramento inicial do vinculo e admissao (CLT). d.trabalhador + d.vinculo
+function montarS2200(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-2200.');
+  var c = cabecalhoEvento('evtAdmissao', NS_S2200, cnpj, dados);
+  var v = dados.vinculo, x = c.x;
+  x += blocoTrabalhador(dados.trabalhador);
+  x += '<vinculo>' + tag('matricula', v.matricula) + tag('tpRegTrab', 1) + tag('tpRegPrev', 1) + tag('cadIni', 'S');
+  x += '<infoRegimeTrab><infoCeletista>' + tag('dtAdm', v.dtAdm) + tag('tpAdmissao', 1) + tag('indAdmissao', 1);
+  x += tag('tpRegJor', 1) + tag('natAtividade', 1) + tag('cnpjSindCategProf', so(v.cnpjSindicato));
+  x += '<FGTS>' + tag('dtOpcFGTS', v.dtAdm) + '</FGTS>';
+  x += '</infoCeletista></infoRegimeTrab>';
+  x += '<infoContrato>' + tag('nmCargo', v.cargo) + tag('CBOCargo', v.cbo) + tag('codCateg', v.codCateg || '101');
+  x += '<remuneracao>' + tag('vrSalFx', Number(v.salario).toFixed(2)) + tag('undSalFixo', 5) + '</remuneracao>';
+  x += '<duracao>' + tag('tpContr', 1) + '</duracao>';
+  x += '<localTrabalho><localTrabGeral>' + tag('tpInsc', 1) + tag('nrInsc', cnpj) + '</localTrabGeral></localTrabalho>';
+  x += '<horContratual>' + tag('qtdHrsSem', 44) + tag('tpJornada', 2) + tag('tmpParc', 0) + tag('dscJorn', v.jornada || 'Segunda a sexta, 8h48 por dia') + '</horContratual>';
+  x += '</infoContrato></vinculo>';
+  x += '</evtAdmissao></eSocial>';
+  return { id: c.id, xml: x };
+}
+
+// S-2300 - trabalhador sem vinculo de emprego/estatutario (autonomo etc.)
+function montarS2300(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-2300.');
+  var c = cabecalhoEvento('evtTSVInicio', NS_S2300, cnpj, dados);
+  var v = dados.vinculo, x = c.x;
+  x += blocoTrabalhador(dados.trabalhador);
+  x += '<infoTSVInicio>' + tag('cadIni', 'S') + tag('codCateg', v.codCateg || '701') + tag('dtInicio', v.dtInicio) + '</infoTSVInicio>';
+  x += '</evtTSVInicio></eSocial>';
+  return { id: c.id, xml: x };
+}
+
+// Dados FICTICIOS para teste (ambiente de producao restrita). Nada disto e pessoa real.
+var TESTE_TRABALHADOR = {
+  cpf: '52998224725', nome: 'MARIA TESTE DA SILVA', sexo: 'F', racaCor: 6, estCiv: 1, grauInstr: '09',
+  dtNascto: '1990-05-15',
+  endereco: { tpLograd: 'R', logradouro: 'RUA DE TESTE', numero: '100', bairro: 'CENTRO', cep: '30110000', codMunic: '3106200', uf: 'MG' },
+  fone: '31999990000', email: 'teste@exemplo.com.br'
+};
+
 // Assina o evento (RSA-SHA256, enveloped, c14n) e devolve o XML assinado.
 // cred = retorno de abrirPfx: { keyPem, certPem }
 function assinarEvento(xml, id, cred) {
@@ -97,8 +171,8 @@ function assinarEvento(xml, id, cred) {
     transforms: ['http://www.w3.org/2000/09/xmldsig#enveloped-signature', C14N],
     digestAlgorithm: 'http://www.w3.org/2001/04/xmlenc#sha256'
   });
-  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + (xml.indexOf('<evtTabRubrica') > -1 ? 'evtTabRubrica' : 'evtInfoEmpregador') + "']", action: 'after' } });
+  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + (xml.indexOf('<evtTabRubrica') > -1 ? 'evtTabRubrica' : xml.indexOf('<evtAdmissao') > -1 ? 'evtAdmissao' : xml.indexOf('<evtTSVInicio') > -1 ? 'evtTSVInicio' : 'evtInfoEmpregador') + "']", action: 'after' } });
   return sig.getSignedXml();
 }
 
-module.exports = { montarS1000: montarS1000, montarS1010: montarS1010, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+module.exports = { montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
