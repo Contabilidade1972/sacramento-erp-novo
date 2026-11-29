@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>eSocial — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-print.js"></script>
+    <script src="erp-core.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --secondary: #1e3a8a;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text-main: #0f172a;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+        }
+
+        body:not(.usuario-master) .empresa-selector {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+
+        .site-header {
+            background: var(--secondary); color: #fff; padding: 14px 30px; display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 1000;
+        }
+        .site-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
+        .brand-logo-box { width: 38px; height: 38px; background: linear-gradient(135deg, #3b82f6, #2563eb); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
+        .brand-info h1 { font-size: 15px; font-weight: 800; letter-spacing: -0.5px; }
+        .brand-info span { font-size: 9px; color: #93c5fd; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+
+        .site-nav-right { display: flex; align-items: center; gap: 14px; }
+        .empresa-selector { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 6px 10px; }
+        .empresa-selector select { border: none; background: transparent; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer; outline: none; }
+        .empresa-selector select option { color: #000; }
+        .user-box { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #fff; }
+        .btn-header-acao { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; transition: 0.2s; }
+        .btn-header-acao:hover { background: rgba(255,255,255,0.2); }
+        .page-toolbar { display: flex; justify-content: flex-start; align-items: center; margin-bottom: -10px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; transition: background 0.2s; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-sair { background: #dc2626; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .btn-sair:hover { background: #b91c1c; }
+
+        /* MENU DE ABAS INTERNO DE CADASTROS & ESTRUTURA (GARANTIDO NO TOPO) */
+        .sub-nav-bar { background: #fff; border-bottom: 1px solid var(--border); padding: 0 30px; display: flex; gap: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.01); position: sticky; top: 67px; z-index: 999; }
+        .sub-nav-item { padding: 12px 16px; font-size: 13px; font-weight: 700; color: var(--text-light); text-decoration: none; border-bottom: 3px solid transparent; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; }
+        .sub-nav-item:hover { color: var(--primary); }
+        .sub-nav-item.ativo { color: var(--primary); border-bottom-color: var(--primary); }
+
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 24px; }
+
+        .page-title { font-size: 20px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 2px; }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-header { font-size: 15px; font-weight: 700; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 4px; display: block; text-transform: uppercase; }
+        .form-control { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 13px; font-family: inherit; margin-bottom: 12px; background: var(--bg); color: var(--text-main); outline: none; }
+        .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); background: #fff; }
+
+        .btn-primary { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        
+        .btn-secondary { background: var(--bg); color: var(--text-main); border: 1.5px solid var(--border); padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .btn-secondary:hover { background: var(--card); border-color: var(--primary); }
+
+        .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+        .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; background: var(--bg); padding: 16px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 16px; }
+
+        .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; display: inline-block; }
+        .b-ativo { background: #dcfce7; color: #166534; }
+        .b-manutencao { background: #fef3c7; color: #92400e; }
+        .b-baixado { background: #fee2e2; color: #991b1b; }
+
+        .analitica-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .analitica-table th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); }
+        .analitica-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text-main); vertical-align: middle; }
+        .analitica-table tbody tr:hover { background: #f8fafc; }
+        .analitica-table tfoot td { background: #f1f5f9; padding: 12px 14px; font-weight: 800; border-top: 2px solid var(--border); color: var(--secondary); }
+
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 4000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 8px; color: #fff; font-size: 13px; font-weight: 500; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.08); display: flex; align-items: center; gap: 10px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .empty-state { font-size: 13px; color: var(--text-light); padding: 20px; text-align: center; }
+
+        footer { text-align: center; padding: 24px; font-size: 12px; color: var(--text-light); border-top: 1px solid var(--border); background: var(--card); margin-top: auto; }
+
+    
+        .b-emitida { background: #dcfce7; color: #166534; }
+        .b-pendente { background: #fef3c7; color: #92400e; }
+        .b-cancelada { background: #fee2e2; color: #991b1b; }
+        .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; background: var(--bg); padding: 16px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 16px; }
+        .nota-cancelada td { color: var(--text-light); text-decoration: line-through; }
+        .nota-cancelada td:last-child, .nota-cancelada td:nth-child(5) { text-decoration: none; }
+    </style>
+<style>
+.cards-res { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+.card-res { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+.card-res .n { font-size:26px; font-weight:800; color:var(--secondary); line-height:1.1; }
+.card-res .t { font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-light); margin-top:4px; }
+.card-res.venc .n { color:#b91c1c; } .card-res.crit .n { color:#c2410c; } .card-res.aten .n { color:#b45309; } .card-res.ok .n { color:#15803d; }
+.b-venc { background:#fee2e2; color:#991b1b; } .b-crit { background:#ffedd5; color:#9a3412; } .b-aten { background:#fef3c7; color:#92400e; } .b-ok { background:#dcfce7; color:#166534; } .b-inat { background:#e2e8f0; color:#475569; }
+.faixa-alerta { border-radius:12px; padding:14px 16px; font-size:13px; line-height:1.6; border:1px solid; }
+.faixa-alerta.vermelha { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+.faixa-alerta.laranja { background:#fff7ed; border-color:#fed7aa; color:#9a3412; }
+.import-box { background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:12px; color:#1e3a8a; }
+.form-row { grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
+.b-cofre { background:#dbeafe; color:#1e40af; margin-left:6px; }
+.modal-fundo { position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:5000; display:none; align-items:center; justify-content:center; padding:16px; }
+.modal-caixa { background:#fff; border-radius:16px; padding:24px; max-width:520px; width:100%; box-shadow:0 20px 50px rgba(0,0,0,.25); }
+.modal-caixa h3 { color:var(--secondary); font-size:16px; margin-bottom:6px; }
+.modal-caixa p { font-size:12px; color:var(--text-light); line-height:1.6; margin-bottom:14px; }
+.modal-msg { font-size:13px; font-weight:600; margin-bottom:10px; }
+</style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+
+<header class="site-header">
+    <a href="index.html" class="site-brand">
+        <div class="brand-logo-box"><i class="fas fa-cube"></i></div>
+        <div class="brand-info">
+            <h1>Sacramento ERP</h1>
+            <span>Portal Corporativo</span>
+        </div>
+    </a>
+    <div class="site-nav-right">
+        <div class="empresa-selector" id="boxSeletorEmpresa">
+            <i class="fas fa-building" style="color: #93c5fd;"></i>
+            <select id="selectEmpresa" onchange="trocarEmpresa()"></select>
+        </div>
+        <a href="index.html" class="btn-header-acao"><i class="fas fa-home"></i> Início</a>
+        <div class="user-box">
+            <i class="fas fa-user-circle" style="font-size: 16px; color: #93c5fd;"></i>
+            <span id="userName">Usuário</span>
+        </div>
+        <button class="btn-sair" onclick="sair()"><i class="fas fa-sign-out-alt"></i> Sair</button>
+    </div>
+</header>
+<main style="max-width:1000px;margin:24px auto;padding:0 16px;font-family:Inter,sans-serif">
+<h2 style="margin:0 0 4px"><i class="fas fa-landmark"></i> eSocial — Eventos</h2>
+<p style="color:#64748b;margin:0 0 16px">Ambiente: <b>produção restrita (testes)</b>. Nada é enviado ao governo nesta tela: ela só gera e mostra a prévia do evento.</p>
+<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px">
+<h3 style="margin:0 0 8px">S-1000 — Informações do empregador</h3>
+<label style="font-size:13px;color:#475569">Classificação tributária (classTrib)</label><br>
+<select id="classTrib" style="padding:8px;margin:4px 0 12px;border:1px solid #cbd5e1;border-radius:8px"><option value="01">01 - Simples Nacional (INSS dentro do DAS)</option><option value="02">02 - Simples Nacional com CPP à parte</option><option value="03">03 - Simples Nacional com CPP à parte (Anexo IV)</option></select><br>
+<button id="btnPrevia" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar prévia do S-1000</button>
+<span id="msg" style="margin-left:12px;color:#64748b"></span>
+<div id="res" style="display:none;margin-top:16px">
+<div id="info" style="margin-bottom:8px;font-weight:600"></div>
+<textarea id="xml" readonly style="width:100%;height:340px;font-family:monospace;font-size:12px;border:1px solid #cbd5e1;border-radius:8px;padding:8px"></textarea>
+<div style="margin-top:8px"><button id="btnCopiar" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">Copiar XML</button> <button id="btnBaixar" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">Baixar XML</button></div>
+</div></div></main><script>
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+async function previa(){
+ var m=document.getElementById('msg');m.textContent='Gerando...';
+ try{
+  var s=await sb.auth.getSession();var tk=s&&s.data&&s.data.session&&s.data.session.access_token;
+  if(!tk)throw new Error('Sessão expirada. Entre novamente.');
+  var r=await fetch('/api/esocial',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify({acao:'previa_s1000',cliente_id:window.clienteIdAtual(),class_trib:document.getElementById('classTrib').value})});
+  var j=await r.json();
+  if(!j||!j.ok)throw new Error((j&&(j.erro||j.error))||('Erro '+r.status));
+  document.getElementById('info').textContent=j.razao_social+' — evento '+j.evento+' — '+j.ambiente+' — Id '+j.id;
+  document.getElementById('xml').value=j.xml;window.__xml=j;
+  document.getElementById('res').style.display='block';m.textContent='Pronto.';
+ }catch(e){m.textContent='Erro: '+e.message}
+}
+document.getElementById('btnPrevia').onclick=previa;
+document.getElementById('btnCopiar').onclick=function(){navigator.clipboard.writeText(document.getElementById('xml').value);document.getElementById('msg').textContent='XML copiado.'};
+document.getElementById('btnBaixar').onclick=function(){var j=window.__xml;if(!j)return;var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.xml],{type:'application/xml'}));a.download='S-1000_'+j.id+'.xml';a.click()};
+function inicializarPagina(){var u=window.obterUsuario&&window.obterUsuario();if(!u||!u.email){location.href='login.html';return}var un=document.getElementById('userName');if(un)un.textContent=u.nome||u.email}
+window.onload=inicializarPagina;
+</script>
+<button class="ocultar-print" onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
+    <i class="fas fa-question"></i>
+</button>
+<script src="erp-core.js"></script>
+</body>
+</html>
