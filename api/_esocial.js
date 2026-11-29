@@ -7,6 +7,7 @@ var NS_S1000 = 'http://www.esocial.gov.br/schema/evt/evtInfoEmpregador/v_S_01_03
 var NS_S1010 = 'http://www.esocial.gov.br/schema/evt/evtTabRubrica/v_S_01_03_00';
 var NS_S2200 = 'http://www.esocial.gov.br/schema/evt/evtAdmissao/v_S_01_03_00';
 var NS_S2300 = 'http://www.esocial.gov.br/schema/evt/evtTSVInicio/v_S_01_03_00';
+var NS_S1200 = 'http://www.esocial.gov.br/schema/evt/evtRemun/v_S_01_03_00';
 var C14N = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315';
 
 function so(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
@@ -128,7 +129,7 @@ function montarS2200(dados) {
   x += '<remuneracao>' + tag('vrSalFx', Number(v.salario).toFixed(2)) + tag('undSalFixo', 5) + '</remuneracao>';
   x += '<duracao>' + tag('tpContr', 1) + '</duracao>';
   x += '<localTrabalho><localTrabGeral>' + tag('tpInsc', 1) + tag('nrInsc', cnpj) + '</localTrabGeral></localTrabalho>';
-  x += '<horContratual>' + tag('qtdHrsSem', 44) + tag('tpJornada', 2) + tag('tmpParc', 0) + tag('dscJorn', v.jornada || 'Segunda a sexta, 8h48 por dia') + '</horContratual>';
+  x += '<horContratual>' + tag('qtdHrsSem', (v.horasSemana || jornadaVigente(v.dtAdm).horasSemana)) + tag('tpJornada', 2) + tag('tmpParc', 0) + tag('dscJorn', v.jornada || ('Segunda a sexta, ' + (v.horasSemana || jornadaVigente(v.dtAdm).horasSemana) + ' horas semanais')) + '</horContratual>';
   x += '</infoContrato></vinculo>';
   x += '</evtAdmissao></eSocial>';
   return { id: c.id, xml: x };
@@ -154,6 +155,38 @@ var TESTE_TRABALHADOR = {
   fone: '31999990000', email: 'teste@exemplo.com.br'
 };
 
+
+// Jornada semanal maxima vigente em uma data (EC 141/2026): 44h ate 15/12/2026, 42h ate 15/12/2027, depois 40h.
+// divisor do salario-hora = horas semanais x 5 (220, 210, 200).
+function jornadaVigente(dataISO) {
+  var d = String(dataISO || '').slice(0, 10);
+  var h = d < '2026-12-16' ? 44 : (d < '2027-12-16' ? 42 : 40);
+  return { horasSemana: h, divisor: h * 5 };
+}
+
+// S-1200 - remuneracao do trabalhador vinculado ao RGPS (apuracao mensal).
+// dados: { cnpj, ambiente, perApur 'AAAA-MM', seq, quando, cpf, codCateg, matricula, codLotacao, itens: [{cod, valor}] }
+function montarS1200(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1200.');
+  if (!/^\d{4}-\d{2}$/.test(dados.perApur || '')) throw new Error('Periodo de apuracao deve ser AAAA-MM.');
+  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var amb = Number(dados.ambiente) === 1 ? 1 : 2;
+  var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + NS_S1200 + '"><evtRemun Id="' + id + '">';
+  x += '<ideEvento>' + tag('indRetif', 1) + tag('indApuracao', 1) + tag('perApur', dados.perApur) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
+  x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
+  x += '<ideTrabalhador>' + tag('cpfTrab', so(dados.cpf)) + '</ideTrabalhador>';
+  x += '<dmDev>' + tag('ideDmDev', dados.ideDmDev || 'DM001') + tag('codCateg', dados.codCateg || '101');
+  x += '<infoPerApur><ideEstabLot>' + tag('tpInsc', 1) + tag('nrInsc', cnpj) + tag('codLotacao', dados.codLotacao || 'LOT01');
+  x += '<remunPerApur>' + tag('matricula', dados.matricula);
+  (dados.itens || []).forEach(function (it) {
+    x += '<itensRemun>' + tag('codRubr', it.cod) + tag('ideTabRubr', 'TAB01') + tag('vrRubr', Number(it.valor).toFixed(2)) + '</itensRemun>';
+  });
+  x += '</remunPerApur></ideEstabLot></infoPerApur></dmDev>';
+  x += '</evtRemun></eSocial>';
+  return { id: id, xml: x };
+}
+
 // Assina o evento (RSA-SHA256, enveloped, c14n) e devolve o XML assinado.
 // cred = retorno de abrirPfx: { keyPem, certPem }
 function assinarEvento(xml, id, cred) {
@@ -171,8 +204,8 @@ function assinarEvento(xml, id, cred) {
     transforms: ['http://www.w3.org/2000/09/xmldsig#enveloped-signature', C14N],
     digestAlgorithm: 'http://www.w3.org/2001/04/xmlenc#sha256'
   });
-  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + (xml.indexOf('<evtTabRubrica') > -1 ? 'evtTabRubrica' : xml.indexOf('<evtAdmissao') > -1 ? 'evtAdmissao' : xml.indexOf('<evtTSVInicio') > -1 ? 'evtTSVInicio' : 'evtInfoEmpregador') + "']", action: 'after' } });
+  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + (xml.indexOf('<evtTabRubrica') > -1 ? 'evtTabRubrica' : xml.indexOf('<evtAdmissao') > -1 ? 'evtAdmissao' : xml.indexOf('<evtTSVInicio') > -1 ? 'evtTSVInicio' : xml.indexOf('<evtRemun') > -1 ? 'evtRemun' : 'evtInfoEmpregador') + "']", action: 'after' } });
   return sig.getSignedXml();
 }
 
-module.exports = { montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+module.exports = { montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
