@@ -1,0 +1,56 @@
+// POST /api/esocial  { acao: 'previa_s1000', cliente_id, class_trib? }
+// Monta o XML do S-1000 (informacoes do empregador) para CONFERENCIA. Nada e enviado ao governo.
+// O envio ao ambiente de testes (producao restrita) sera uma etapa separada, com a senha do certificado.
+const B = require('./_banco');
+const E = require('./_esocial');
+
+function resp(res, code, obj) {
+  res.statusCode = code;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(obj));
+}
+function lerCorpo(req) {
+  return new Promise(function (resolve, reject) {
+    if (req.body && typeof req.body === 'object') return resolve(req.body);
+    let s = '';
+    req.on('data', function (d) { s += d; if (s.length > 100000) { reject(new Error('Corpo grande demais.')); req.destroy(); } });
+    req.on('end', function () { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(new Error('Pedido inválido.')); } });
+    req.on('error', reject);
+  });
+}
+const limpa = function (s) { return String(s == null ? '' : s).trim(); };
+
+module.exports = async function (req, res) {
+  try {
+    if (req.method !== 'POST') return resp(res, 405, { ok: false, erro: 'Use POST.' });
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (!token) return resp(res, 401, { ok: false, erro: 'Faça login novamente.' });
+    const b = await lerCorpo(req);
+    const acao = limpa(b.acao);
+    const cid = parseInt(b.cliente_id, 10);
+    if (!cid) return resp(res, 400, { ok: false, erro: 'Empresa não informada.' });
+    if (!(await B.podeGerir(token, cid))) return resp(res, 403, { ok: false, erro: 'Somente o administrador da empresa pode gerar eventos do eSocial.' });
+
+    if (acao === 'previa_s1000') {
+      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura', { service: true });
+      const emp = Array.isArray(rows) ? rows[0] : null;
+      if (!emp || !emp.cnpj) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
+      const ab = limpa(emp.data_abertura).slice(0, 7);
+      const ini = /^\d{4}-\d{2}$/.test(ab) ? ab : '';
+      if (!ini) return resp(res, 400, { ok: false, erro: 'Cadastre a data de abertura da empresa.' });
+      const r = E.montarS1000({
+        cnpj: emp.cnpj,
+        ambiente: 2, // sempre producao restrita (testes) nesta etapa
+        iniValid: ini,
+        classTrib: limpa(b.class_trib) || '01',
+        indPorte: true
+      });
+      return resp(res, 200, { ok: true, ambiente: 'producao_restrita', evento: 'S-1000', id: r.id, razao_social: emp.razao_social, xml: r.xml });
+    }
+    return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
+  } catch (e) {
+    return resp(res, 500, { ok: false, erro: String((e && e.message) || e).slice(0, 300) });
+  }
+};
