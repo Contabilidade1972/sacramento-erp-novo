@@ -166,7 +166,39 @@
 <textarea id="xml" readonly style="width:100%;height:340px;font-family:monospace;font-size:12px;border:1px solid #cbd5e1;border-radius:8px;padding:8px"></textarea>
 <div style="margin-top:8px"><button id="btnCopiar" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">Copiar XML</button> <button id="btnBaixar" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">Baixar XML</button></div>
 </div></div></main><script>
-function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+
+const sb = window.supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co','sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+
+function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+window.obterUsuario = function(){ try { const s = localStorage.getItem('usuarioLogado'); if (s) return JSON.parse(s); } catch(e) {} return null; };
+window.ehMaster = function(){ const u = window.obterUsuario(); return !!(u && u.email && u.email.toLowerCase().trim() === EMAIL_MASTER.toLowerCase().trim()); };
+window.clienteIdAtual = function(){
+    const u = window.obterUsuario(); if (!u) return null;
+    if (window.ehMaster()) { try { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); } catch(e) {} return u.cliente_id ? parseInt(u.cliente_id) : 1; }
+    return u.cliente_id ? parseInt(u.cliente_id) : null;
+};
+window.trocarEmpresa = function(){ const s = document.getElementById('selectEmpresa'); if (!s) return; localStorage.setItem('empresaSelecionada', String(s.value)); location.reload(); };
+window.sair = function(){ if (confirm('Deseja realmente sair?')) { localStorage.removeItem('usuarioLogado'); localStorage.removeItem('empresaSelecionada'); location.href = 'login.html'; } };
+function toast(msg, type){
+    type = type || 'success';
+    var c = document.getElementById('toastContainer'), x = document.createElement('div');
+    if (!c) { c = document.createElement('div'); c.id = 'toastContainer'; c.style.cssText = 'position:fixed;top:20px;right:20px;z-index:4000;display:flex;flex-direction:column;gap:8px'; document.body.appendChild(c); }
+    x.className = 'toast ' + type; x.innerHTML = '<i class="fas fa-info-circle"></i> ' + esc(msg);
+    c.appendChild(x); setTimeout(function(){ x.remove(); }, 3500);
+}
+function parseValorBR(v){ var s = String(v == null ? '' : v).trim().replace(/[R$\s]/g,''); if (!s) return 0; if (s.indexOf(',') > -1) s = s.replace(/\./g,'').replace(',','.'); var n = parseFloat(s); return isNaN(n) ? 0 : n; }
+function formatarCampoMoeda(el){ if (el.value.trim() === '') { el.value = ''; return; } el.value = parseValorBR(el.value).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtBR(n){ return (Number(n) || 0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtDoc(v){
+    var n = String(v || '').replace(/\D/g, '');
+    if (n.length === 14) return n.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+    if (n.length === 11) return n.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+    return v || '—';
+}
+function fmtDataHora(d){ if (!d) return '—'; var x = new Date(d); return isNaN(x) ? '—' : x.toLocaleDateString('pt-BR') + ' ' + x.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); }
+
+
 async function previa(){
  var m=document.getElementById('msg');m.textContent='Gerando...';
  try{
