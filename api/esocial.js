@@ -1,4 +1,4 @@
-// POST /api/esocial  { acao: 'previa_s1000', cliente_id, class_trib? }
+// POST /api/esocial  { acao: 'previa_s1000' | 'previa_s1010', cliente_id, class_trib? }
 // Monta o XML do S-1000 (informacoes do empregador) para CONFERENCIA. Nada e enviado ao governo.
 // O envio ao ambiente de testes (producao restrita) sera uma etapa separada, com a senha do certificado.
 const B = require('./_banco');
@@ -48,6 +48,18 @@ module.exports = async function (req, res) {
         indPorte: true
       });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', evento: 'S-1000', id: r.id, razao_social: emp.razao_social, xml: r.xml });
+    }
+    if (acao === 'previa_s1010') {
+      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura', { service: true });
+      const emp = Array.isArray(rows) ? rows[0] : null;
+      if (!emp || !emp.cnpj) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
+      const ab = limpa(emp.data_abertura).slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(ab)) return resp(res, 400, { ok: false, erro: 'Cadastre a data de abertura da empresa.' });
+      const eventos = E.RUBRICAS_BASE.map(function (r, i) {
+        const x = E.montarS1010({ cnpj: emp.cnpj, ambiente: 2, iniValid: ab, seq: i + 1 }, r);
+        return { rubrica: r.cod, descricao: r.dsc, id: x.id, xml: x.xml };
+      });
+      return resp(res, 200, { ok: true, ambiente: 'producao_restrita', evento: 'S-1010', razao_social: emp.razao_social, eventos: eventos });
     }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {
