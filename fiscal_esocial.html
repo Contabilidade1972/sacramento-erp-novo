@@ -172,6 +172,13 @@
 <button id="btnPrevia10" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar prévia do S-1010</button>
 <span id="msg10" style="margin-left:12px;color:#64748b"></span>
 <div id="res10" style="display:none;margin-top:16px"></div>
+</div>
+<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px">
+<h3 style="margin:0 0 4px">S-2200 e S-2300 — Admissão e trabalhador sem vínculo</h3>
+<p style="color:#64748b;margin:0 0 10px;font-size:13px">Prévia com <b>dados fictícios de teste</b> (nenhuma pessoa real). Serve para validar o formato do evento.</p>
+<button id="btnPrevia22" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar prévia do S-2200 / S-2300</button>
+<span id="msg22" style="margin-left:12px;color:#64748b"></span>
+<div id="res22" style="display:none;margin-top:16px"></div>
 </div></main><script>
 
 const sb = window.supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co','sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
@@ -235,6 +242,23 @@ async function previa10(){
  }catch(e){m.textContent='Erro: '+e.message}
 }
 document.getElementById('btnPrevia10').onclick=previa10;
+async function previa22(){
+ var m=document.getElementById('msg22');m.textContent='Gerando...';
+ try{
+  var s=await sb.auth.getSession();var tk=s&&s.data&&s.data.session&&s.data.session.access_token;
+  if(!tk)throw new Error('Sessão expirada. Entre novamente.');
+  var r=await fetch('/api/esocial',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify({acao:'previa_s2200',cliente_id:window.clienteIdAtual()})});
+  var j=await r.json();
+  if(!j||!j.ok)throw new Error((j&&(j.erro||j.error))||('Erro '+r.status));
+  window.__x22=j;var h='';
+  j.eventos.forEach(function(e,i){h+='<div style="margin-bottom:12px"><b>'+esc(e.rubrica)+' — '+esc(e.descricao)+'</b><textarea readonly style="width:100%;height:150px;font-family:monospace;font-size:12px;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-top:4px">'+esc(e.xml)+'</textarea><button data-i="'+i+'" class="bx22" style="padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">Baixar XML</button></div>'});
+  var d=document.getElementById('res22');d.innerHTML=h;d.style.display='block';
+  d.querySelectorAll('.bx22').forEach(function(b){b.onclick=function(){var e=window.__x22.eventos[b.getAttribute('data-i')];var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([e.xml],{type:'application/xml'}));a.download=e.rubrica+'_teste.xml';a.click()}});
+  m.textContent='Pronto: '+j.eventos.length+' eventos.';
+ }catch(e){m.textContent='Erro: '+e.message}
+}
+document.getElementById('btnPrevia22').onclick=previa22;
+
 document.getElementById('btnPrevia').onclick=previa;
 document.getElementById('btnCopiar').onclick=function(){navigator.clipboard.writeText(document.getElementById('xml').value);document.getElementById('msg').textContent='XML copiado.'};
 document.getElementById('btnBaixar').onclick=function(){var j=window.__xml;if(!j)return;var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.xml],{type:'application/xml'}));a.download='S-1000_'+j.id+'.xml';a.click()};
