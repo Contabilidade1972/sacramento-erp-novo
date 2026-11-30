@@ -45,7 +45,7 @@ module.exports = async function (req, res) {
         ambiente: 2, // sempre producao restrita (testes) nesta etapa
         iniValid: ini,
         classTrib: limpa(b.class_trib) || '01',
-        indPorte: true
+        indPorte: false, indOptRegEletron: 0
       });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', evento: 'S-1000', id: r.id, razao_social: emp.razao_social, xml: r.xml });
     }
