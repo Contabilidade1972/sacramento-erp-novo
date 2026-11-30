@@ -69,11 +69,15 @@ module.exports = async function (req, res) {
       const a = E.montarS2200({ cnpj: emp.cnpj, ambiente: 2, seq: 1, trabalhador: E.TESTE_TRABALHADOR,
         vinculo: { matricula: 'TESTE001', dtAdm: '2026-12-16', cnpjSindicato: '00000000000191', cargo: 'ANALISTA DE TESTE', cbo: '252105', salario: 3000 } });
       const t = E.montarS2300({ cnpj: emp.cnpj, ambiente: 2, seq: 2, trabalhador: E.TESTE_TRABALHADOR, vinculo: { dtInicio: '2026-12-01', codCateg: '701' } });
+      const e5 = E.montarS1005({ cnpj: emp.cnpj, ambiente: 2, seq: 4, iniValid: '2025-07', cnaePrep: '7210000' });
+      const l0 = E.montarS1020({ cnpj: emp.cnpj, ambiente: 2, seq: 5, iniValid: '2025-07', codLotacao: 'LOT01', tpLotacao: '01', fpas: '515', codTercs: '0000' });
       const r = E.montarS1200({ cnpj: emp.cnpj, ambiente: 2, seq: 3, perApur: '2026-12', cpf: E.TESTE_TRABALHADOR.cpf, matricula: 'TESTE001', itens: [{ cod: 'SAL001', valor: 3000 }] });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: [
         { rubrica: 'S-2200', descricao: 'Admissao (CLT) - dados ficticios de teste', id: a.id, xml: a.xml },
         { rubrica: 'S-2300', descricao: 'Trabalhador sem vinculo (autonomo) - dados ficticios de teste', id: t.id, xml: t.xml },
-        { rubrica: 'S-1200', descricao: 'Remuneracao de 12/2026 (so salario) - dados ficticios de teste', id: r.id, xml: r.xml } ] });
+        { rubrica: 'S-1200', descricao: 'Remuneracao de 12/2026 (so salario) - dados ficticios de teste', id: r.id, xml: r.xml },
+        { rubrica: 'S-1005', descricao: 'Estabelecimento (matriz) - CNAE 7210000 de teste, confirmar com a contabilidade', id: e5.id, xml: e5.xml },
+        { rubrica: 'S-1020', descricao: 'Lotacao tributaria LOT01 - FPAS 515, terceiros 0000 (Simples), confirmar', id: l0.id, xml: l0.xml } ] });
     }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {
