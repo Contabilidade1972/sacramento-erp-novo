@@ -52,6 +52,7 @@ function montarS1000(dados) {
   x += tag('indConstr', dados.indConstr == null ? 0 : dados.indConstr);
   x += tag('indDesFolha', dados.indDesFolha == null ? 0 : dados.indDesFolha);
   if (dados.indPorte) x += tag('indPorte', 'S');
+  if (dados.indOptRegEletron != null) x += tag('indOptRegEletron', dados.indOptRegEletron);
   x += '</infoCadastro></inclusao></infoEmpregador>';
   x += '</evtInfoEmpregador></eSocial>';
   return { id: id, xml: x };
