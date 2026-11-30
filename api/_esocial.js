@@ -8,6 +8,8 @@ var NS_S1010 = 'http://www.esocial.gov.br/schema/evt/evtTabRubrica/v_S_01_03_00'
 var NS_S2200 = 'http://www.esocial.gov.br/schema/evt/evtAdmissao/v_S_01_03_00';
 var NS_S2300 = 'http://www.esocial.gov.br/schema/evt/evtTSVInicio/v_S_01_03_00';
 var NS_S1200 = 'http://www.esocial.gov.br/schema/evt/evtRemun/v_S_01_03_00';
+var NS_S1005 = 'http://www.esocial.gov.br/schema/evt/evtTabEstab/v_S_01_03_00';
+var NS_S1020 = 'http://www.esocial.gov.br/schema/evt/evtTabLotacao/v_S_01_03_00';
 var C14N = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315';
 
 function so(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
@@ -189,6 +191,49 @@ function montarS1200(dados) {
 
 // Assina o evento (RSA-SHA256, enveloped, c14n) e devolve o XML assinado.
 // cred = retorno de abrirPfx: { keyPem, certPem }
+// S-1005: tabela de estabelecimentos. dados: { cnpj, ambiente, iniValid 'AAAA-MM', cnaePrep (7 digitos), seq, quando }
+function montarS1005(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1005.');
+  if (!/^\d{4}-\d{2}$/.test(dados.iniValid || '')) throw new Error('Inicio de validade deve ser AAAA-MM.');
+  var cnae = so(dados.cnaePrep);
+  if (cnae.length !== 7) throw new Error('CNAE preponderante deve ter 7 digitos.');
+  var amb = Number(dados.ambiente) === 1 ? 1 : 2;
+  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var x = '<?xml version="1.0" encoding="UTF-8"?>';
+  x += '<eSocial xmlns="' + NS_S1005 + '">';
+  x += '<evtTabEstab Id="' + id + '">';
+  x += '<ideEvento>' + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
+  x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
+  x += '<infoEstab><inclusao>';
+  x += '<ideEstab>' + tag('tpInsc', 1) + tag('nrInsc', cnpj) + tag('iniValid', dados.iniValid) + '</ideEstab>';
+  x += '<dadosEstab>' + tag('cnaePrep', cnae) + '</dadosEstab>';
+  x += '</inclusao></infoEstab>';
+  x += '</evtTabEstab></eSocial>';
+  return { id: id, xml: x };
+}
+
+// S-1020: tabela de lotacoes tributarias. dados: { cnpj, ambiente, iniValid, codLotacao, tpLotacao '01', fpas '515', codTercs '0000', seq, quando }
+function montarS1020(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1020.');
+  if (!/^\d{4}-\d{2}$/.test(dados.iniValid || '')) throw new Error('Inicio de validade deve ser AAAA-MM.');
+  var amb = Number(dados.ambiente) === 1 ? 1 : 2;
+  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var x = '<?xml version="1.0" encoding="UTF-8"?>';
+  x += '<eSocial xmlns="' + NS_S1020 + '">';
+  x += '<evtTabLotacao Id="' + id + '">';
+  x += '<ideEvento>' + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
+  x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
+  x += '<infoLotacao><inclusao>';
+  x += '<ideLotacao>' + tag('codLotacao', dados.codLotacao || 'LOT01') + tag('iniValid', dados.iniValid) + '</ideLotacao>';
+  x += '<dadosLotacao>' + tag('tpLotacao', dados.tpLotacao || '01');
+  x += '<fpasLotacao>' + tag('fpas', dados.fpas || '515') + tag('codTercs', dados.codTercs || '0000') + '</fpasLotacao>';
+  x += '</dadosLotacao></inclusao></infoLotacao>';
+  x += '</evtTabLotacao></eSocial>';
+  return { id: id, xml: x };
+}
+
 function assinarEvento(xml, id, cred) {
   var sig = new SignedXml({
     privateKey: cred.keyPem,
@@ -204,8 +249,8 @@ function assinarEvento(xml, id, cred) {
     transforms: ['http://www.w3.org/2000/09/xmldsig#enveloped-signature', C14N],
     digestAlgorithm: 'http://www.w3.org/2001/04/xmlenc#sha256'
   });
-  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + (xml.indexOf('<evtTabRubrica') > -1 ? 'evtTabRubrica' : xml.indexOf('<evtAdmissao') > -1 ? 'evtAdmissao' : xml.indexOf('<evtTSVInicio') > -1 ? 'evtTSVInicio' : xml.indexOf('<evtRemun') > -1 ? 'evtRemun' : 'evtInfoEmpregador') + "']", action: 'after' } });
+  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + (xml.indexOf('<evtTabRubrica') > -1 ? 'evtTabRubrica' : xml.indexOf('<evtTabEstab') > -1 ? 'evtTabEstab' : xml.indexOf('<evtTabLotacao') > -1 ? 'evtTabLotacao' : xml.indexOf('<evtAdmissao') > -1 ? 'evtAdmissao' : xml.indexOf('<evtTSVInicio') > -1 ? 'evtTSVInicio' : xml.indexOf('<evtRemun') > -1 ? 'evtRemun' : 'evtInfoEmpregador') + "']", action: 'after' } });
   return sig.getSignedXml();
 }
 
-module.exports = { montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+module.exports = { montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
