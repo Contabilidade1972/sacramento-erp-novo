@@ -129,6 +129,24 @@
         { nome:"Assinatura Digital de Documentos", url:"assinar_documento.html", icon:"fa-file-signature", keywords:["assinar","assinatura","digital","certificado","pdf","p7s","pfx","documento"] }
     ];
 
+    /* v7.3: botão do módulo no cabeçalho — mapa tela -> módulo (hub), para toda tela interna ter "Início" + "Módulo" */
+    var MODULOS_PAI = [
+        { url: 'modulo_financeiro.html', nome: 'Módulo Financeiro', icone: 'fa-wallet', telas: ['aprovacao_pagamentos', 'bancos_conexoes', 'conciliacao', 'conciliacao_cartoes', 'contas_bancarias', 'contas_pagar', 'contas_receber', 'contratos_recorrentes', 'dre', 'extrato_analitico', 'extrato_bancario', 'faturas', 'fechamento_caixa', 'fluxo_de_caixa', 'open_finance', 'orcamentos', 'relatorio_parceiros_financeiro', 'relatorios', 'transferencias'] },
+        { url: 'modulo_contabil.html', nome: 'Contabilidade & Fiscal', icone: 'fa-book', telas: ['contabilidade', 'calendario_fiscal', 'configuracoes_fiscais', 'distribuicao_lucros', 'fiscal_apuracao', 'fiscal_contabil', 'fiscal_esocial', 'fiscal_livros', 'fiscal_nfse_emissao', 'fiscal_notas', 'importar_dados', 'importar_planilhas', 'integracao_receita', 'certificados_digitais', 'assinar_documento'] },
+        { url: 'modulo_tecnologia_pd.html', nome: 'Tecnologia & P&D', icone: 'fa-flask', telas: ['aportes_pd', 'ativos_pd', 'contratos_fomento', 'custos_pd', 'faturamento_pd', 'fomento_contratos', 'painel_saldos', 'projetos_pd', 'relatorio_pd'] },
+        { url: 'cadastros_estrutura.html', nome: 'Cadastros & Estrutura', icone: 'fa-sitemap', telas: ['ativos_equipamentos', 'centros_custo', 'dados_empresa', 'importar_cadastros', 'parceiros', 'socios'] },
+        { url: 'folha_rh.html', nome: 'Folha e RH', icone: 'fa-users', telas: ['importar_funcionarios'] },
+        { url: 'gestao_escritorio.html', nome: 'Gestão do Escritório', icone: 'fa-briefcase', telas: ['juridico'] },
+        { url: 'produtos.html', nome: 'Catálogo & Estoque', icone: 'fa-boxes', telas: ['estoque'] }
+    ];
+    function moduloPaiDaPagina(arq) {
+        var nome = String(arq || '').toLowerCase().replace(/\.html$/, '');
+        for (var i = 0; i < MODULOS_PAI.length; i++) {
+            if (MODULOS_PAI[i].telas.indexOf(nome) > -1) return MODULOS_PAI[i];
+        }
+        return null;
+    }
+
     function nomeModuloAtual() {
         var arq = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
         for (var i = 0; i < rotasModulos.length; i++) {
@@ -445,10 +463,8 @@
         var arq = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
         var btnModulo = '';
         if (arq !== 'index.html') btnModulo = '<a href="index.html" class="btn-topo-acao"><i class="fas fa-home"></i> Início</a>';
-        var financeiros = ['contas_pagar','contas_receber','contas_bancarias','fluxo','dre','faturas','orcamentos','transferencias','extrato','conciliacao','fechamento'];
-        for (var f = 0; f < financeiros.length; f++) {
-            if (arq.indexOf(financeiros[f]) > -1) { btnModulo += '<a href="modulo_financeiro.html" class="btn-topo-acao"><i class="fas fa-wallet"></i> Módulo Financeiro</a>'; break; }
-        }
+        var paiModulo = moduloPaiDaPagina(arq);
+        if (paiModulo) { btnModulo += '<a href="' + paiModulo.url + '" class="btn-topo-acao"><i class="fas ' + paiModulo.icone + '"></i> ' + paiModulo.nome + '</a>'; }
         var isDark = document.body.classList.contains('dark-mode');
         var iconeTema = isDark ? '<i class="fas fa-sun" style="color:#f59e0b;"></i>' : '<i class="fas fa-moon" style="color:#ffd700;"></i>';
 
