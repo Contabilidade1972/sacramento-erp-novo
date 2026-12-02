@@ -9,6 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth-guard.js"></script>
     <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
     <style>
         :root {
             --primary: #2563eb;
@@ -110,7 +111,7 @@
         <button class="btn-acao" onclick="location.href='modulo_tecnologia_pd.html'"><i class="fas fa-arrow-left"></i> Módulo Tecnologia & P&D</button>
         <div>
             <span style="font-size: 12px; color: var(--text-light); margin-right: 15px;"><i class="far fa-clock"></i> <span id="relogioTopo"></span></span>
-            <button class="btn-acao" onclick="window.print()" style="background:var(--secondary);"><i class="fas fa-print"></i> Imprimir Relatório Executivo</button>
+            <button class="btn-acao" onclick="imprimirExecutivo()" style="background:var(--secondary);"><i class="fas fa-print"></i> Imprimir Relatório Executivo</button>
         </div>
     </div>
 
@@ -183,6 +184,7 @@
         <div style="font-size:12px;color:var(--text-light);margin-bottom:8px;">Contratado e liberado são os totais do projeto. O gasto, o saldo e o gasto por rubrica respeitam o período filtrado acima.</div>
         <div id="tabelaFomento" style="overflow-x:auto;">A carregar execução do fomento...</div>
         <div id="gastoRubricaBox" style="margin-top:16px;"></div>
+        <div style="margin-top:12px;"><button class="btn-secondary" onclick="imprimirGastoRubrica()"><i class="fas fa-print"></i> Imprimir gasto por rubrica</button></div>
     </div>
 
     <!-- MATRIZ ANALÍTICA -->
@@ -308,6 +310,7 @@ function prazoTxt(rotulo, data){
 function renderizarFomento(projetos, custos){
     var el = document.getElementById('tabelaFomento'), box = document.getElementById('gastoRubricaBox');
     if(!projetos.length){ el.innerHTML = '<div class="empty-state">Nenhum projeto encontrado para os filtros selecionados.</div>'; box.innerHTML=''; return; }
+    window.__fom = {linhas:[], rub:[], tot:null, kpi:null};
     var html = '<table class="analitica-table"><thead><tr><th>Projeto / Financiador</th><th style="text-align:right;">Contratado</th><th style="text-align:right;">Liberado</th><th style="text-align:right;">A liberar</th><th style="text-align:right;">Gasto</th><th style="text-align:right;">Saldo</th><th style="min-width:140px;">% do liberado gasto</th><th>Prazos</th></tr></thead><tbody>';
     var gTot = {c:0,l:0,a:0,g:0,s:0};
     var porRubrica = {};
@@ -324,6 +327,8 @@ function renderizarFomento(projetos, custos){
         var aLib = Math.max(tContr - tLib, 0), saldo = tLib - tGasto;
         var pct = tLib > 0 ? Math.min(Math.round(tGasto / tLib * 100), 999) : 0;
         gTot.c += tContr; gTot.l += tLib; gTot.a += aLib; gTot.g += tGasto; gTot.s += saldo;
+        var prz = []; if(proj.relatorio_parcial_data) prz.push('Parcial: '+formatDataBR(proj.relatorio_parcial_data)); if(proj.relatorio_final_data) prz.push('Final: '+formatDataBR(proj.relatorio_final_data));
+        window.__fom.linhas.push([(proj.codigo?proj.codigo+' · ':'')+proj.nome, fins.join(', ')||'—', proj.status||'Ativo', 'R$ '+fmtBR(tContr), 'R$ '+fmtBR(tLib), 'R$ '+fmtBR(aLib), 'R$ '+fmtBR(tGasto), {t:'R$ '+fmtBR(saldo), cls: saldo<0?'neg':'pos'}, pct+'%', prz.join(' / ')||'—']);
         html += '<tr><td><strong>'+escH((proj.codigo?proj.codigo+' · ':'')+proj.nome)+'</strong>'+(fins.length?'<div style="font-size:12px;color:var(--text-light);">'+escH(fins.join(', '))+'</div>':'')+'</td>'+
             '<td style="text-align:right;">R$ '+fmtBR(tContr)+'</td>'+
             '<td style="text-align:right;">R$ '+fmtBR(tLib)+'</td>'+
@@ -336,12 +341,54 @@ function renderizarFomento(projetos, custos){
     html += '<tr style="font-weight:bold;background:#f8fafc;"><td>TOTAL</td><td style="text-align:right;">R$ '+fmtBR(gTot.c)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.l)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.a)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.g)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.s)+'</td><td></td><td></td></tr>';
     html += '</tbody></table>';
     el.innerHTML = html;
+    window.__fom.tot = gTot;
     var ks = Object.keys(porRubrica).sort();
+    ks.forEach(function(k){ var o=porRubrica[k]; window.__fom.rub.push([o.proj, o.rub, {t:'R$ '+fmtBR(o.v), cls:'neg'}]); });
     if(!ks.length){ box.innerHTML = '<div class="empty-state">Nenhum gasto lançado no período e nos projetos selecionados.</div>'; return; }
     var h2 = '<h4 style="margin:0 0 8px;color:var(--secondary);"><i class="fas fa-tags"></i> Gasto por rubrica</h4><table class="analitica-table"><thead><tr><th>Projeto</th><th>Rubrica</th><th style="text-align:right;">Gasto</th></tr></thead><tbody>';
     ks.forEach(function(k){ var o=porRubrica[k]; h2 += '<tr><td>'+escH(o.proj)+'</td><td>'+escH(o.rub)+'</td><td style="text-align:right;">R$ '+fmtBR(o.v)+'</td></tr>'; });
     h2 += '</tbody></table>';
     box.innerHTML = h2;
+}
+
+function filtrosAplicados(){
+    var f=[], sp=document.getElementById('filtro_projeto');
+    if(sp.value) f.push(['Projeto', sp.options[sp.selectedIndex].text]);
+    var i=document.getElementById('filtro_inicio').value, e=document.getElementById('filtro_fim').value, st=document.getElementById('filtro_status').value;
+    if(i) f.push(['Período a partir de', formatDataBR(i)]);
+    if(e) f.push(['Período até', formatDataBR(e)]);
+    if(st) f.push(['Status', st]);
+    return f;
+}
+function imprimirExecutivo(){
+    var d=window.__fom; if(!d||!d.tot){ (typeof toast==='function'?toast:alert)('Aguarde o carregamento dos dados.','error'); return; }
+    var k=window.__kpi||{};
+    ERPPrint.imprimir({
+        titulo: 'Relatório Executivo de P&D — Execução do Fomento',
+        subtitulo: 'Recursos contratados, liberados, gastos e saldo por projeto',
+        codigo: 'PD-EXE',
+        orientacao: 'landscape',
+        filtros: filtrosAplicados(),
+        resumo: [['Projetos', String(d.linhas.length)], ['Contratado','R$ '+fmtBR(d.tot.c)], ['Liberado','R$ '+fmtBR(d.tot.l)], ['A liberar','R$ '+fmtBR(d.tot.a)], ['Gasto','R$ '+fmtBR(d.tot.g)], ['Saldo','R$ '+fmtBR(d.tot.s)]],
+        colunas: [{t:'Projeto',w:3.2},{t:'Financiador',w:1.5},{t:'Status',w:1,},{t:'Contratado',w:1.4,a:'right'},{t:'Liberado',w:1.4,a:'right'},{t:'A liberar',w:1.4,a:'right'},{t:'Gasto',w:1.3,a:'right'},{t:'Saldo',w:1.4,a:'right'},{t:'% gasto',w:0.8,a:'right'},{t:'Relatórios (prazos)',w:2}],
+        linhas: d.linhas,
+        totais: ['TOTAL','','','R$ '+fmtBR(d.tot.c),'R$ '+fmtBR(d.tot.l),'R$ '+fmtBR(d.tot.a),'R$ '+fmtBR(d.tot.g),{t:'R$ '+fmtBR(d.tot.s)},'','']
+    });
+}
+function imprimirGastoRubrica(){
+    var d=window.__fom; if(!d||!d.rub.length){ (typeof toast==='function'?toast:alert)('Não há gastos lançados para imprimir.','error'); return; }
+    var total=0; d.rub.forEach(function(r){ total += parseFloat(String(r[2].t).replace(/[^\d,]/g,'').replace(',','.'))||0; });
+    ERPPrint.imprimir({
+        titulo: 'Gasto por Rubrica — Projetos de P&D',
+        subtitulo: 'Despesas lançadas agrupadas por projeto e rubrica',
+        codigo: 'PD-RUB',
+        orientacao: 'portrait',
+        filtros: filtrosAplicados(),
+        resumo: [['Linhas', String(d.rub.length)], ['Total gasto','R$ '+fmtBR(total)]],
+        colunas: [{t:'Projeto',w:1.5},{t:'Rubrica',w:3},{t:'Gasto (R$)',w:1.5,a:'right'}],
+        linhas: d.rub,
+        totais: ['','TOTAL',{t:'R$ '+fmtBR(total), cls:'neg'}]
+    });
 }
 
 function atualizarKPIs(projetos, custos, faturamentos, ativos){
