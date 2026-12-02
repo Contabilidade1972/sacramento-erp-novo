@@ -178,7 +178,7 @@
         <div class="form-row">
             <div>
                 <label>Rubrica do projeto <a href="#painelRubricas" onclick="abrirPainelRubricas()" style="text-transform:none; font-weight:600; margin-left:6px;">+ nova / gerenciar</a></label>
-                <select id="rubrica_id" class="form-control">
+                <select id="rubrica_id" class="form-control" onchange="aoEscolherRubrica()">
                     <option value="">— Sem rubrica —</option>
                 </select>
             </div>
@@ -762,6 +762,16 @@ async function carregarContratosSelect(){
     if(!r.error) contratosCache = r.data || [];
 }
 
+function aoEscolherRubrica(){
+    var sel=document.getElementById('rubrica_id'), pEl=document.getElementById('projeto_id');
+    if(pEl.value||!sel.value) return;
+    var x=rubricasTodas.find(function(r){return String(r.id)===String(sel.value);});
+    if(!x) return;
+    pEl.value=x.projeto_id;
+    rubricaPendente=String(x.id);
+    aoSelecionarProjeto();
+}
+
 function aoSelecionarProjeto(){
     var projId = document.getElementById('projeto_id').value;
     var selContrato = document.getElementById('contrato_id');
@@ -806,7 +816,17 @@ async function carregarRubricas(projId){
     rubricaPendente=null;
     sel.innerHTML='<option value="">— Sem rubrica —</option>';
     rubricasCache=[];
-    if(!projId){renderRubricas();return;}
+    if(!projId){
+        if(!rubricasTodas.length) await carregarRubricasTodas();
+        rubricasTodas.filter(function(x){return x.ativa!==false;})
+            .sort(function(a,b){return rotuloRubrica(a).localeCompare(rotuloRubrica(b));})
+            .forEach(function(x){
+                var pj=projetosCache.find(function(p){return String(p.id)===String(x.projeto_id);});
+                var o=document.createElement('option'); o.value=x.id; o.textContent=rotuloRubrica(x)+(pj?' ('+(pj.codigo||pj.nome)+')':''); sel.appendChild(o);
+            });
+        if(atual)sel.value=atual;
+        renderRubricas();return;
+    }
     await carregarRubricasTodas();
     rubricasCache=rubricasTodas.filter(function(x){return String(x.projeto_id)===String(projId);})
         .sort(function(a,b){return String(a.codigo||'').localeCompare(String(b.codigo||''));});
@@ -1199,6 +1219,7 @@ async function carregarCustos(){
     if(r.error){tbody.innerHTML='<tr><td colspan="10" class="empty-state">Erro: '+esc(r.error.message)+'</td></tr>';return;}
     custosCache=r.data||[];
     await carregarRubricasTodas();
+    if(!document.getElementById('projeto_id').value) await carregarRubricas('');
     renderCustos();
 }
 
@@ -1333,9 +1354,8 @@ function cancelarEdicao(){
     document.getElementById('contrato_id').innerHTML='<option value="">— Sem contrato vinculado —</option>';
     document.getElementById('empresa_pagadora').value=nomeEmpresaAtual;
     document.getElementById('categoria').value='pessoal';
-    document.getElementById('rubrica_id').innerHTML='<option value="">— Sem rubrica —</option>';
     document.getElementById('fabricante').value='';
-    rubricasCache=[]; renderRubricas();
+    rubricasCache=[]; carregarRubricas('');
     document.getElementById('valor').value='';
     document.getElementById('data_gasto').value='';
     document.getElementById('documento_fiscal').value='';
