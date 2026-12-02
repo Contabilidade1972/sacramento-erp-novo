@@ -309,9 +309,17 @@
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
             <button class="btn-primary" type="button" onclick="adicionarRubrica()"><i class="fas fa-plus"></i> Adicionar rubrica</button>
-            <button class="btn-secondary" type="button" onclick="importarRubricasFapemig()"><i class="fas fa-file-import"></i> Importar rubricas Fapemig (11)</button>
+            <button class="btn-secondary" type="button" onclick="alternarImportarLista()"><i class="fas fa-file-import"></i> Importar lista de rubricas</button>
             <select id="rb_copiar_de" class="form-control" style="width:auto; margin:0;"><option value="">Copiar rubricas de outro projeto…</option></select>
             <button class="btn-secondary" type="button" onclick="copiarRubricasDe()"><i class="fas fa-copy"></i> Copiar</button>
+        </div>
+        <div id="areaImportarLista" style="display:none; margin-top:12px;">
+            <label>Cole a lista de rubricas (uma por linha, no formato: código nome — o código é opcional)</label>
+            <textarea id="rb_lista" class="form-control" rows="6" placeholder="005 Diárias&#10;007 Material de Consumo&#10;021 Passagens"></textarea>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn-primary" type="button" onclick="importarListaRubricas()"><i class="fas fa-check"></i> Importar para o projeto selecionado</button>
+                <button class="btn-secondary" type="button" onclick="alternarImportarLista()">Cancelar</button>
+            </div>
         </div>
     </div>
 
@@ -770,12 +778,6 @@ function aoSelecionarProjeto(){
 }
 
 // ===== RUBRICAS POR PROJETO =====
-var RUBRICAS_FAPEMIG = [
-    ['005','Diárias'],['007','Material de Consumo'],['021','Passagens'],['035','Custos Administrativos'],
-    ['038','Serviços de Terceiros'],['050','Operações Financeiras'],['072','Material de Consumo Importado'],
-    ['097','Desp. Acessórias de Importação'],['200','Bolsa'],['406','Devolução de Saldo'],['454','Inscrição em Congressos']
-];
-
 function atualizarAvisoSemDoc(){
     var v=soDigitos(document.getElementById('prestador_cpf').value);
     document.getElementById('avisoSemDoc').style.display=v?'none':'inline-block';
@@ -819,7 +821,7 @@ function renderRubricas(){
     var el=document.getElementById('listaRubricas');
     if(!document.getElementById('projeto_id').value){el.className='empty-state';el.innerHTML='Selecione um projeto para ver as rubricas.';return;}
     if(!rubricasDisponivel){el.className='empty-state';el.innerHTML='Rubricas indisponíveis.';return;}
-    if(!rubricasCache.length){el.className='empty-state';el.innerHTML='Nenhuma rubrica neste projeto. Adicione abaixo ou importe o modelo Fapemig.';return;}
+    if(!rubricasCache.length){el.className='empty-state';el.innerHTML='Nenhuma rubrica neste projeto. Adicione abaixo, cole uma lista ou copie de outro projeto.';return;}
     el.className='';
     el.innerHTML=rubricasCache.map(function(x){
         var off=x.ativa===false;
@@ -862,11 +864,29 @@ async function inserirRubricasLote(lista,projId){
     await carregarRubricas(projId); renderCustos();
 }
 
-function importarRubricasFapemig(){
+function alternarImportarLista(){
+    var a=document.getElementById('areaImportarLista');
+    a.style.display=(a.style.display==='none')?'block':'none';
+    if(a.style.display==='block') document.getElementById('rb_lista').focus();
+}
+
+function importarListaRubricas(){
     var projId=document.getElementById('projeto_id').value;
     if(!projId){toast('Selecione o projeto antes de importar.','error');return;}
-    if(!confirm('Importar as 11 rubricas do projeto Cientista Empreendedor Fapemig para o projeto selecionado?'))return;
-    inserirRubricasLote(RUBRICAS_FAPEMIG.map(function(a){return {codigo:a[0],nome:a[1]};}),projId);
+    var linhas=document.getElementById('rb_lista').value.split(/\r?\n/);
+    var lista=[], vistos={};
+    linhas.forEach(function(l){
+        l=l.trim(); if(!l) return;
+        var m=/^(\d+)\s*[-–—·;:.)]*\s*(.+)$/.exec(l);
+        var item=m?{codigo:m[1],nome:m[2].trim()}:{codigo:'',nome:l};
+        var k=item.codigo+'|'+item.nome.toLowerCase();
+        if(item.nome && !vistos[k]){vistos[k]=1;lista.push(item);}
+    });
+    if(!lista.length){toast('Cole pelo menos uma rubrica.','error');return;}
+    inserirRubricasLote(lista,projId).then(function(){
+        document.getElementById('rb_lista').value='';
+        document.getElementById('areaImportarLista').style.display='none';
+    });
 }
 
 function copiarRubricasDe(){
