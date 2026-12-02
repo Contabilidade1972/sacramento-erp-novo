@@ -148,6 +148,20 @@
                 <input type="date" id="fim" class="form-control">
             </div>
         </div>
+        <div class="form-grid">
+            <div>
+                <label>Entrega do Relatório Parcial (Opcional)</label>
+                <input type="date" id="relParcial" class="form-control">
+            </div>
+            <div>
+                <label>Entrega do Relatório Final (Opcional)</label>
+                <input type="date" id="relFinal" class="form-control">
+            </div>
+        </div>
+        <div>
+            <label>Cronograma / Marcos do projeto (Opcional)</label>
+            <textarea id="cronograma" class="form-control" style="height:70px; padding:10px 14px; margin-bottom:16px; resize:vertical;" placeholder="Ex.: 03/2027 entrega do protótipo; 06/2027 relatório parcial..."></textarea>
+        </div>
         <div>
             <label>Descrição / Objetivo (Opcional)</label>
             <textarea id="descricao" class="form-control" style="height:70px; padding:10px 14px; margin-bottom:16px; resize:vertical;" placeholder="Resumo do objetivo do projeto..."></textarea>
@@ -193,6 +207,12 @@
                     <option value="Suspenso">Suspenso</option>
                     <option value="Encerrado">Encerrado</option>
                     <option value="Finalizado">Finalizado (Por Data)</option>
+                </select>
+            </div>
+            <div>
+                <label>Financiador</label>
+                <select id="filtroFinanciador" class="form-control" onchange="renderTabela()">
+                    <option value="">— Todos os financiadores —</option>
                 </select>
             </div>
             <div>
@@ -337,6 +357,7 @@ function gerarProximoCodigo() {
 }
 
 let recebStatus = {};   // id do contas_receber -> status
+let contratosProj = {}; // projeto_id -> {total, fins:[]}
 let saldosProj = {};    // projeto_id -> {aportes, custos}
 let lucroAlvo = null;
 
@@ -348,7 +369,12 @@ function ehCentroPD(t){ return /p\s*&\s*d|pesquisa\s+e\s+desenvolvimento/i.test(
 
 async function carregarSaldosELucros(){
     const cid = clienteIdAtual();
-    saldosProj = {}; recebStatus = {};
+    saldosProj = {}; recebStatus = {}; contratosProj = {};
+    try {
+        const ct = await sb.from('contratos_fomento').select('projeto_id,financiador,valor_total').eq('cliente_id', cid);
+        (ct.data||[]).forEach(x=>{ var k=String(x.projeto_id); var o=(contratosProj[k]=contratosProj[k]||{total:0,fins:[]}); o.total += Number(x.valor_total||0); var f=(x.financiador||'').trim(); if(f && o.fins.indexOf(f)<0) o.fins.push(f); });
+    } catch(e) { console.warn('contratos', e); }
+    montarFiltroFinanciador();
     const [a,c] = await Promise.all([
         sb.from('aportes_pd').select('projeto_id,valor').eq('cliente_id', cid),
         sb.from('custos_pd').select('projeto_id,valor').eq('cliente_id', cid)
@@ -472,10 +498,20 @@ async function carregarProjetos() {
     renderTabela();
 }
 
+function montarFiltroFinanciador() {
+    var sel = document.getElementById('filtroFinanciador'); if(!sel) return;
+    var atual = sel.value, todos = [];
+    Object.keys(contratosProj).forEach(function(k){ contratosProj[k].fins.forEach(function(f){ if(todos.indexOf(f)<0) todos.push(f); }); });
+    todos.sort(function(a,b){ return a.localeCompare(b); });
+    sel.innerHTML = '<option value="">— Todos os financiadores —</option>' + todos.map(function(f){ return '<option value="'+esc(f)+'">'+esc(f)+'</option>'; }).join('');
+    sel.value = atual;
+}
+
 function obterFiltrados() {
     const termo = (document.getElementById('filtroTexto').value || '').toLowerCase().trim();
     const statusFiltro = document.getElementById('filtroStatus').value;
     const dataInicioFiltro = document.getElementById('filtroDataInicio').value;
+    const finFiltro = (document.getElementById('filtroFinanciador')||{}).value || '';
 
     let dadosFiltrados = projetosCache.filter(p => {
         let codigo = (p.codigo || '').toLowerCase();
@@ -491,11 +527,34 @@ function obterFiltrados() {
             if (!pInicio || pInicio < dataInicioFiltro) matchData = false;
         }
 
-        return matchTexto && matchStatus && matchData;
+        let matchFin = !finFiltro || ((contratosProj[String(p.id)]||{fins:[]}).fins.indexOf(finFiltro) >= 0);
+
+        return matchTexto && matchStatus && matchData && matchFin;
     });
     return dadosFiltrados;
 }
 
+function prazoRel(rotulo, data){
+    if(!data) return '';
+    var hoje = hojeLocal(), dias = Math.round((new Date(data+'T00:00:00') - new Date(hoje+'T00:00:00'))/86400000);
+    var cor = dias < 0 ? '#b91c1c' : (dias <= 30 ? '#92400e' : '#475569');
+    var txt = dias < 0 ? 'atrasado '+(-dias)+' d' : (dias === 0 ? 'hoje' : 'em '+dias+' d');
+    return '<span style="color:'+cor+';">'+rotulo+': '+formatDataBR(data)+' ('+txt+')</span>';
+}
+function infoFinanceiro(p){
+    var c = contratosProj[String(p.id)] || {total:0,fins:[]}, sd = saldoDe(p);
+    var partes = [];
+    if(c.fins.length) partes.push('Financiador: <b>'+c.fins.map(esc).join(', ')+'</b>');
+    if(c.total > 0 || sd.aportes > 0){
+        var aLiberar = Math.max(r2(c.total - sd.aportes), 0), excesso = r2(sd.aportes - c.total);
+        partes.push('Contratado R$ '+fmtMoeda(c.total)+' = liberado R$ '+fmtMoeda(sd.aportes)+' + a liberar R$ '+fmtMoeda(aLiberar)+(excesso > 0 && c.total > 0 ? ' <span style="color:#b91c1c;">(liberado acima do contratado em R$ '+fmtMoeda(excesso)+')</span>' : ''));
+        partes.push('Gasto R$ '+fmtMoeda(sd.custos)+' · Saldo <b style="color:'+(sd.saldo<0?'#b91c1c':'#047857')+';">R$ '+fmtMoeda(sd.saldo)+'</b>');
+    }
+    var pr = [prazoRel('Relatório parcial', p.relatorio_parcial_data), prazoRel('Relatório final', p.relatorio_final_data)].filter(Boolean);
+    if(pr.length) partes.push(pr.join(' · '));
+    if(p.cronograma) partes.push('Cronograma: '+esc(p.cronograma));
+    return partes.length ? '<br><small style="color:var(--text-light); line-height:1.6;">'+partes.join('<br>')+'</small>' : '';
+}
 function infoLucro(p){
     if(p.lucro_receber_id){
         var st = recebStatus[String(p.lucro_receber_id)] || 'Pendente';
@@ -529,7 +588,7 @@ function renderTabela() {
         var tr = document.createElement('tr');
         tr.innerHTML = `
             <td><strong>${esc(p.codigo) || '—'}</strong></td>
-            <td>${esc(p.nome) || '—'}${p.descricao ? '<br><small style="color:var(--text-light)">' + esc(p.descricao) + '</small>' : ''}</td>
+            <td>${esc(p.nome) || '—'}${p.descricao ? '<br><small style="color:var(--text-light)">' + esc(p.descricao) + '</small>' : ''}${infoFinanceiro(p)}</td>
             <td>${formatDataBR(dataInicioDe(p))}</td>
             <td>${formatDataBR(dataFimDe(p))}</td>
             <td><span class="badge ${infoStatus.classe}">${esc(infoStatus.texto)}</span>${infoLucro(p)}</td>
@@ -553,6 +612,7 @@ function limparFiltros() {
     document.getElementById('filtroTexto').value = '';
     document.getElementById('filtroStatus').value = '';
     document.getElementById('filtroDataInicio').value = '';
+    var ff = document.getElementById('filtroFinanciador'); if(ff) ff.value = '';
     renderTabela();
 }
 
@@ -566,6 +626,8 @@ function executarImpressao() {
     if (statusFiltro) filtros.push(['Situação', statusFiltro]);
     if (termo) filtros.push(['Busca', termo]);
     if (dataIni) filtros.push(['Início a partir de', formatDataBR(dataIni)]);
+    const finSel = (document.getElementById('filtroFinanciador')||{}).value;
+    if (finSel) filtros.push(['Financiador', finSel]);
 
     let ativos = 0, finalizados = 0, outros = 0;
     dados.forEach(p => {
@@ -619,6 +681,8 @@ async function salvarProjeto() {
         toast("Preencha o nome do projeto.", "error");
         return;
     }
+    var rp=document.getElementById('relParcial').value, rf=document.getElementById('relFinal').value;
+    if(rp && rf && rf < rp) { toast("O relatório final não pode ser anterior ao parcial.", "error"); return; }
     if(dataInicio && dataFim && dataFim < dataInicio) {
         toast("A data de fim não pode ser anterior à data de início.", "error");
         return;
@@ -631,7 +695,10 @@ async function salvarProjeto() {
         status: status,
         data_inicio: dataInicio,
         data_fim: dataFim,
-        descricao: descricao
+        descricao: descricao,
+        relatorio_parcial_data: document.getElementById('relParcial').value || null,
+        relatorio_final_data: document.getElementById('relFinal').value || null,
+        cronograma: document.getElementById('cronograma').value.trim() || null
     };
 
     let res;
@@ -657,6 +724,9 @@ function editarProjeto(id) {
     document.getElementById('inicio').value = dataInicioDe(p);
     document.getElementById('fim').value = dataFimDe(p);
     document.getElementById('descricao').value = p.descricao || '';
+    document.getElementById('relParcial').value = p.relatorio_parcial_data || '';
+    document.getElementById('relFinal').value = p.relatorio_final_data || '';
+    document.getElementById('cronograma').value = p.cronograma || '';
     document.getElementById('status').value = p.status || 'Ativo';
     document.getElementById('formTitle').innerHTML = `<i class="fas fa-edit"></i> Editando projeto (${esc(p.codigo)})`;
     document.getElementById('btnSalvar').innerHTML = '<i class="fas fa-sync-alt"></i> Atualizar projeto';
@@ -671,6 +741,9 @@ function cancelarEdicao() {
     document.getElementById('inicio').value = '';
     document.getElementById('fim').value = '';
     document.getElementById('descricao').value = '';
+    document.getElementById('relParcial').value = '';
+    document.getElementById('relFinal').value = '';
+    document.getElementById('cronograma').value = '';
     document.getElementById('status').value = 'Ativo';
     document.getElementById('formTitle').innerHTML = '<i class="fas fa-plus-circle"></i> Cadastrar novo projeto';
     document.getElementById('btnSalvar').innerHTML = '<i class="fas fa-save"></i> Salvar projeto';

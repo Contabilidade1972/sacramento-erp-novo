@@ -285,6 +285,7 @@
         </div>
 
         <div style="display:flex; gap:10px; margin-top:4px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;text-transform:none;margin:0 12px 0 0;cursor:pointer;" title="Útil para lançar vários gastos seguidos, como passagens por pessoa ou por bilhete"><input type="checkbox" id="manterCampos" style="width:auto;margin:0;"> Lançar outro em seguida (mantém projeto, rubrica, categoria e data)</label>
             <button class="btn-primary" id="btnSalvar" onclick="salvarCusto()"><i class="fas fa-save"></i> Registrar gasto</button>
             <button class="btn-secondary" id="btnCancelar" onclick="cancelarEdicao()" style="display:none;"><i class="fas fa-times"></i> Cancelar edição</button>
         </div>
@@ -1295,10 +1296,13 @@ function executarImpressao(){
         porCat[k]=(porCat[k]||0)+v;
     });
     var resumo=[['Gastos listados',String(lista.length)],['Total','R$ '+fmtBR(total)]];
+    var fr=document.getElementById('filtroRubrica');
+    if(fr && fr.value) filtros.push(['Rubrica', fr.options[fr.selectedIndex].text]);
     Object.keys(porCat).forEach(function(k){ resumo.push([k,'R$ '+fmtBR(porCat[k])]); });
 
     var linhas=lista.map(function(c){
-        return [formatDataBR(dataGasto(c)), nomeProjeto(c.projeto_id), (CATEGORIAS[c.categoria]||CATEGORIAS.outros).rotulo, c.descricao||'—', c.prestador_nome||'—', docFiscal(c)||'—', {t:'R$ '+fmtBR(c.valor), cls:'neg'}];
+        var rb = rubricasTodas.find(function(x){return String(x.id)===String(c.rubrica_id);});
+        return [formatDataBR(dataGasto(c)), nomeProjeto(c.projeto_id), (CATEGORIAS[c.categoria]||CATEGORIAS.outros).rotulo, rb?rotuloRubrica(rb):'—', (c.descricao||'—')+(c.fabricante?' (Fabricante: '+c.fabricante+')':''), c.prestador_nome||(c.prestador_cpf?'CPF/CNPJ '+c.prestador_cpf:'—'), docFiscal(c)||'—', {t:'R$ '+fmtBR(c.valor), cls:'neg'}];
     });
 
     ERPPrint.imprimir({
@@ -1308,9 +1312,9 @@ function executarImpressao(){
         orientacao: 'landscape',
         filtros: filtros,
         resumo: resumo.slice(0,6),
-        colunas: [{t:'Data',w:1.1},{t:'Projeto',w:2.2},{t:'Categoria',w:1.6},{t:'Descrição',w:3.2},{t:'Prestador',w:2.2},{t:'Documento',w:1.3},{t:'Valor (R$)',w:1.5,a:'right'}],
+        colunas: [{t:'Data',w:1.1},{t:'Projeto',w:2},{t:'Categoria',w:1.5},{t:'Rubrica',w:1.8},{t:'Descrição',w:3},{t:'Prestador',w:2},{t:'Documento',w:1.2},{t:'Valor (R$)',w:1.4,a:'right'}],
         linhas: linhas,
-        totais: ['','','','','','TOTAL',{t:'R$ '+fmtBR(total), cls:'neg'}]
+        totais: ['','','','','','','TOTAL',{t:'R$ '+fmtBR(total), cls:'neg'}]
     });
 }
 
@@ -1434,7 +1438,21 @@ async function salvarCusto(){
         var msg = editId ? 'Gasto atualizado com sucesso!' : 'Gasto registrado com sucesso! R$ '+fmtBR(valor);
         if(r.removidas.length) toast(msg+' Atenção: estes campos não existem no banco e não foram gravados: '+r.removidas.join(', ')+'.','error');
         else toast(msg);
+        var manter = !editId && document.getElementById('manterCampos').checked ? {
+            projeto: projetoId, contrato: contratoId, rubrica: document.getElementById('rubrica_id').value,
+            categoria: document.getElementById('categoria').value, data: data, empresa: empresaPag } : null;
         cancelarEdicao();
+        if(manter){
+            document.getElementById('projeto_id').value = manter.projeto;
+            rubricaPendente = manter.rubrica || null;
+            aoSelecionarProjeto();
+            if(manter.contrato) document.getElementById('contrato_id').value = manter.contrato;
+            document.getElementById('categoria').value = manter.categoria;
+            document.getElementById('data_gasto').value = manter.data;
+            document.getElementById('empresa_pagadora').value = manter.empresa;
+            document.getElementById('manterCampos').checked = true;
+            document.getElementById('valor').focus();
+        }
         await carregarCustos();
     } finally { btn.disabled=false; }
 }
