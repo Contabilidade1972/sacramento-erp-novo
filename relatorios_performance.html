@@ -175,6 +175,16 @@
         </div>
     </div>
 
+    <!-- EXECUÇÃO DO FOMENTO -->
+    <div class="panel">
+        <div class="panel-header">
+            <span><i class="fas fa-hand-holding-usd"></i> Execução do Fomento por Projeto</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-light);margin-bottom:8px;">Contratado e liberado são os totais do projeto. O gasto, o saldo e o gasto por rubrica respeitam o período filtrado acima.</div>
+        <div id="tabelaFomento" style="overflow-x:auto;">A carregar execução do fomento...</div>
+        <div id="gastoRubricaBox" style="margin-top:16px;"></div>
+    </div>
+
     <!-- MATRIZ ANALÍTICA -->
     <div class="panel">
         <div class="panel-header">
@@ -196,6 +206,9 @@ let projetosCache = [];
 let custosCache = [];
 let faturamentosCache = [];
 let ativosCache = [];
+let aportesCache = [];
+let contratosCache = [];
+let rubricasCache = [];
 
 function obterUsuarioAtual(){try{const s=localStorage.getItem('usuarioLogado');if(s)return JSON.parse(s);}catch(e){}return null;}
 function fmtBR(n){return (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -212,6 +225,13 @@ async function carregarDadosGerais(){
         var cRes = await sb.from('custos_pd').select('*');
         var fRes = await sb.from('faturamento_pd').select('*');
         var aRes = await sb.from('ativos_equipamentos').select('*');
+
+        var apRes = await sb.from('aportes_pd').select('projeto_id,valor');
+        var ctRes = await sb.from('contratos_fomento').select('projeto_id,financiador,valor_total');
+        var rbRes = await sb.from('rubricas_pd').select('id,projeto_id,codigo,nome');
+        aportesCache = apRes.data || [];
+        contratosCache = ctRes.data || [];
+        rubricasCache = rbRes.data || [];
 
         projetosCache = pRes.data || [];
         custosCache = cRes.data || [];
@@ -271,8 +291,57 @@ function aplicarFiltros(){
         return true;
     });
 
+    renderizarFomento(projetosFiltrados, custosFiltrados);
     atualizarKPIs(projetosFiltrados, custosFiltrados, faturamentosFiltrados, ativosFiltrados);
     renderizarMatriz(projetosFiltrados, custosFiltrados, faturamentosFiltrados, ativosFiltrados);
+}
+
+function hojeISO(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function escH(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function prazoTxt(rotulo, data){
+    if(!data) return '';
+    var dias = Math.round((new Date(data+'T00:00:00') - new Date(hojeISO()+'T00:00:00'))/86400000);
+    var cor = dias < 0 ? '#b91c1c' : (dias <= 30 ? '#92400e' : '#475569');
+    return '<div style="color:'+cor+';">'+rotulo+': '+formatDataBR(data)+' ('+(dias<0?'atrasado '+(-dias)+' d':(dias===0?'hoje':'em '+dias+' d'))+')</div>';
+}
+
+function renderizarFomento(projetos, custos){
+    var el = document.getElementById('tabelaFomento'), box = document.getElementById('gastoRubricaBox');
+    if(!projetos.length){ el.innerHTML = '<div class="empty-state">Nenhum projeto encontrado para os filtros selecionados.</div>'; box.innerHTML=''; return; }
+    var html = '<table class="analitica-table"><thead><tr><th>Projeto / Financiador</th><th style="text-align:right;">Contratado</th><th style="text-align:right;">Liberado</th><th style="text-align:right;">A liberar</th><th style="text-align:right;">Gasto</th><th style="text-align:right;">Saldo</th><th style="min-width:140px;">% do liberado gasto</th><th>Prazos</th></tr></thead><tbody>';
+    var gTot = {c:0,l:0,a:0,g:0,s:0};
+    var porRubrica = {};
+    projetos.forEach(function(proj){
+        var ct = contratosCache.filter(function(x){ return String(x.projeto_id) === String(proj.id); });
+        var tContr = 0, fins = []; ct.forEach(function(x){ tContr += Number(x.valor_total||0); var f=(x.financiador||'').trim(); if(f && fins.indexOf(f)<0) fins.push(f); });
+        var tLib = 0; aportesCache.forEach(function(a){ if(String(a.projeto_id)===String(proj.id)) tLib += Number(a.valor||0); });
+        var cp = custos.filter(function(c){ return String(c.projeto_id) === String(proj.id); });
+        var tGasto = 0; cp.forEach(function(c){ tGasto += Number(c.valor||0);
+            var rb = rubricasCache.find(function(r){ return String(r.id)===String(c.rubrica_id); });
+            var k = rb ? ((rb.codigo?rb.codigo+' · ':'')+rb.nome) : 'Sem rubrica';
+            var kk = (proj.codigo||proj.nome)+'|'+k; porRubrica[kk] = porRubrica[kk] || {proj:(proj.codigo||proj.nome), rub:k, v:0}; porRubrica[kk].v += Number(c.valor||0);
+        });
+        var aLib = Math.max(tContr - tLib, 0), saldo = tLib - tGasto;
+        var pct = tLib > 0 ? Math.min(Math.round(tGasto / tLib * 100), 999) : 0;
+        gTot.c += tContr; gTot.l += tLib; gTot.a += aLib; gTot.g += tGasto; gTot.s += saldo;
+        html += '<tr><td><strong>'+escH((proj.codigo?proj.codigo+' · ':'')+proj.nome)+'</strong>'+(fins.length?'<div style="font-size:12px;color:var(--text-light);">'+escH(fins.join(', '))+'</div>':'')+'</td>'+
+            '<td style="text-align:right;">R$ '+fmtBR(tContr)+'</td>'+
+            '<td style="text-align:right;">R$ '+fmtBR(tLib)+'</td>'+
+            '<td style="text-align:right;">R$ '+fmtBR(aLib)+'</td>'+
+            '<td style="text-align:right; color:var(--warning);">R$ '+fmtBR(tGasto)+'</td>'+
+            '<td style="text-align:right; font-weight:bold; color:'+(saldo<0?'var(--danger)':'var(--secondary)')+';">R$ '+fmtBR(saldo)+'</td>'+
+            '<td><div style="background:#e2e8f0;border-radius:6px;height:10px;overflow:hidden;"><div style="background:'+(pct>100?'#dc2626':'#2563eb')+';height:10px;width:'+Math.min(pct,100)+'%;"></div></div><small>'+pct+'%</small></td>'+
+            '<td style="font-size:12px;">'+(prazoTxt('Rel. parcial', proj.relatorio_parcial_data)+prazoTxt('Rel. final', proj.relatorio_final_data) || '—')+'</td></tr>';
+    });
+    html += '<tr style="font-weight:bold;background:#f8fafc;"><td>TOTAL</td><td style="text-align:right;">R$ '+fmtBR(gTot.c)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.l)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.a)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.g)+'</td><td style="text-align:right;">R$ '+fmtBR(gTot.s)+'</td><td></td><td></td></tr>';
+    html += '</tbody></table>';
+    el.innerHTML = html;
+    var ks = Object.keys(porRubrica).sort();
+    if(!ks.length){ box.innerHTML = '<div class="empty-state">Nenhum gasto lançado no período e nos projetos selecionados.</div>'; return; }
+    var h2 = '<h4 style="margin:0 0 8px;color:var(--secondary);"><i class="fas fa-tags"></i> Gasto por rubrica</h4><table class="analitica-table"><thead><tr><th>Projeto</th><th>Rubrica</th><th style="text-align:right;">Gasto</th></tr></thead><tbody>';
+    ks.forEach(function(k){ var o=porRubrica[k]; h2 += '<tr><td>'+escH(o.proj)+'</td><td>'+escH(o.rub)+'</td><td style="text-align:right;">R$ '+fmtBR(o.v)+'</td></tr>'; });
+    h2 += '</tbody></table>';
+    box.innerHTML = h2;
 }
 
 function atualizarKPIs(projetos, custos, faturamentos, ativos){
