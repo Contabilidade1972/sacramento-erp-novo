@@ -220,3 +220,44 @@ test('filial informada no tipo "filial" do de-para vai no campo 9 do 6100', () =
         assert.match(linhas(r.texto)[2], /^\|6100\|03\/11\/2026\|5\|24\|10,00\|\|X\|\|2\|\|$/);
     }
 });
+
+test('NF-e de venda cancelada sai só com o 2000, situação 02 e PIS/COFINS da nota (teste-devolucao, nota 2010)', () => {
+    const n = { modelo: 'nfe', direcao: 'saida', situacao: 'cancelada', xml: xmlNFe({ numero: 2010, data: '2026-11-12', cfop: 5102, pis: 0.65, cofins: 3,
+        chave: chaveNfe('31', '2611', EMP, 1, 2010), emit: P_EMP(EMP), dest: P_CLI, itens: [{ q: 1, vun: '300.0000000000', v: 300 }] }) };
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [n] });
+    assert.deepEqual(r.validacao.erros, []);
+    const ex = linhas(ler('teste-devolucao.txt'));
+    assert.deepEqual(linhas(r.texto), [ex[0], ex.find((l) => l.startsWith('|2000|'))]);
+});
+
+test('devolução de venda no Lucro Real: CST 50, PIS 17 e COFINS 19 como em teste-devolucao-real (nota 501)', () => {
+    const chOrig = chaveNfe('31', '2611', EMP_REAL, 1, 2001);
+    const dev = { modelo: 'nfe', direcao: 'entrada', situacao: 'autorizada', xml: xmlNFe({ numero: 501, data: '2026-11-14', cfop: 5202, pis: 0.65, cofins: 3,
+        chave: chaveNfe('31', '2611', CLI, 1, 501), emit: P_CLI, dest: P_EMP(EMP_REAL), itens: [{ q: 1, vun: '375.0000000000', v: 375 }], fin: 4, ref: chOrig }) };
+    const dp = { acumulador: DEPARA.acumulador, config: { regime: 'real', cst_pis_cofins_devolucao: '50' } };
+    const r = D.montarExportacao({ empresaCnpj: EMP_REAL, depara: dp, notas: [dev], notasReferencia: [{ chave: chOrig, data_emissao: '2026-11-10' }] });
+    assert.deepEqual(r.pendencias, []);
+    assert.deepEqual(r.validacao.erros, []);
+    const gerado = linhas(r.texto).filter((l) => !/^\|01[06]0\|/.test(l));
+    assert.deepEqual(gerado, linhas(ler('teste-devolucao-real.txt')).slice(0, 8));
+});
+
+test('Lucro Presumido com vigência de PIS/COFINS: grupo, produto e 0115 cumulativo como em teste-produto-9900', () => {
+    const dp = { acumulador: DEPARA.acumulador, config: { vigencia_pis_cofins: 'S' } };
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: dp, notas: [compra(1001, '2026-11-05', [])] });
+    const cad = linhas(r.texto).filter((l) => /^\|01(00|15|60)\|/.test(l));
+    assert.deepEqual(cad, linhas(ler('teste-produto-9900.txt')).slice(1));
+});
+
+test('IBS/CBS na compra (1030 campos 104–111) e na NFS-e prestada (3100/3110) geram teste-ibscbs2-9900', () => {
+    const iva = { base: '820.00', pibs: '0.1000', vibs: '0.82', pcbs: '0.9000', vcbs: '7.38' };
+    const comp = { modelo: 'nfe', direcao: 'entrada', situacao: 'autorizada', xml: xmlNFe({ numero: 1101, data: '2026-11-08', cfop: 5102, pis: 0.65, cofins: 3,
+        chave: chaveNfe('31', '2611', FORN, 1, 1101), emit: P_FORN, dest: P_EMP(EMP), itens: [{ q: 10, vun: '100.0000000000', v: 1000, iva }] }) };
+    const gIva = '<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>1900.00</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>1.90</vIBSUF></gIBSUF>' +
+        '<gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>1.90</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>17.10</vCBS></gCBS></gIBSCBS></IBSCBS>';
+    const serv = { modelo: 'nfse', direcao: 'saida', xml: xmlNfseAbrasf({ numero: 3101, data: '2026-11-22', valor: 2000, prest: A_EMP, toma: A_CLI }).replace('</InfNfse>', gIva + '</InfNfse>') };
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [comp, serv] });
+    assert.deepEqual(r.pendencias, []);
+    assert.deepEqual(r.validacao.erros, []);
+    assert.equal(r.texto, ler('teste-ibscbs2-9900.txt'));
+});
