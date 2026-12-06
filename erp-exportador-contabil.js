@@ -548,6 +548,8 @@
         var pend = {};
         function cfg(chave) {
             var v = depara.config && depara.config[chave];
+            // A filial também pode vir do tipo "filial" do de-para (chave "filial"), como a tela orienta.
+            if ((v === undefined || v === null || v === '') && chave === 'filial' && depara.filial) v = depara.filial.filial;
             if (v !== undefined && v !== null && v !== '') return String(v);
             var s = SUGESTOES.config[chave];
             return s === undefined ? '' : s;

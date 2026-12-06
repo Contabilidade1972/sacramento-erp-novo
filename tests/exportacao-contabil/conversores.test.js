@@ -211,3 +211,12 @@ test('código de produto com mais de 14 caracteres vira um código estável de 1
     assert.notEqual(c1, D.codigoProduto('PRODUTO-COM-CODIGO-MUITO-LONGO-124', FORN));
     assert.equal(D.codigoProduto('ABC 123'), 'ABC123');
 });
+
+test('filial informada no tipo "filial" do de-para vai no campo 9 do 6100', () => {
+    const contas = [{ id: 1, codigo: '1.1.01.01.001', reduzido: 5, analitica: true, descricao: 'CAIXA' }, { id: 2, codigo: '3.1.01.01.001', reduzido: 24, analitica: true, descricao: 'RECEITA' }];
+    const lotes = [{ id: 1, data: '2026-11-03', historico: 'X', partidas: [{ conta_id: 1, tipo: 'D', valor: 10 }, { conta_id: 2, tipo: 'C', valor: 10 }] }];
+    for (const dp of [{ filial: { filial: '2' } }, { config: { filial: '2' } }]) {
+        const r = D.montarExportacao({ empresaCnpj: EMP, contas, lotes, opcoes: { usarReduzidoErp: true }, depara: dp });
+        assert.match(linhas(r.texto)[2], /^\|6100\|03\/11\/2026\|5\|24\|10,00\|\|X\|\|2\|\|$/);
+    }
+});
