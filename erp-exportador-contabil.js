@@ -918,17 +918,24 @@
             valor: d.vIss, base: d.vBCiss, aliquota: d.pIss || aliq(d.vIss, d.vBCiss) });
         if (temInss) impostos.push({ cod: r.obter('imposto', 'INSS', 'Imposto INSS retido'), valor: d.vInss, inss: true });
 
-        var nota;
+        var nota, dups = [];
         if (saida) {
             nota = { reg: '3000', especie: especie, inscricao: partDoc, uf: part.uf, acumulador: r.acumulador('servico'), serie: d.serie || '',
                 numero: d.numero, segmento: '1', dataServico: d.dCompet || dataIso, dataEmissao: dataIso, valorContabil: d.vServ,
-                fatoGeradorCrf: fg, fatoGeradorIrrf: fg, fatoGeradorCosirf: fg, fatoGeradorIrrfp: fg, municipio: d.municipio,
+                fatoGeradorCrf: fg, fatoGeradorIrrf: fg, fatoGeradorCosirf: 'E', fatoGeradorIrrfp: 'E', municipio: d.municipio,
                 chave: d.chave, valorServicos: d.vServ, desconto: d.vDesc || 0, filhos: [] };
             if (temInss) { nota.reinfTipoServico = r.cfg('reinf_tipo_servico') || r.obter('config', 'reinf_tipo_servico', ROTULOS_CONFIG.reinf_tipo_servico); nota.reinfIndicativo = r.cfg('reinf_indicativo'); }
             // ISS primeiro, como no teste 6.1.6; retenções depois.
             impostos.sort(function (a, b) { return (a.base ? 0 : 1) - (b.base ? 0 : 1); });
             impostos.forEach(function (im) {
                 nota.filhos.push({ reg: '3020', imposto: im.cod, base: im.base || base, aliquota: im.aliquota || aliq(im.valor, base), valor: im.valor, valorContabil: d.vServ });
+            });
+            dups = parcelasServico(ctx.parcelas, d, fg, crf, avisos);
+            dups.forEach(function (x) {
+                var pa = { reg: '3500', vencimento: x.vencimento, valor: x.valor, titulo: x.titulo };
+                if (x.crf) { pa.aliquotaCrf = aliq(crf, base); pa.valorCrf = x.crf; }
+                if (x.irrf) pa.irrf = x.irrf;
+                nota.filhos.push(pa);
             });
         } else {
             nota = { reg: '1000', especie: especie, inscricao: partDoc, acumulador: r.acumulador('servico_tomado'), cfop: r.cfg('cfop_servico_tomado'),
@@ -956,8 +963,30 @@
                 nota.filhos.push({ reg: saida ? '3110' : '1151', classTrib: cls, base: bIva, aliquota: pCbs, valor: vCbs });
             }
         }
-        return { nota: nota, participante: part, produtos: [], avisos: avisos, dups: [], numero: d.numero, serie: d.serie || '',
+        return { nota: nota, participante: part, produtos: [], avisos: avisos, dups: dups, numero: d.numero, serie: d.serie || '',
             especie: especie, chave: d.chave, direcao: ctx.direcao, cnpj: partDoc, data: dataIso, servico: true };
+    }
+
+    // Parcelas da NFS-e prestada (3500). A NFS-e não traz duplicatas: o ERP informa as parcelas
+    // ([{ vencimento, valor }], valor bruto de cada uma). Fato gerador E: parcela pelo bruto (nota 3003).
+    // Fato gerador P: parcela pelo LÍQUIDO, com a CRF e o IRRF da parcela nos campos 4–6 (nota 3004, aprendizado 35).
+    function parcelasServico(lista, d, fg, crf, avisos) {
+        lista = (lista || []).filter(function (x) { return x && iso(x.vencimento) && num(x.valor) > 0; });
+        if (!lista.length) return [];
+        var soma = Math.round(lista.reduce(function (s, x) { return s + num(x.valor); }, 0) * 100);
+        if (soma !== Math.round(d.vServ * 100)) {
+            avisos.push('NFS-e ' + d.numero + ': as parcelas somam ' + dec(soma / 100, 2) + ' e a nota ' + dec(d.vServ, 2) + '; parcelas não exportadas.');
+            return [];
+        }
+        var pesos = lista.map(function (x) { return num(x.valor); });
+        var porPag = fg === 'P';
+        var rCrf = rateioCentavos(porPag ? crf : 0, pesos), rIr = rateioCentavos(porPag ? d.vIrrf : 0, pesos);
+        var rPis = rateioCentavos(porPag ? d.vPis : 0, pesos), rCof = rateioCentavos(porPag ? d.vCofins : 0, pesos), rCsll = rateioCentavos(porPag ? d.vCsll : 0, pesos);
+        return lista.map(function (x, i) {
+            var bruto = arred(num(x.valor), 2);
+            return { vencimento: iso(x.vencimento), valor: arred(bruto - rCrf[i] - rIr[i], 2), bruto: bruto, titulo: d.numero + '-' + (i + 1), parcela: String(i + 1),
+                crf: rCrf[i], irrf: rIr[i], pis: rPis[i], cofins: rCof[i], csll: rCsll[i] };
+        });
     }
 
     // ---------- Plano de contas (0200) ----------
@@ -1001,19 +1030,23 @@
     function deBaixas(titulos, notas, ctx) {
         var avisos = [], nodos = [], usados = {};
         var idx = [];
-        notas.forEach(function (n) { (n.dups || []).forEach(function (dp) { idx.push({ n: n, dp: dp }); }); });
+        notas.forEach(function (n) { (n.dups || []).forEach(function (dp) { idx.push({ n: n, dp: dp, k: (n.chave || (n.especie + '/' + n.serie + '/' + n.cnpj)) + '|' + dp.titulo }); }); });
         titulos.forEach(function (t) {
             var dirNota = t.tipo === 'pagar' ? 'entrada' : 'saida';
             var cnpj = soDig(t.cnpj), principal = arred(num(t.valor), 2);
-            var cand = idx.filter(function (x) { return !usados[x.n.chave + x.dp.titulo] && x.n.direcao === dirNota && x.n.cnpj === cnpj && Math.round(x.dp.valor * 100) === Math.round(principal * 100); });
+            var cand = idx.filter(function (x) { return !usados[x.k] && x.n.direcao === dirNota && x.n.cnpj === cnpj && Math.round(x.dp.valor * 100) === Math.round(principal * 100); });
             var exato = cand.filter(function (x) { return x.dp.vencimento === iso(t.vencimento); });
             var m = exato[0] || (cand.length === 1 ? cand[0] : null);
             if (!m) { avisos.push('Título "' + (t.descricao || '') + '" (' + dec(principal, 2) + ', venc. ' + data(iso(t.vencimento)) + ') não casou com parcela de nota; baixa não exportada.'); return; }
             if (!exato.length) avisos.push('Título "' + (t.descricao || '') + '": vencimento diferente da parcela ' + m.dp.titulo + '; usado o vencimento da nota.');
-            usados[m.n.chave + m.dp.titulo] = true;
-            var b = { reg: t.tipo === 'pagar' ? '5100' : '5200', especie: m.n.especie, serie: m.n.serie, subserie: '0', numero: m.n.numero,
+            usados[m.k] = true;
+            // NFS-e (3000 sem subsérie): 5300 com subsérie vazia, a mesma da nota (aprendizado 38).
+            var serv = !!m.n.servico;
+            var b = { reg: t.tipo === 'pagar' ? '5100' : (serv ? '5300' : '5200'), especie: m.n.especie, serie: m.n.serie, subserie: serv ? '' : '0', numero: m.n.numero,
                 vencimento: m.dp.vencimento, dataPagamento: iso(t.data_pagamento), valor: principal,
-                historico: (t.tipo === 'pagar' ? 'PAGAMENTO NF ' : 'RECEBIMENTO NF ') + m.n.numero + ' PARCELA ' + m.dp.parcela, titulo: m.dp.titulo };
+                historico: (t.tipo === 'pagar' ? 'PAGAMENTO NF ' : (serv ? 'RECEBIMENTO NFS-E ' : 'RECEBIMENTO NF ')) + m.n.numero + ' PARCELA ' + m.dp.parcela, titulo: m.dp.titulo };
+            // Retenções no recebimento (fato gerador P): PIS, COFINS, CSLL e IRRF da parcela (campos 13–16).
+            if (serv) ['pis', 'cofins', 'csll', 'irrf'].forEach(function (k) { if (m.dp[k]) b[k] = m.dp[k]; });
             if (num(t.juros)) b.juros = num(t.juros);
             if (num(t.multa)) b.multa = num(t.multa);
             if (num(t.desconto)) b.desconto = num(t.desconto);
@@ -1027,7 +1060,8 @@
     // ---------- Montagem do arquivo completo (ordem da seção 7) ----------
     // entrada: { empresaCnpj, depara, ano,
     //            opcoes: { plano, historicos, cadastros, usarReduzidoErp },
-    //            contas, lotes, notas: [{ xml, modelo, direcao, situacao, numero }], titulos }
+    //            contas, lotes, notas: [{ xml, modelo, direcao, situacao, numero, parcelas? }], titulos }
+    //            (parcelas só para NFS-e prestada: [{ vencimento, valor bruto }]; a NF-e usa as duplicatas do XML)
     function montarExportacao(e) {
         var r = criarResolvedor(e.depara), dp = e.depara || {}, op = e.opcoes || {};
         // Com o plano de contas no arquivo (0200), a conta sem de-para usa o reduzido do próprio Sacramento.
@@ -1042,7 +1076,7 @@
         });
 
         (e.notas || []).forEach(function (n) {
-            var ctx = Object.assign({}, ctxBase, { direcao: n.direcao, cancelada: /cancel/i.test(n.situacao || '') });
+            var ctx = Object.assign({}, ctxBase, { direcao: n.direcao, cancelada: /cancel/i.test(n.situacao || ''), parcelas: n.parcelas });
             var res;
             try { res = n.modelo === 'nfse' ? deNFSe(n.xml, ctx) : deNFe(n.xml, ctx); }
             catch (err) { res = { erro: 'Nota ' + (n.numero || '') + ': ' + (err.message || err) }; }
@@ -1082,7 +1116,7 @@
 
         if (e.titulos && e.titulos.length) {
             var refs = convertidas.concat(e.notasReferencia ? e.notasReferencia : []);
-            var bx = deBaixas(e.titulos, refs.filter(function (x) { return !x.servico; }), ctxBase);
+            var bx = deBaixas(e.titulos, refs, ctxBase);
             regs = regs.concat(bx.baixas); avisos = avisos.concat(bx.avisos);
         }
         if (e.lotes && e.lotes.length) {
@@ -1099,7 +1133,7 @@
             ok: val.ok && !pend.length && !erros.length,
             resumo: { notasEntrada: entradas.length, notasSaida: saidas.length, servicos: servicos.length, fornecedores: Object.keys(fornecedores).length,
                 clientes: Object.keys(clientes).length, produtos: Object.keys(produtos).length, lotes: (e.lotes || []).length,
-                baixas: regs.filter(function (x) { return /^5[12]00$/.test(x.reg); }).length } };
+                baixas: regs.filter(function (x) { return /^5[123]00$/.test(x.reg); }).length } };
     }
 
     return {

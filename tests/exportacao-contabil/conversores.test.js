@@ -261,3 +261,48 @@ test('IBS/CBS na compra (1030 campos 104–111) e na NFS-e prestada (3100/3110) 
     assert.deepEqual(r.validacao.erros, []);
     assert.equal(r.texto, ler('teste-ibscbs2-9900.txt'));
 });
+
+test('NFS-e com retenções e parcelas: fato gerador E (3003) e P (3004) geram o 3020 e o 3500 de teste-servicos-retencoes', () => {
+    const dp = { acumulador: { servico: 303 }, config: { reinf_tipo_servico: '100000001' } };
+    const ret = (v) => ({ ir: v * 0.015, pis: v * 0.0065, cofins: v * 0.03, csll: v * 0.01, inss: v * 0.11, iss: true });
+    const n3003 = { modelo: 'nfse', direcao: 'saida', parcelas: [{ vencimento: '2026-12-16', valor: 5000 }, { vencimento: '2027-01-16', valor: 5000 }],
+        xml: xmlNfseAbrasf({ numero: 3003, data: '2026-11-16', valor: 10000, prest: A_EMP, toma: A_CLI, ret: ret(10000) }) };
+    const n3004 = { modelo: 'nfse', direcao: 'saida', parcelas: [{ vencimento: '2026-12-18', valor: 2000 }, { vencimento: '2027-01-18', valor: 2000 }],
+        xml: xmlNfseAbrasf({ numero: 3004, data: '2026-11-18', valor: 4000, prest: A_EMP, toma: A_CLI, ret: ret(4000) }) };
+    const ex = linhas(ler('teste-servicos-retencoes.txt'));
+    const i3004 = ex.findIndex((l) => l.startsWith('|3000|') && l.includes('|3004|'));
+
+    let r = D.montarExportacao({ empresaCnpj: EMP, depara: dp, parceiros: PARCEIROS, notas: [n3003] });
+    assert.deepEqual(r.pendencias, []);
+    assert.deepEqual(r.validacao.erros, []);
+    assert.deepEqual(linhas(r.texto), ex.slice(0, i3004));
+
+    // Fato gerador P: a ordem dos 3020 no arquivo de teste era outra (a ordem não importa ao importador).
+    r = D.montarExportacao({ empresaCnpj: EMP, depara: { acumulador: dp.acumulador, config: Object.assign({ fato_gerador: 'P' }, dp.config) },
+        opcoes: { cadastros: false }, notas: [n3004] });
+    assert.deepEqual(r.validacao.erros, []);
+    const g = linhas(r.texto).slice(1), e = ex.slice(i3004);
+    assert.equal(g[0], e[0]);
+    assert.deepEqual(g.filter((l) => l.startsWith('|3020|')).sort(), e.filter((l) => l.startsWith('|3020|')).sort());
+    assert.deepEqual(g.filter((l) => l.startsWith('|3500|')), e.filter((l) => l.startsWith('|3500|')));
+});
+
+test('parcelas da NFS-e que não fecham com o valor da nota ficam de fora, com aviso', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [{ modelo: 'nfse', direcao: 'saida',
+        parcelas: [{ vencimento: '2026-12-15', valor: 1500 }], xml: xmlNfseAbrasf({ numero: 3001, data: '2026-11-15', valor: 2000, prest: A_EMP, toma: A_CLI }) }] });
+    assert.equal(linhas(r.texto).some((l) => l.startsWith('|3500|')), false);
+    assert.ok(r.avisos.some((a) => /NFS-e 3001: as parcelas somam 1500,00 e a nota 2000,00/.test(a)));
+});
+
+test('recebimento de NFS-e: 5300 com subsérie vazia e retenções da parcela (teste-servicos-baixa, nota 3004)', () => {
+    const n3004 = { modelo: 'nfse', direcao: 'saida', parcelas: [{ vencimento: '2026-12-18', valor: 2000 }, { vencimento: '2027-01-18', valor: 2000 }],
+        xml: xmlNfseAbrasf({ numero: 3004, data: '2026-11-18', valor: 4000, prest: A_EMP, toma: A_CLI, ret: { ir: 60, pis: 26, cofins: 120, csll: 40, inss: 440, iss: true } }) };
+    const titulos = [{ id: 'r1', tipo: 'receber', cnpj: CLI, vencimento: '2026-12-18', data_pagamento: '2026-11-25', valor: 1877, descricao: 'NFS-e 3004 1/2' }];
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: { acumulador: { servico: 303 }, config: { fato_gerador: 'P', reinf_tipo_servico: '100000001' } },
+        opcoes: { cadastros: false }, notas: [n3004], titulos });
+    assert.deepEqual(r.validacao.erros, []);
+    assert.equal(r.resumo.baixas, 1);
+    const semHist = (l) => l.split('|').map((v) => (/RECEBIMENTO/.test(v) ? '' : v)).join('|');
+    assert.deepEqual(linhas(r.texto).filter((l) => l.startsWith('|5300|')).map(semHist), linhas(ler('teste-servicos-baixa.txt')).slice(1).map(semHist));
+    assert.match(linhas(r.texto).find((l) => l.startsWith('|5300|')), /\|RECEBIMENTO NFS-E 3004 PARCELA 1\|3004-1\|$/);
+});
