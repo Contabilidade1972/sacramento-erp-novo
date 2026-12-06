@@ -114,7 +114,7 @@
             <div class="panel-title"><span class="t"><i class="fas fa-list-check" style="color:var(--primary);"></i> O que vai no arquivo</span></div>
             <div class="opcoes">
                 <label class="opcao"><input type="checkbox" id="oNotas" checked><div><b>Notas fiscais do período</b><span>NF-e de compra e venda, NFS-e prestadas e tomadas, com clientes, fornecedores e produtos. Notas canceladas vão marcadas como canceladas.</span></div></label>
-                <label class="opcao"><input type="checkbox" id="oBaixas" checked onchange="conferirOpcoes()"><div><b>Baixas (pagamentos e recebimentos)</b><span>Títulos pagos ou recebidos no período que batem com uma parcela de NF-e (mesmo CNPJ e valor).</span></div></label>
+                <label class="opcao"><input type="checkbox" id="oBaixas" checked onchange="conferirOpcoes()"><div><b>Baixas (pagamentos e recebimentos)</b><span>Títulos pagos ou recebidos no período ligados a uma parcela de nota pelo mesmo CNPJ e valor (tolerância de centavos). O número da nota na descrição só desempata. O que não casar com segurança fica numa lista para revisar e não vai no arquivo.</span></div></label>
                 <label class="opcao"><input type="checkbox" id="oLotes" onchange="conferirOpcoes()"><div><b>Lançamentos contábeis do período</b><span>Lançamentos do Diário do Sacramento. Escolha a origem:</span>
                     <div class="origens" onclick="event.stopPropagation()">
                         <label><input type="checkbox" class="oOrig" value="manual" checked> Manuais</label>
@@ -139,6 +139,7 @@
             <div class="kpis" id="kpis"></div>
             <div id="msgs"></div>
             <div id="boxPendencias"></div>
+            <div id="boxTitulos"></div>
             <label style="margin-top:14px;">Prévia do arquivo</label>
             <pre class="previa" id="previa"></pre>
             <div class="dica" id="dicaPrevia"></div>
@@ -200,7 +201,9 @@
                 <ul class="lista-msg">
                     <li>No Lucro Presumido, a devolução de venda não abate PIS/COFINS pela importação: o escritório ajusta à mão.</li>
                     <li>A nota referenciada da devolução vai só como informação; pode não ser gravada pelo sistema contábil.</li>
-                    <li>A baixa só encontra a nota que já tem parcelas lá (NF-e com duplicatas).</li>
+                    <li>O título do financeiro é ligado à nota pelo CPF/CNPJ e pelo valor da parcela (tolerância de R$ 0,05). O número da nota na descrição do título só desempata quando há mais de uma nota possível. O que não casar com segurança aparece em "títulos para revisar" e fica fora do arquivo.</li>
+                    <li>NFS-e não tem parcelas no XML: as parcelas saem dos títulos a receber ligados a ela, quando a soma fecha com o valor da nota (bruto ou líquido das retenções).</li>
+                    <li>NFS-e com ISS ou INSS retido recebida pelo líquido: a parcela vai no arquivo, mas a baixa fica para o escritório lançar à mão.</li>
                     <li>Se mandar as baixas, não mande os lançamentos do Financeiro: o pagamento ficaria em dobro na contabilidade.</li>
                     <li>Lançamentos que vieram de importação (ECD ou planilha) já existem no escritório: por padrão não são reenviados.</li>
                 </ul></div></div>
@@ -444,11 +447,12 @@
         const dobro = document.getElementById('oBaixas').checked && document.getElementById('oLotes').checked && fin;
         document.getElementById('avisoOpcoes').innerHTML = dobro ? '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-triangle-exclamation"></i><div>Você marcou <b>baixas</b> e <b>lançamentos do Financeiro</b>. O sistema contábil do escritório contabiliza as baixas sozinho; mandando as duas coisas, o pagamento pode ficar em dobro. Combine com o escritório qual das duas usar.</div></div>' : '';
     }
-    function tituloDe(t, tipo) {
+    // baixar = pago dentro do período (só esses viram baixa no arquivo; os outros só servem para ligar parcelas).
+    function tituloDe(t, tipo, baixar) {
         const vo = t.valor_original != null && t.valor_original !== '' ? t.valor_original : t.valor;
         return tipo === 'pagar'
-            ? { id: 'cp' + t.id, tipo: 'pagar', cnpj: t.cpf_cnpj_fornecedor, vencimento: t.vencimento, data_pagamento: t.data_pagamento, valor: vo, juros: t.juros, multa: t.multa, desconto: t.desconto, descricao: t.descricao || t.fornecedor_nome }
-            : { id: 'cr' + t.id, tipo: 'receber', cnpj: t.cpf_cnpj_cliente, vencimento: t.vencimento, data_pagamento: t.data_recebimento, valor: vo, juros: t.juros, multa: t.multa, desconto: t.desconto, descricao: t.descricao || t.cliente_nome };
+            ? { id: 'cp' + t.id, tipo: 'pagar', cnpj: t.cpf_cnpj_fornecedor, nome: t.fornecedor_nome, vencimento: t.vencimento, data_pagamento: t.data_pagamento, valor: vo, juros: t.juros, multa: t.multa, desconto: t.desconto, descricao: t.descricao || '', baixar: baixar }
+            : { id: 'cr' + t.id, tipo: 'receber', cnpj: t.cpf_cnpj_cliente, nome: t.cliente_nome, vencimento: t.vencimento, data_pagamento: baixar ? t.data_recebimento : null, valor: vo, juros: t.juros, multa: t.multa, desconto: t.desconto, descricao: t.descricao || '', baixar: baixar };
     }
 
     async function montar() {
@@ -471,7 +475,6 @@
                 const iniRef = op.baixas ? isoDia(d0) : ini;
                 const notas = await lerTudo('fiscal_notas', 'id,modelo,direcao,numero,serie,data_emissao,situacao,xml',
                     function (q) { return q.gte('data_emissao', iniRef).lte('data_emissao', fim + 'T23:59:59'); }, 'data_emissao');
-                const r = EXP.criarResolvedor(entrada.depara);
                 notas.forEach(function (n) {
                     const dia = String(n.data_emissao || '').slice(0, 10), noPeriodo = dia >= ini && dia <= fim;
                     const cancelada = /cancel/i.test(n.situacao || '');
@@ -480,9 +483,9 @@
                         if (!n.xml) { avisosTela.push('Nota ' + n.numero + ' sem o XML guardado: reimporte o XML em Notas Fiscais.'); return; }
                         if (!n.direcao) { avisosTela.push('Nota ' + n.numero + ' sem tipo (compra ou venda).'); return; }
                         entrada.notas.push({ modelo: n.modelo, direcao: n.direcao, situacao: n.situacao, numero: n.numero, xml: n.xml });
-                    } else if (op.baixas && n.modelo === 'nfe' && n.xml && n.direcao && !cancelada) {
-                        const ref = EXP.deNFe(n.xml, { r: r, direcao: n.direcao, empresaCnpj: entrada.empresaCnpj });
-                        if (!ref.erro) entrada.notasReferencia.push(ref);
+                    } else if (op.baixas && ['nfe', 'nfse'].indexOf(n.modelo) > -1 && n.xml && n.direcao && !cancelada) {
+                        // Nota de outro mês (ou não exportada agora): só para ligar os títulos pagos no período.
+                        entrada.notasReferencia.push({ modelo: n.modelo, direcao: n.direcao, situacao: n.situacao, numero: n.numero, xml: n.xml });
                     }
                 });
                 // No cadastro de parceiros, "nome" é a razão social e "nome_fantasia" o nome curto (vira o apelido no arquivo).
@@ -491,11 +494,23 @@
             }
             if (op.baixas) {
                 const pagar = await lerTudo('contas_pagar', '*', function (q) { return q.gte('data_pagamento', ini).lte('data_pagamento', fim); });
-                const receber = await lerTudo('contas_receber', '*', function (q) { return q.gte('data_recebimento', ini).lte('data_recebimento', fim); });
-                pagar.filter(function (t) { return ehPago(t.status); }).forEach(function (t) { entrada.titulos.push(tituloDe(t, 'pagar')); });
-                receber.filter(function (t) { return ehPago(t.status); }).forEach(function (t) { entrada.titulos.push(tituloDe(t, 'receber')); });
-                entrada.titulos = entrada.titulos.filter(function (t) { return soDig(t.cnpj); });
+                pagar.filter(function (t) { return ehPago(t.status); }).forEach(function (t) { entrada.titulos.push(tituloDe(t, 'pagar', true)); });
             }
+            if (op.notas || op.baixas) {
+                // Títulos a receber: os recebidos no período (baixas) e os com vencimento desde 6 meses antes,
+                // em aberto ou não, porque as parcelas da NFS-e saem dos títulos ligados a ela.
+                const d1 = new Date(ini + 'T12:00:00'); d1.setMonth(d1.getMonth() - 6);
+                const porId = {};
+                if (op.baixas) (await lerTudo('contas_receber', '*', function (q) { return q.gte('data_recebimento', ini).lte('data_recebimento', fim); })).forEach(function (t) { porId[t.id] = t; });
+                (await lerTudo('contas_receber', '*', function (q) { return q.gte('vencimento', isoDia(d1)); })).forEach(function (t) { porId[t.id] = t; });
+                Object.keys(porId).forEach(function (k) {
+                    const t = porId[k], dr = String(t.data_recebimento || '').slice(0, 10);
+                    const baixar = op.baixas && ehPago(t.status) && dr >= ini && dr <= fim;
+                    if (!baixar && /cancel/i.test(String(t.status || ''))) return;
+                    entrada.titulos.push(tituloDe(t, 'receber', baixar));
+                });
+            }
+            entrada.titulos = entrada.titulos.filter(function (t) { return soDig(t.cnpj); });
             if (op.lotes) {
                 const lotes = (await lerTudo('contab_lotes', 'id,numero,data,historico,origem', function (q) { return q.gte('data', ini).lte('data', fim); }, 'data'))
                     .filter(function (l) { return origens.indexOf(grupoOrigem(l.origem)) > -1; });
@@ -530,7 +545,7 @@
         const r = ultimo, v = r.validacao, s = r.resumo;
         document.getElementById('painelResultado').classList.remove('escondido');
         const k = [['Linhas', v.linhas], ['Notas de compra', s.notasEntrada], ['Notas de venda', s.notasSaida], ['NFS-e prestadas', s.servicos],
-            ['Clientes / fornec.', s.clientes + ' / ' + s.fornecedores], ['Produtos', s.produtos], ['Baixas', s.baixas], ['Lançamentos', s.lotes]];
+            ['Clientes / fornec.', s.clientes + ' / ' + s.fornecedores], ['Produtos', s.produtos], ['Baixas', s.baixas], ['Títulos ligados', s.titulosLigados], ['Títulos a revisar', s.titulosPendentes], ['Lançamentos', s.lotes]];
         document.getElementById('kpis').innerHTML = k.map(function (x) { return '<div class="kpi"><div class="t">' + x[0] + '</div><div class="v">' + x[1] + '</div></div>'; }).join('');
         let h = '';
         const erros = r.erros.concat(v.erros);
@@ -540,6 +555,7 @@
         if (r.avisos.length || v.avisos.length) h += '<div class="aviso amarelo"><i class="fas fa-triangle-exclamation"></i><div><b>Para conferir</b> (não impedem a entrega):' + listaMsg(r.avisos.concat(v.avisos), 40) + '</div></div>';
         if (vazio) h += '<div class="aviso azul"><i class="fas fa-circle-info"></i><div>Não há nada para exportar neste período com as opções marcadas.</div></div>';
         document.getElementById('msgs').innerHTML = h;
+        renderTitulos(r);
         const pend = r.pendencias;
         document.getElementById('boxPendencias').innerHTML = pend.length ?
             '<div class="aviso vermelho"><i class="fas fa-right-left"></i><div style="flex:1;"><b>' + pend.length + ' pendência(s) de de-para.</b> Informe o código do sistema contábil do escritório para cada item:' +
@@ -555,6 +571,37 @@
         document.getElementById('previa').textContent = ls.slice(0, 300).join('\n');
         document.getElementById('dicaPrevia').textContent = ls.length > 301 ? 'Mostrando as 300 primeiras de ' + (ls.length - 1) + ' linhas.' : '';
         document.getElementById('btnBaixar').disabled = !r.ok || vazio;
+    }
+    function moeda(v) { return v == null || v === '' ? '' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+    function dataBr(d) { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+    function descTitulo(t) { return (t.descricao || '—') + (t.nome ? ' · ' + t.nome : ''); }
+    // Mostra, antes de baixar, quais títulos casaram com qual nota e quais ficaram para revisar.
+    function renderTitulos(r) {
+        const vs = r.vinculos || [], ps = r.titulosPendentes || [];
+        let h = '';
+        if (vs.length) {
+            h += '<label style="margin-top:14px;">Títulos ligados às notas (' + vs.length + ')</label><div class="table-wrap"><table class="tabela"><thead><tr>' +
+                '<th>Título</th><th>CPF/CNPJ</th><th>Vencimento</th><th style="text-align:right;">Valor</th><th>Nota</th><th>Parcela</th><th style="text-align:right;">Diferença</th><th>Como casou</th><th>No arquivo</th></tr></thead><tbody>' +
+                vs.map(function (v) {
+                    const t = v.titulo;
+                    return '<tr><td>' + esc(descTitulo(t)) + '</td><td class="cod">' + esc(t.cnpj) + '</td><td>' + dataBr(t.vencimento) + '</td><td style="text-align:right;">' + moeda(t.valor) + '</td>' +
+                        '<td><b>' + esc(v.nota) + '</b><div class="dica" style="margin:0;">' + dataBr(v.notaData) + (v.notaNoArquivo ? '' : ' · nota de outro período') + '</div></td>' +
+                        '<td class="cod">' + esc(v.parcela) + '<div class="dica" style="margin:0;">' + moeda(v.valorParcela) + '</div></td>' +
+                        '<td style="text-align:right;">' + (v.diferenca ? moeda(v.diferenca) : '—') + '</td><td>' + esc(v.criterio) + '</td>' +
+                        '<td>' + (v.baixa ? '<span class="tag" style="background:#ecfdf5;color:#065f46;">Baixa</span>' : '') + ' <span class="dica" style="margin:0;">' + esc(v.situacao) + '</span></td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        if (ps.length) {
+            h += '<div class="aviso amarelo" style="margin-top:14px;"><i class="fas fa-magnifying-glass"></i><div style="flex:1;"><b>' + ps.length + ' título(s) para o escritório revisar.</b> Não casaram com segurança com uma nota e <b>não entram no arquivo</b>. ' +
+                'Para ligar, confira o CPF/CNPJ e o valor do título, ou escreva o número da nota na descrição do título quando houver mais de uma nota possível.' +
+                '<div class="table-wrap" style="margin-top:10px; background:#fff;"><table class="tabela"><thead><tr><th>Título</th><th>CPF/CNPJ</th><th>Vencimento</th><th style="text-align:right;">Valor</th><th>Notas possíveis</th><th>Motivo</th></tr></thead><tbody>' +
+                ps.map(function (p) {
+                    const t = p.titulo;
+                    return '<tr><td>' + esc(descTitulo(t)) + '</td><td class="cod">' + esc(t.cnpj) + '</td><td>' + dataBr(t.vencimento) + '</td><td style="text-align:right;">' + moeda(t.valor) + '</td>' +
+                        '<td>' + esc((p.candidatos || []).join(', ') || '—') + '</td><td>' + esc(p.motivo) + '</td></tr>';
+                }).join('') + '</tbody></table></div></div></div>';
+        }
+        document.getElementById('boxTitulos').innerHTML = h;
     }
     async function salvarPendencias() {
         let n = 0;
