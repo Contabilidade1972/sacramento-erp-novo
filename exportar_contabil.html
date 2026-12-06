@@ -260,6 +260,7 @@
         ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = { nome: e.nome_fantasia || e.razao_social || ('Empresa ' + e.id), cnpj: e.cnpj || '' }; });
         empresas = ids.map(function (id) { return { id: id, nome: (nomes[id] && nomes[id].nome) || ('Empresa ' + id), cnpj: (nomes[id] && nomes[id].cnpj) || '' }; });
         if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.length) throw new Error('nenhuma empresa liberada para este usuário.');
         if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
         const sel = document.getElementById('selEmpresa');
         sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + (e.id === meuId ? ' (minha empresa)' : '') + '</option>'; }).join('');
@@ -418,8 +419,9 @@
     async function lerTudo(tabela, cols, filtros, ordem) {
         let out = [];
         for (let ini = 0; ini < 200000; ini += 500) {
-            let q = filtros(sb.from(tabela).select(cols).eq('cliente_id', emp));
-            if (ordem) q = q.order(ordem);
+            // Ordem fixa: sem ela, a leitura em páginas pode pular ou repetir linhas.
+            let q = filtros(sb.from(tabela).select(cols).eq('cliente_id', emp)).order(ordem || 'id');
+            if (ordem && ordem !== 'id') q = q.order('id');
             const r = await q.range(ini, ini + 499);
             if (r.error) throw r.error;
             out = out.concat(r.data || []);
@@ -482,7 +484,9 @@
                         if (!ref.erro) entrada.notasReferencia.push(ref);
                     }
                 });
-                entrada.parceiros = await lerTudo('parceiros', 'cnpj_cpf,nome,razao_social', function (q) { return q; });
+                // No cadastro de parceiros, "nome" é a razão social e "nome_fantasia" o nome curto (vira o apelido no arquivo).
+                entrada.parceiros = (await lerTudo('parceiros', 'cnpj_cpf,nome,nome_fantasia', function (q) { return q; }))
+                    .map(function (p) { return { cnpj_cpf: p.cnpj_cpf, nome_fantasia: p.nome_fantasia, razao_social: p.nome }; });
             }
             if (op.baixas) {
                 const pagar = await lerTudo('contas_pagar', '*', function (q) { return q.gte('data_pagamento', ini).lte('data_pagamento', fim); });
@@ -497,9 +501,13 @@
                 const porLote = {};
                 for (let i = 0; i < lotes.length; i += 200) {
                     const ids = lotes.slice(i, i + 200).map(function (l) { return l.id; });
-                    const r = await sb.from('contab_partidas').select('id,lote_id,conta_id,tipo,valor,complemento').in('lote_id', ids).order('id').range(0, 9999);
-                    if (r.error) throw r.error;
-                    (r.data || []).forEach(function (p) { (porLote[p.lote_id] = porLote[p.lote_id] || []).push(p); });
+                    // O banco devolve no máximo 1.000 linhas por vez: lê em páginas para não perder partidas.
+                    for (let pg = 0; pg < 100000; pg += 1000) {
+                        const r = await sb.from('contab_partidas').select('id,lote_id,conta_id,tipo,valor,complemento').in('lote_id', ids).order('id').range(pg, pg + 999);
+                        if (r.error) throw r.error;
+                        (r.data || []).forEach(function (p) { (porLote[p.lote_id] = porLote[p.lote_id] || []).push(p); });
+                        if (!r.data || r.data.length < 1000) break;
+                    }
                 }
                 lotes.sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : (a.numero || 0) - (b.numero || 0); });
                 entrada.lotes = lotes.map(function (l) { return Object.assign({}, l, { partidas: porLote[l.id] || [] }); });
