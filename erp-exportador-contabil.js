@@ -540,6 +540,16 @@
         credito_pis_cofins: 'Lucro Real: lançar crédito de PIS/COFINS nas compras (S ou N)',
         base_credito_pis_cofins: 'Base do crédito de PIS/COFINS nas compras (01 = bens para revenda)',
         historico_padrao: 'Código do histórico padrão dos lançamentos (0220)',
+        lanc_entrada_debito: 'Lançamento da nota de compra (1300): conta débito (reduzido no sistema contábil)',
+        lanc_entrada_credito: 'Lançamento da nota de compra (1300): conta crédito',
+        lanc_saida_debito: 'Lançamento da nota de venda (2300): conta débito',
+        lanc_saida_credito: 'Lançamento da nota de venda (2300): conta crédito',
+        lanc_servico_debito: 'Lançamento da NFS-e prestada (3300): conta débito',
+        lanc_servico_credito: 'Lançamento da NFS-e prestada (3300): conta crédito',
+        lanc_servico_tomado_debito: 'Lançamento do serviço tomado (1300): conta débito',
+        lanc_servico_tomado_credito: 'Lançamento do serviço tomado (1300): conta crédito',
+        lanc_devolucao_debito: 'Lançamento da devolução de venda (1300): conta débito',
+        lanc_devolucao_credito: 'Lançamento da devolução de venda (1300): conta crédito',
         filial: 'Código da filial no sistema contábil (vazio se não for filial)'
     };
 
@@ -830,6 +840,8 @@
             avisos.push('NF-e ' + numero + ': as duplicatas somam ' + dec(somaDup / 100, 2) + ' e a nota ' + dec(vNF, 2) + '; parcelas não exportadas.');
             dups = [];
         }
+        var lanc = lancamentoNota(r, operacao, saida ? '2300' : '1300', dataMov, vNF, (saida ? 'VENDA NF ' : devolucao ? 'DEVOLUCAO NF ' : 'COMPRA NF ') + numero);
+        if (lanc) nota.filhos.push(lanc);
         dups.forEach(function (x) { nota.filhos.push({ reg: saida ? '2500' : '1500', vencimento: x.vencimento, valor: x.valor, titulo: x.titulo }); });
 
         var prods = produtos.map(function (pr) {
@@ -963,8 +975,21 @@
                 nota.filhos.push({ reg: saida ? '3110' : '1151', classTrib: cls, base: bIva, aliquota: pCbs, valor: vCbs });
             }
         }
+        var lanc = lancamentoNota(r, saida ? 'servico' : 'servico_tomado', saida ? '3300' : '1300', dataIso, d.vServ, (saida ? 'RECEITA NFS-E ' : 'SERVICO TOMADO NFS-E ') + d.numero);
+        if (lanc) nota.filhos.push(lanc);
+        // Filhos na ordem dos registros (3020, 3100/3110, 3300, 3500), como no leiaute.
+        nota.filhos = nota.filhos.map(function (f, i) { return { f: f, i: i }; })
+            .sort(function (a, b) { return a.f.reg < b.f.reg ? -1 : a.f.reg > b.f.reg ? 1 : a.i - b.i; }).map(function (x) { return x.f; });
         return { nota: nota, participante: part, produtos: [], avisos: avisos, dups: dups, numero: d.numero, serie: d.serie || '',
             especie: especie, chave: d.chave, direcao: ctx.direcao, cnpj: partDoc, data: dataIso, servico: true };
+    }
+
+    // Lançamento contábil pronto da nota (1300/2300/3300, aprendizados 54 e 58): entra direto na contabilidade do
+    // escritório, sem depender das contas do acumulador. Opcional: só sai com as duas contas no de-para.
+    function lancamentoNota(r, operacao, reg, dataIso, valor, complemento) {
+        var deb = r.cfg('lanc_' + operacao + '_debito'), cre = r.cfg('lanc_' + operacao + '_credito');
+        if (!deb || !cre || !(valor > 0)) return null;
+        return { reg: reg, data: dataIso, debito: deb, credito: cre, valor: valor, historico: r.cfg('historico_padrao'), complemento: complemento, filial: r.cfg('filial') };
     }
 
     // Parcelas da NFS-e prestada (3500). A NFS-e não traz duplicatas: o ERP informa as parcelas

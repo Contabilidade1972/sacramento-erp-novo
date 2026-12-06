@@ -306,3 +306,30 @@ test('recebimento de NFS-e: 5300 com subsérie vazia e retenções da parcela (t
     assert.deepEqual(linhas(r.texto).filter((l) => l.startsWith('|5300|')).map(semHist), linhas(ler('teste-servicos-baixa.txt')).slice(1).map(semHist));
     assert.match(linhas(r.texto).find((l) => l.startsWith('|5300|')), /\|RECEBIMENTO NFS-E 3004 PARCELA 1\|3004-1\|$/);
 });
+
+test('lançamento contábil da NFS-e (3300) sai com as contas do de-para, como na nota 3005 de teste-tomados', () => {
+    const nota = { modelo: 'nfse', direcao: 'saida', xml: xmlNfseAbrasf({ numero: 3005, data: '2026-11-19', valor: 1000, prest: A_EMP, toma: A_CLI }) };
+    const dp = { acumulador: DEPARA.acumulador, config: { lanc_servico_debito: '5', lanc_servico_credito: '24' } };
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: dp, opcoes: { cadastros: false }, notas: [nota] });
+    assert.deepEqual(r.validacao.erros, []);
+    const ex = linhas(ler('teste-tomados.txt'));
+    const i = ex.findIndex((l) => l.startsWith('|3000|') && l.includes('|3005|'));
+    const semTeste = (l) => l.replace(' TESTE SACRAMENTO ERP', '');
+    assert.deepEqual(linhas(r.texto).slice(1), ex.slice(i, i + 3).map(semTeste));
+    // Sem as duas contas no de-para, a nota sai sem o 3300 (o escritório contabiliza pelo acumulador).
+    const r2 = D.montarExportacao({ empresaCnpj: EMP, depara: { acumulador: DEPARA.acumulador, config: { lanc_servico_debito: '5' } }, opcoes: { cadastros: false }, notas: [nota] });
+    assert.equal(linhas(r2.texto).some((l) => l.startsWith('|3300|')), false);
+    assert.deepEqual(r2.pendencias, []);
+});
+
+test('lançamento contábil da NF-e: 1300 na compra e 2300 na venda, antes das parcelas', () => {
+    const dp = { acumulador: DEPARA.acumulador, config: { lanc_entrada_debito: '30', lanc_entrada_credito: '14', lanc_saida_debito: '40', lanc_saida_credito: '24', historico_padrao: '1' } };
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: dp, parceiros: PARCEIROS, opcoes: { cadastros: false },
+        notas: [compra(1001, '2026-11-05', [['2026-12-05', 1000]]), venda(2001, '2026-11-10', [['2026-12-10', 1500]])] });
+    assert.deepEqual(r.validacao.erros, []);
+    const ls = linhas(r.texto);
+    const i13 = ls.findIndex((l) => l.startsWith('|1300|')), i23 = ls.findIndex((l) => l.startsWith('|2300|'));
+    assert.equal(ls[i13], '|1300|05/11/2026|30|14|1000,00|1|COMPRA NF 1001|||');
+    assert.equal(ls[i23], '|2300|10/11/2026|40|24|1500,00|1|VENDA NF 2001|||');
+    assert.ok(ls[i13 + 1].startsWith('|1500|') && ls[i23 + 1].startsWith('|2500|'));
+});
