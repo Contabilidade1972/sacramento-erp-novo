@@ -190,7 +190,9 @@ test('baixas: título pago/recebido casa com a parcela da nota e gera 5100/5200 
     // O histórico do exemplo tinha o sufixo "TESTE SACRAMENTO ERP"; os demais campos têm de ser iguais.
     const semHist = (l) => l.split('|').map((v, i) => (/PAGAMENTO|RECEBIMENTO/.test(v) ? '' : v)).join('|');
     assert.deepEqual(baixas.map(semHist), linhas(ler('teste-baixas.txt')).slice(1).map(semHist));
-    assert.ok(r.avisos.some((a) => /SEM NOTA.*não casou/.test(a)));
+    assert.deepEqual(r.titulosPendentes.map((p) => p.titulo.id), ['r9']);
+    assert.match(r.titulosPendentes[0].motivo, /não bate com nenhuma parcela/);
+    assert.deepEqual(r.vinculos.map((v) => [v.titulo.id, v.nota, v.parcela, v.baixa]), [['p1', 'NF-e 1002', '1002-1', true], ['r1', 'NF-e 2002', '2002-1', true]]);
     assert.deepEqual(r.validacao.erros, []);
 });
 
@@ -332,4 +334,114 @@ test('lançamento contábil da NF-e: 1300 na compra e 2300 na venda, antes das p
     assert.equal(ls[i13], '|1300|05/11/2026|30|14|1000,00|1|COMPRA NF 1001|||');
     assert.equal(ls[i23], '|2300|10/11/2026|40|24|1500,00|1|VENDA NF 2001|||');
     assert.ok(ls[i13 + 1].startsWith('|1500|') && ls[i23 + 1].startsWith('|2500|'));
+});
+
+// ---------- Ligação dos títulos às notas (CNPJ + valor; número na descrição só para desempatar) ----------
+const nfseSaida = (numero, data, valor, ret) => ({ modelo: 'nfse', direcao: 'saida', numero,
+    xml: xmlNfseAbrasf({ numero, data, valor, prest: A_EMP, toma: A_CLI, ret }) });
+const tituloR = (id, valor, vencimento, extra) => Object.assign({ id, tipo: 'receber', cnpj: CLI, valor, vencimento, descricao: '' }, extra || {});
+const baixas = (r) => linhas(r.texto).filter((l) => /^\|5[123]00\|/.test(l));
+
+test('títulos da NFS-e viram as parcelas 3500 (pelo bruto ou pelo líquido das retenções), como na nota 3003', () => {
+    const dp = { acumulador: { servico: 303 }, config: { reinf_tipo_servico: '100000001' } };
+    const ret = { ir: 150, pis: 65, cofins: 300, csll: 100, inss: 1100, iss: true };    // líquido = 10.000 − 2.215 = 7.785
+    const ex = linhas(ler('teste-servicos-retencoes.txt')).filter((l) => l.startsWith('|3500|') && l.includes('3003-'));
+    for (const v of [5000, 3892.5]) {
+        const r = D.montarExportacao({ empresaCnpj: EMP, depara: dp, opcoes: { cadastros: false }, notas: [nfseSaida(3003, '2026-11-16', 10000, ret)],
+            titulos: [tituloR('a', v, '2027-01-16'), tituloR('b', v, '2026-12-16')] });
+        assert.deepEqual(r.validacao.erros, []);
+        assert.deepEqual(linhas(r.texto).filter((l) => l.startsWith('|3500|')), ex, 'títulos de ' + v);
+        assert.deepEqual(r.vinculos.map((x) => [x.titulo.id, x.parcela, x.baixa]), [['b', '3003-1', false], ['a', '3003-2', false]]);
+        assert.deepEqual(r.titulosPendentes, []);
+        assert.deepEqual(baixas(r), []);                                     // títulos não pagos: só ligam a parcela
+    }
+});
+
+test('NFS-e recebida no período: parcela, 5300 com subsérie vazia e diferença de centavos como desconto', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [nfseSaida(3001, '2026-11-15', 2000)],
+        titulos: [tituloR('t1', 1999.97, '2026-12-15', { data_pagamento: '2026-11-30', descricao: 'Serviço de novembro' })] });
+    assert.deepEqual(r.validacao.erros, []);
+    assert.ok(linhas(r.texto).includes('|3500|15/12/2026|2000,00||||||||||||||||||3001-1|'));
+    assert.deepEqual(baixas(r), ['|5300|39|1||3001|15/12/2026|30/11/2026|2000,00|||0,03|||||||||||||RECEBIMENTO NFS-E 3001 PARCELA 1|3001-1|']);
+    assert.equal(r.vinculos[0].diferenca, -0.03);
+    assert.equal(r.vinculos[0].criterio, 'CNPJ e valor');
+});
+
+test('diferença acima da tolerância de centavos não liga: o título fica pendente e fora do arquivo', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [nfseSaida(3001, '2026-11-15', 2000)],
+        titulos: [tituloR('t1', 1999.90, '2026-12-15', { data_pagamento: '2026-11-30' })] });
+    assert.deepEqual(r.vinculos, []);
+    assert.deepEqual(r.titulosPendentes.map((p) => [p.titulo.id, p.candidatos]), [['t1', ['NFS-e 3001']]]);
+    assert.deepEqual(baixas(r), []);
+    assert.equal(linhas(r.texto).some((l) => l.startsWith('|3500|')), false);
+});
+
+test('duas NFS-e iguais do mesmo cliente: o número na descrição desempata; sem ele (ou citando as duas), fica pendente', () => {
+    const notas = [nfseSaida(3001, '2026-11-05', 2000), nfseSaida(3002, '2026-11-20', 2000)];
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas, titulos: [
+        tituloR('cita', 2000, '2026-12-20', { data_pagamento: '2026-11-28', descricao: 'NFS-e nº 3002 - manutenção' }),
+        tituloR('nada', 2000, '2026-12-05', { data_pagamento: '2026-11-28', descricao: 'Contrato de manutenção' }),
+        tituloR('duas', 2000, '2026-12-05', { data_pagamento: '2026-11-28', descricao: 'NF 3001 e 3002' })] });
+    assert.deepEqual(r.vinculos.map((v) => [v.titulo.id, v.nota, v.criterio]), [['cita', 'NFS-e 3002', 'CNPJ e valor; desempate pelo número na descrição']]);
+    assert.deepEqual(r.titulosPendentes.map((p) => [p.titulo.id, p.candidatos]), [['nada', ['NFS-e 3001', 'NFS-e 3002']], ['duas', ['NFS-e 3001', 'NFS-e 3002']]]);
+    assert.match(r.titulosPendentes[0].motivo, /não cita o número/);
+    assert.deepEqual(baixas(r).map((l) => l.split('|')[5]), ['3002']);
+    // "30021" não é o número 3002
+    const r2 = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas,
+        titulos: [tituloR('x', 2000, '2026-12-05', { data_pagamento: '2026-11-28', descricao: 'pedido 30021' })] });
+    assert.deepEqual(r2.vinculos, []);
+});
+
+test('títulos que não fecham com o valor da NFS-e ficam pendentes; o que cita o número desempata', () => {
+    const notas = [nfseSaida(3001, '2026-11-15', 2000)];
+    const t = (id, desc) => tituloR(id, 2000, '2026-12-15', { data_pagamento: '2026-11-30', descricao: desc });
+    let r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas, titulos: [t('a', 'mensalidade'), t('b', 'mensalidade')] });
+    assert.deepEqual(r.vinculos, []);
+    assert.deepEqual(r.titulosPendentes.map((p) => p.titulo.id), ['a', 'b']);
+    assert.match(r.titulosPendentes[0].motivo, /somam 4000,00, e a nota vale 2000,00/);
+    assert.deepEqual(baixas(r), []);
+    r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas, titulos: [t('a', 'mensalidade'), t('b', 'NFS-e 3001')] });
+    assert.deepEqual(r.vinculos.map((v) => v.titulo.id), ['b']);
+    assert.deepEqual(r.titulosPendentes.map((p) => p.titulo.id), ['a']);
+    assert.equal(baixas(r).length, 1);
+});
+
+test('NF-e com parcelas de mesmo valor: vencimento igual escolhe a parcela; sem ele, ou com dois títulos na mesma parcela, fica pendente', () => {
+    const notas = [venda(2002, '2026-11-10', [['2026-11-25', 750], ['2026-12-25', 750]])];
+    const t = (id, venc) => tituloR(id, 750, venc, { data_pagamento: '2026-11-26' });
+    let r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas, titulos: [t('a', '2026-11-30')] });
+    assert.deepEqual(r.vinculos, []);
+    assert.match(r.titulosPendentes[0].motivo, /Mais de um título ou parcela possível na NF-e 2002/);
+    r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas, titulos: [t('a', '2026-11-25'), t('b', '2026-11-25')] });
+    assert.deepEqual(r.vinculos, []);
+    assert.deepEqual(r.titulosPendentes.map((p) => p.titulo.id), ['a', 'b']);
+    assert.deepEqual(baixas(r), []);
+    r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas, titulos: [t('a', '2026-12-25'), t('b', '2026-11-25')] });
+    assert.deepEqual(r.vinculos.map((v) => [v.titulo.id, v.parcela]), [['a', '2002-2'], ['b', '2002-1']]);
+});
+
+test('recebimento de NFS-e de mês anterior (nota de referência): 5300 no arquivo, sem repetir a nota', () => {
+    const ref = nfseSaida(3001, '2026-10-15', 2000);
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [], notasReferencia: [ref],
+        titulos: [tituloR('t1', 2000, '2026-11-15', { data_pagamento: '2026-11-16' })] });
+    assert.deepEqual(linhas(r.texto).map((l) => l.split('|')[1]), ['0000', '5300']);
+    assert.equal(r.vinculos[0].notaNoArquivo, false);
+    assert.deepEqual(r.pendencias, []);
+});
+
+test('NFS-e com ISS retido recebida pelo líquido: liga a parcela, mas a baixa fica pendente (forma não testada no sistema contábil)', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [nfseSaida(3001, '2026-11-15', 2000, { iss: true })],
+        titulos: [tituloR('t1', 1900, '2026-12-15', { data_pagamento: '2026-11-30' })] });
+    assert.ok(linhas(r.texto).includes('|3500|15/12/2026|2000,00||||||||||||||||||3001-1|'));
+    assert.deepEqual(baixas(r), []);
+    assert.equal(r.vinculos[0].baixa, false);
+    assert.match(r.titulosPendentes[0].motivo, /Faça a baixa à mão/);
+});
+
+test('título pago sem nota do mesmo CNPJ fica pendente; título em aberto sem nota é ignorado', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [], titulos: [
+        { id: 'p', tipo: 'receber', cnpj: '12345678000195', valor: 10, vencimento: '2026-11-10', data_pagamento: '2026-11-10' },
+        { id: 'q', tipo: 'receber', cnpj: '12345678000195', valor: 10, vencimento: '2026-12-10' }] });
+    assert.deepEqual(r.titulosPendentes.map((p) => p.titulo.id), ['p']);
+    assert.deepEqual(baixas(r), []);
 });

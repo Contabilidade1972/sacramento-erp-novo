@@ -980,8 +980,11 @@
         // Filhos na ordem dos registros (3020, 3100/3110, 3300, 3500), como no leiaute.
         nota.filhos = nota.filhos.map(function (f, i) { return { f: f, i: i }; })
             .sort(function (a, b) { return a.f.reg < b.f.reg ? -1 : a.f.reg > b.f.reg ? 1 : a.i - b.i; }).map(function (x) { return x.f; });
+        // Líquido = o que o tomador paga: valor dos serviços menos as retenções que ele faz.
+        var liquido = arred(d.vServ - (d.issRetido ? d.vIss : 0) - d.vIrrf - crf - d.vInss, 2);
         return { nota: nota, participante: part, produtos: [], avisos: avisos, dups: dups, numero: d.numero, serie: d.serie || '',
-            especie: especie, chave: d.chave, direcao: ctx.direcao, cnpj: partDoc, data: dataIso, servico: true };
+            especie: especie, chave: d.chave, direcao: ctx.direcao, cnpj: partDoc, data: dataIso, servico: true,
+            valorServico: d.vServ, valorLiquido: liquido };
     }
 
     // Lançamento contábil pronto da nota (1300/2300/3300, aprendizados 54 e 58): entra direto na contabilidade do
@@ -1049,37 +1052,142 @@
         return { lotes: nodos, avisos: avisos };
     }
 
-    // ---------- Baixas (5100/5200) ----------
-    // titulos: [{ tipo: 'pagar'|'receber', cnpj, vencimento, data_pagamento, valor, juros, multa, desconto, descricao, id }]
-    // notas: resultados de deNFe (com dups) — a baixa só localiza nota com parcela no sistema contábil.
-    function deBaixas(titulos, notas, ctx) {
-        var avisos = [], nodos = [], usados = {};
-        var idx = [];
-        notas.forEach(function (n) { (n.dups || []).forEach(function (dp) { idx.push({ n: n, dp: dp, k: (n.chave || (n.especie + '/' + n.serie + '/' + n.cnpj)) + '|' + dp.titulo }); }); });
-        titulos.forEach(function (t) {
-            var dirNota = t.tipo === 'pagar' ? 'entrada' : 'saida';
-            var cnpj = soDig(t.cnpj), principal = arred(num(t.valor), 2);
-            var cand = idx.filter(function (x) { return !usados[x.k] && x.n.direcao === dirNota && x.n.cnpj === cnpj && Math.round(x.dp.valor * 100) === Math.round(principal * 100); });
-            var exato = cand.filter(function (x) { return x.dp.vencimento === iso(t.vencimento); });
-            var m = exato[0] || (cand.length === 1 ? cand[0] : null);
-            if (!m) { avisos.push('Título "' + (t.descricao || '') + '" (' + dec(principal, 2) + ', venc. ' + data(iso(t.vencimento)) + ') não casou com parcela de nota; baixa não exportada.'); return; }
-            if (!exato.length) avisos.push('Título "' + (t.descricao || '') + '": vencimento diferente da parcela ' + m.dp.titulo + '; usado o vencimento da nota.');
-            usados[m.k] = true;
-            // NFS-e (3000 sem subsérie): 5300 com subsérie vazia, a mesma da nota (aprendizado 38).
-            var serv = !!m.n.servico;
-            var b = { reg: t.tipo === 'pagar' ? '5100' : (serv ? '5300' : '5200'), especie: m.n.especie, serie: m.n.serie, subserie: serv ? '' : '0', numero: m.n.numero,
-                vencimento: m.dp.vencimento, dataPagamento: iso(t.data_pagamento), valor: principal,
-                historico: (t.tipo === 'pagar' ? 'PAGAMENTO NF ' : (serv ? 'RECEBIMENTO NFS-E ' : 'RECEBIMENTO NF ')) + m.n.numero + ' PARCELA ' + m.dp.parcela, titulo: m.dp.titulo };
-            // Retenções no recebimento (fato gerador P): PIS, COFINS, CSLL e IRRF da parcela (campos 13–16).
-            if (serv) ['pis', 'cofins', 'csll', 'irrf'].forEach(function (k) { if (m.dp[k]) b[k] = m.dp[k]; });
-            if (num(t.juros)) b.juros = num(t.juros);
-            if (num(t.multa)) b.multa = num(t.multa);
-            if (num(t.desconto)) b.desconto = num(t.desconto);
-            if (t.tipo === 'pagar') b.cnpjFornecedor = cnpj;
-            b._titulo = t.id;
-            nodos.push(b);
+    // ---------- Ligação dos títulos do financeiro às notas ----------
+    // O título do ERP não tem ligação com a nota (só o texto "Descrição / Nota Fiscal / Contrato"). Regras:
+    //  1. liga pelo CPF/CNPJ e pelo valor da parcela, com tolerância de centavos;
+    //  2. o número da nota na descrição só serve para desempatar;
+    //  3. o que não casar com segurança vira pendência para o escritório revisar e nunca entra no arquivo.
+    // titulos: [{ id, tipo: 'pagar'|'receber', cnpj, vencimento, data_pagamento, valor, juros, multa, desconto, descricao, baixar }]
+    //          (baixar = pago no período; sem o campo, vale ter data de pagamento)
+    // notas: resultados de deNFe/deNFSe. NF-e (e NFS-e com parcelas informadas) usam as parcelas da nota;
+    //        NFS-e prestada sem parcelas ganha as parcelas dos títulos ligados, se a soma fechar com o
+    //        valor da nota (bruto) ou com o líquido das retenções.
+    var TOLERANCIA_TITULOS = 0.05;
+    function chaveNota(n) { return (n.chave || (n.especie + '/' + n.serie + '/' + n.numero)) + '|' + n.cnpj + '|' + n.direcao; }
+    function rotuloNota(n) { return (n.servico ? 'NFS-e ' : 'NF-e ') + n.numero; }
+    function citaNumero(desc, numero) {
+        var nn = soDig(numero).replace(/^0+/, '');
+        return !!nn && new RegExp('(^|\\D)0*' + nn + '(\\D|$)').test(String(desc || ''));
+    }
+    function planejaParcelas(n) { return !!(n.servico && n.direcao === 'saida' && !(n.dups && n.dups.length)); }
+    function casarTitulos(titulos, notas, opcoes) {
+        opcoes = opcoes || {};
+        var tolC = Math.round((opcoes.tolerancia != null ? num(opcoes.tolerancia) : TOLERANCIA_TITULOS) * 100);
+        function perto(a, b, vezes) { return Math.abs(Math.round(a * 100) - Math.round(b * 100)) <= tolC * (vezes || 1); }
+        function cabeValor(n, v) {
+            if (planejaParcelas(n)) {
+                for (var k = 1; k <= 12; k++) if (perto(v, n.valorServico / k) || perto(v, n.valorLiquido / k)) return true;
+                return false;
+            }
+            return (n.dups || []).some(function (d) { return perto(v, d.valor); });
+        }
+        var vinculos = [], pendentes = [], planos = [], grupos = {};
+        function pendente(x, motivo, cands) { pendentes.push({ titulo: x.t, motivo: motivo, candidatos: (cands || []).map(rotuloNota) }); }
+        function ligar(x, n, slot, crit) { vinculos.push({ titulo: x.t, nota: n, slot: slot, criterio: crit }); }
+        var ts = (titulos || []).map(function (t, i) {
+            return { t: t, i: i, cnpj: soDig(t.cnpj), valor: arred(num(t.valor), 2), venc: iso(t.vencimento), dir: t.tipo === 'pagar' ? 'entrada' : 'saida',
+                baixar: t.baixar !== undefined ? !!t.baixar : !!t.data_pagamento };
         });
-        return { baixas: nodos, avisos: avisos };
+        // Passo 1: notas possíveis pelo CPF/CNPJ e pelo valor; empate desfeito só pelo número citado na descrição.
+        ts.forEach(function (x) {
+            var mesmas = x.cnpj ? notas.filter(function (n) { return n.cnpj === x.cnpj && n.direcao === x.dir; }) : [];
+            if (!mesmas.length) { if (x.baixar) pendente(x, 'Nenhuma nota deste CPF/CNPJ no período consultado.'); return; }
+            var cand = mesmas.filter(function (n) { return cabeValor(n, x.valor); });
+            if (!cand.length) { if (x.baixar) pendente(x, 'O valor não bate com nenhuma parcela das notas deste CPF/CNPJ.', mesmas); return; }
+            var crit = 'CNPJ e valor';
+            if (cand.length > 1) {
+                var cit = cand.filter(function (n) { return citaNumero(x.t.descricao, n.numero); });
+                if (cit.length !== 1) {
+                    pendente(x, cit.length ? 'A descrição cita mais de uma das notas possíveis.' : 'Mais de uma nota com este CNPJ e valor, e a descrição não cita o número de nenhuma delas.', cand);
+                    return;
+                }
+                cand = cit; crit = 'CNPJ e valor; desempate pelo número na descrição';
+            }
+            x.crit = crit;
+            var k = chaveNota(cand[0]);
+            (grupos[k] = grupos[k] || { n: cand[0], xs: [] }).xs.push(x);
+        });
+        // Passo 2: cada nota com os seus títulos.
+        Object.keys(grupos).forEach(function (k) {
+            var g = grupos[k], n = g.n;
+            if (planejaParcelas(n)) {
+                var ord = function (a, b) { return a.venc < b.venc ? -1 : a.venc > b.venc ? 1 : a.i - b.i; };
+                var fecha = function (xs) {
+                    var soma = xs.reduce(function (s, x) { return s + x.valor; }, 0);
+                    return xs.length && (perto(soma, n.valorServico, xs.length) || perto(soma, n.valorLiquido, xs.length));
+                };
+                var ok = g.xs.slice().sort(ord), fora = [];
+                if (!fecha(ok)) {
+                    // Desempate: só os títulos que citam o número da nota, se eles fecharem sozinhos.
+                    var cit = ok.filter(function (x) { return citaNumero(x.t.descricao, n.numero); });
+                    if (cit.length && cit.length < ok.length && fecha(cit)) {
+                        fora = ok.filter(function (x) { return cit.indexOf(x) < 0; });
+                        ok = cit;
+                        ok.forEach(function (x) { x.crit = 'CNPJ e valor; desempate pelo número na descrição'; });
+                    } else { fora = ok; ok = []; }
+                }
+                var soma = g.xs.reduce(function (s, x) { return s + x.valor; }, 0);
+                fora.forEach(function (x) {
+                    pendente(x, ok.length ? 'A ' + rotuloNota(n) + ' já fechou com outros títulos (que citam o número dela).'
+                        : 'Os títulos ligados à ' + rotuloNota(n) + ' somam ' + dec(soma, 2) + ', e a nota vale ' + dec(n.valorServico, 2) +
+                          (Math.round(n.valorLiquido * 100) !== Math.round(n.valorServico * 100) ? ' (líquido das retenções ' + dec(n.valorLiquido, 2) + ')' : '') + '.', [n]);
+                });
+                if (ok.length) {
+                    planos.push({ nota: n, titulos: ok.map(function (x) { return x.t; }) });
+                    ok.forEach(function (x, pos) { ligar(x, n, pos, x.crit); });
+                }
+                return;
+            }
+            // Parcelas fixas (duplicatas da NF-e): cada título numa parcela livre do mesmo valor.
+            // Com parcelas de mesmo valor, o vencimento igual escolhe a parcela; sem isso, fica pendente.
+            var livres = n.dups.map(function (d, j) { return j; }), resto = g.xs.slice();
+            function compat(x) { return livres.filter(function (j) { return perto(x.valor, n.dups[j].valor); }); }
+            function escolha(x) {
+                var c = compat(x);
+                if (c.length === 1) return c[0];
+                var ex = c.filter(function (j) { return n.dups[j].vencimento === x.venc; });
+                return ex.length === 1 ? ex[0] : -1;
+            }
+            var mudou = true;
+            while (mudou) {
+                mudou = false;
+                for (var a = 0; a < resto.length; a++) {
+                    var x = resto[a], j = escolha(x);
+                    if (j < 0) continue;
+                    var rival = resto.some(function (y) { return y !== x && escolha(y) === j; });
+                    if (rival) continue;
+                    ligar(x, n, j, x.crit);
+                    livres.splice(livres.indexOf(j), 1); resto.splice(a, 1); mudou = true; break;
+                }
+            }
+            resto.forEach(function (x) {
+                pendente(x, compat(x).length ? 'Mais de um título ou parcela possível na ' + rotuloNota(n) + ' (mesmo valor e vencimento diferente).'
+                    : 'A parcela da ' + rotuloNota(n) + ' com este valor já está ligada a outro título.', [n]);
+            });
+        });
+        vinculos.forEach(function (v) { v.baixar = ts.filter(function (x) { return x.t === v.titulo; })[0].baixar; });
+        return { vinculos: vinculos, pendentes: pendentes, planos: planos };
+    }
+
+    // ---------- Baixas (5100/5200/5300) a partir dos títulos ligados ----------
+    function baixaDeVinculo(v) {
+        var t = v.titulo, n = v.nota, dp = n.dups[v.slot], principal = arred(num(t.valor), 2);
+        var serv = !!n.servico, pagar = t.tipo === 'pagar';
+        var b = { reg: pagar ? '5100' : (serv ? '5300' : '5200'), especie: n.especie, serie: n.serie, subserie: serv ? '' : '0', numero: n.numero,
+            vencimento: dp.vencimento, dataPagamento: iso(t.data_pagamento), valor: dp.valor,
+            historico: (pagar ? 'PAGAMENTO NF ' : (serv ? 'RECEBIMENTO NFS-E ' : 'RECEBIMENTO NF ')) + n.numero + ' PARCELA ' + dp.parcela, titulo: dp.titulo };
+        // NFS-e (3000 sem subsérie): 5300 com subsérie vazia, a mesma da nota (aprendizado 38).
+        // Retenções no recebimento (fato gerador P): PIS, COFINS, CSLL e IRRF da parcela (campos 13–16).
+        if (serv) ['pis', 'cofins', 'csll', 'irrf'].forEach(function (k) { if (dp[k]) b[k] = dp[k]; });
+        var juros = num(t.juros), desconto = num(t.desconto), dif = Math.round((principal - dp.valor) * 100) / 100;
+        // Diferença de centavos (dentro da tolerância) entre o título e a parcela: juros ou desconto, para a parcela quitar inteira.
+        if (dif > 0) juros += dif; else if (dif < 0) desconto -= dif;
+        if (juros) b.juros = arred(juros, 2);
+        if (num(t.multa)) b.multa = num(t.multa);
+        if (desconto) b.desconto = arred(desconto, 2);
+        if (pagar) b.cnpjFornecedor = soDig(t.cnpj);
+        b._titulo = t.id;
+        return b;
     }
 
     // ---------- Montagem do arquivo completo (ordem da seção 7) ----------
@@ -1107,6 +1215,7 @@
             catch (err) { res = { erro: 'Nota ' + (n.numero || '') + ': ' + (err.message || err) }; }
             if (res.erro) { erros.push(res.erro); return; }
             if (res.servico && ctx.cancelada) { avisos.push('NFS-e ' + res.numero + ' cancelada: não exportada.'); return; }
+            res._fonte = { xml: n.xml, ctx: ctx }; res.noArquivo = true;
             avisos = avisos.concat(res.avisos);
             convertidas.push(res);
             var p = res.participante, mapa = p.reg === '0020' ? fornecedores : clientes;
@@ -1133,17 +1242,61 @@
             var vistos = {};
             Object.keys(dp.historico).forEach(function (k) { var cod = dp.historico[k]; if (cod && !vistos[cod]) { vistos[cod] = 1; regs.push({ reg: '0220', codigo: cod, descricao: (dp.rotulos && dp.rotulos['historico|' + k]) || k }); } });
         }
+        // Notas de referência (meses anteriores): só para ligar títulos e datar a nota devolvida; não vão para o arquivo.
+        // Podem vir com o XML (convertidas aqui, sem gerar pendência de de-para) ou já convertidas.
+        var rRef = criarResolvedor(e.depara), refs = [];
+        (e.notasReferencia || []).forEach(function (n) {
+            if (n.xml) {
+                if (/cancel/i.test(n.situacao || '')) return;
+                var ctxR = Object.assign({}, ctxBase, { r: rRef, direcao: n.direcao, parcelas: n.parcelas });
+                var rr;
+                try { rr = n.modelo === 'nfse' ? deNFSe(n.xml, ctxR) : deNFe(n.xml, ctxR); } catch (err) { return; }
+                if (rr.erro) return;
+                rr._fonte = { xml: n.xml, ctx: ctxR };
+                refs.push(rr);
+            } else if (n.dups) refs.push(n);
+        });
+
+        // Títulos do financeiro ligados às notas: parcelas da NFS-e e baixas.
+        var casamento = { vinculos: [], pendentes: [], planos: [] };
+        if (e.titulos && e.titulos.length) {
+            casamento = casarTitulos(e.titulos, convertidas.concat(refs), { tolerancia: e.toleranciaTitulos });
+            casamento.planos.forEach(function (pl) {
+                var n = pl.nota, f = n._fonte;
+                if (!f) return;
+                // Parcelas pelo bruto, na proporção dos títulos (o arquivo leva o bruto; com fato gerador P, o líquido de CRF/IRRF).
+                var brutos = rateioCentavos(n.valorServico, pl.titulos.map(function (t) { return num(t.valor); }));
+                var novo = deNFSe(f.xml, Object.assign({}, f.ctx, { parcelas: pl.titulos.map(function (t, i) { return { vencimento: t.vencimento, valor: brutos[i] }; }) }));
+                n.nota = novo.nota; n.dups = novo.dups;
+                if (n.noArquivo) avisos = avisos.concat(novo.avisos.filter(function (a) { return n.avisos.indexOf(a) < 0; }));
+            });
+        }
+
         // Data da nota devolvida (1081): procurada entre as notas do ERP pela chave.
         var datas = {};
-        convertidas.concat(e.notasReferencia || []).forEach(function (x) { if (x.chave) datas[soDig(x.chave)] = x.data || x.data_emissao; });
+        convertidas.concat(refs, e.notasReferencia || []).forEach(function (x) { if (x.chave) datas[soDig(x.chave)] = x.data || x.data_emissao; });
         entradas.forEach(function (n) { n.nota.filhos.forEach(function (f) { if (f.reg === '1081' && !f.dataEmissao && datas[f.chave]) f.dataEmissao = iso(datas[f.chave]); }); });
         entradas.concat(saidas, servicos).forEach(function (n) { regs.push(n.nota); });
 
-        if (e.titulos && e.titulos.length) {
-            var refs = convertidas.concat(e.notasReferencia ? e.notasReferencia : []);
-            var bx = deBaixas(e.titulos, refs, ctxBase);
-            regs = regs.concat(bx.baixas); avisos = avisos.concat(bx.avisos);
-        }
+        // Baixas: só dos títulos ligados com segurança e pagos no período. Na NFS-e, o valor pago tem de bater
+        // com a parcela como ela fica no sistema contábil; se não bater (ISS/INSS retidos), a baixa fica pendente.
+        var tolB = Math.round((e.toleranciaTitulos != null ? num(e.toleranciaTitulos) : TOLERANCIA_TITULOS) * 100);
+        var vinculos = casamento.vinculos.map(function (v) {
+            var n = v.nota, dp = n.dups[v.slot] || {}, t = v.titulo;
+            var item = { titulo: t, nota: rotuloNota(n), notaData: n.data, notaNoArquivo: !!n.noArquivo, parcela: dp.titulo || '', valorParcela: dp.valor,
+                diferenca: dp.valor != null ? arred(num(t.valor) - dp.valor, 2) : 0, criterio: v.criterio, baixa: false, situacao: '' };
+            if (!v.baixar) { item.situacao = 'Ainda não pago no período: só liga a parcela.'; return item; }
+            if (dp.valor == null) { item.situacao = 'Parcela não encontrada.'; return item; }
+            if (Math.abs(Math.round(num(t.valor) * 100) - Math.round(dp.valor * 100)) > tolB) {
+                item.situacao = 'Sem baixa no arquivo: o título não bate com a parcela no sistema contábil.';
+                casamento.pendentes.push({ titulo: t, candidatos: [rotuloNota(n)], motivo: 'Ligado à ' + rotuloNota(n) + ', mas o valor recebido (' + dec(num(t.valor), 2) +
+                    ') difere da parcela como fica no sistema contábil (' + dec(dp.valor, 2) + '), por causa das retenções. Faça a baixa à mão no escritório.' });
+                return item;
+            }
+            regs.push(baixaDeVinculo(Object.assign({}, v, { nota: n })));
+            item.baixa = true; item.situacao = 'Baixa no arquivo.';
+            return item;
+        });
         if (e.lotes && e.lotes.length) {
             var mapaContas = {}; (e.contas || []).forEach(function (c) { mapaContas[c.id] = c; });
             var lt = deLotes(e.lotes, mapaContas, ctxBase);
@@ -1155,10 +1308,12 @@
         var val = validar(txt);
         var pend = r.pendencias();
         return { doc: docExp, texto: txt, validacao: val, pendencias: pend, erros: erros, avisos: avisos,
+            vinculos: vinculos, titulosPendentes: casamento.pendentes,
             ok: val.ok && !pend.length && !erros.length,
             resumo: { notasEntrada: entradas.length, notasSaida: saidas.length, servicos: servicos.length, fornecedores: Object.keys(fornecedores).length,
                 clientes: Object.keys(clientes).length, produtos: Object.keys(produtos).length, lotes: (e.lotes || []).length,
-                baixas: regs.filter(function (x) { return /^5[123]00$/.test(x.reg); }).length } };
+                baixas: regs.filter(function (x) { return /^5[123]00$/.test(x.reg); }).length,
+                titulosLigados: vinculos.length, titulosPendentes: casamento.pendentes.length } };
     }
 
     return {
@@ -1166,7 +1321,7 @@
         arred: arred, dec: dec, data: data, texto: texto, formatar: formatar,
         linha: linha, gerarLinhas: gerarLinhas, gerarTexto: gerarTexto, paraLatin1: paraLatin1, loteContabil: loteContabil,
         validar: validar, criarResolvedor: criarResolvedor, lerXml: lerXml, codigoProduto: codigoProduto,
-        deNFe: deNFe, deNFSe: deNFSe, dePlano: dePlano, deLotes: deLotes, deBaixas: deBaixas, vigenciaPisCofins: vigenciaPisCofins,
+        deNFe: deNFe, deNFSe: deNFSe, dePlano: dePlano, deLotes: deLotes, casarTitulos: casarTitulos, TOLERANCIA_TITULOS: TOLERANCIA_TITULOS, vigenciaPisCofins: vigenciaPisCofins,
         montarExportacao: montarExportacao
     };
 });
