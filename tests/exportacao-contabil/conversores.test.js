@@ -1,0 +1,213 @@
+// Testes dos conversores do ERP: XML de NF-e/NFS-e, lançamentos contábeis e baixas -> arquivo da exportação contábil.
+// Os XML abaixo são fictícios e reproduzem as notas dos testes reais (empresas 9900/9901); o arquivo gerado
+// tem de ser igual ao que o sistema contábil aceitou (docs/exportacao-contabil/exemplos).
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const D = require('../../erp-exportador-contabil.js');
+const { chaveNfe, EMP, EMP_REAL, FORN, CLI, PREST, BH } = require('./casos.js');
+
+const PASTA = path.join(__dirname, '..', '..', 'docs', 'exportacao-contabil', 'exemplos');
+const ler = (arq) => fs.readFileSync(path.join(PASTA, arq), 'latin1');
+const linhas = (txt) => txt.split('\r\n').filter(Boolean);
+
+// ---------- XML de teste ----------
+const END = (lgr, nro, cep) => `<xLgr>${lgr}</xLgr><nro>${nro}</nro><xBairro>CENTRO</xBairro><cMun>${BH}</cMun><xMun>BELO HORIZONTE</xMun><UF>MG</UF><CEP>${cep}</CEP>`;
+const P_FORN = { doc: FORN, nome: 'FORNECEDOR TESTE SACRAMENTO ERP LTDA', fant: 'FORNECEDOR TESTE', end: END('RUA DOS TESTES', 100, '30110000') };
+const P_CLI = { doc: CLI, nome: 'CLIENTE TESTE SACRAMENTO ERP LTDA', fant: 'CLIENTE TESTE', end: END('AVENIDA DOS TESTES', 200, '30120000') };
+const P_EMP = (cnpj) => ({ doc: cnpj, nome: 'EMPRESA TESTE SACRAMENTO ERP', fant: 'EMPRESA TESTE', end: END('RUA DA EMPRESA', 1, '30140000') });
+const PARCEIROS = [{ cnpj_cpf: CLI, nome: 'CLIENTE TESTE', razao_social: 'CLIENTE TESTE SACRAMENTO ERP LTDA' }];
+
+function xmlNFe(o) {
+    const itens = o.itens.map((it, i) => `<det nItem="${i + 1}"><prod><cProd>SACTESTE001</cProd><cEAN>SEM GTIN</cEAN><xProd>PRODUTO TESTE SACRAMENTO ERP</xProd>
+        <NCM>84713012</NCM><CFOP>${o.cfop}</CFOP><uCom>UN</uCom><qCom>${it.q}.0000</qCom><vUnCom>${it.vun}</vUnCom><vProd>${it.v.toFixed(2)}</vProd><indTot>1</indTot></prod>
+        <imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><modBC>3</modBC><vBC>${it.v.toFixed(2)}</vBC><pICMS>18.00</pICMS><vICMS>${(it.v * 0.18).toFixed(2)}</vICMS></ICMS00></ICMS>
+        <PIS><PISAliq><CST>01</CST><vBC>${it.v.toFixed(2)}</vBC><pPIS>${o.pis.toFixed(2)}</pPIS><vPIS>${D.arred(it.v * o.pis / 100, 2).toFixed(2)}</vPIS></PISAliq></PIS>
+        <COFINS><COFINSAliq><CST>01</CST><vBC>${it.v.toFixed(2)}</vBC><pCOFINS>${o.cofins.toFixed(2)}</pCOFINS><vCOFINS>${D.arred(it.v * o.cofins / 100, 2).toFixed(2)}</vCOFINS></COFINSAliq></COFINS>
+        ${it.iva ? `<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>${it.iva.base}</vBC><gIBSUF><pIBSUF>${it.iva.pibs}</pIBSUF><vIBSUF>${it.iva.vibs}</vIBSUF></gIBSUF>
+            <gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>${it.iva.vibs}</vIBS><gCBS><pCBS>${it.iva.pcbs}</pCBS><vCBS>${it.iva.vcbs}</vCBS></gCBS></gIBSCBS></IBSCBS>` : ''}
+        </imposto></det>`).join('');
+    const vnf = o.itens.reduce((s, it) => s + it.v, 0).toFixed(2);
+    const dups = (o.dups || []).map((d, i) => `<dup><nDup>${String(i + 1).padStart(3, '0')}</nDup><dVenc>${d[0]}</dVenc><vDup>${d[1].toFixed(2)}</vDup></dup>`).join('');
+    const refs = o.ref ? `<NFref><refNFe>${o.ref}</refNFe></NFref>` : '';
+    return `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe${o.chave}" versao="4.00">
+        <ide><cUF>31</cUF><natOp>VENDA</natOp><mod>55</mod><serie>1</serie><nNF>${o.numero}</nNF><dhEmi>${o.data}T10:00:00-03:00</dhEmi><tpNF>1</tpNF><finNFe>${o.fin || 1}</finNFe>${refs}</ide>
+        <emit><CNPJ>${o.emit.doc}</CNPJ><xNome>${o.emit.nome}</xNome><xFant>${o.emit.fant}</xFant><enderEmit>${o.emit.end}</enderEmit><IE>ISENTO</IE><CRT>3</CRT></emit>
+        <dest><CNPJ>${o.dest.doc}</CNPJ><xNome>${o.dest.nome}</xNome><enderDest>${o.dest.end}</enderDest><indIEDest>2</indIEDest></dest>
+        ${itens}<total><ICMSTot><vBC>${vnf}</vBC><vICMS>${(vnf * 0.18).toFixed(2)}</vICMS><vProd>${vnf}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vIPI>0.00</vIPI><vOutro>0.00</vOutro><vNF>${vnf}</vNF></ICMSTot></total>
+        <transp><modFrete>0</modFrete></transp>${dups ? `<cobr>${dups}</cobr>` : ''}</infNFe><Signature><SignatureValue>AAAA&amp;BBBB</SignatureValue></Signature></NFe>
+        <protNFe><infProt><cStat>100</cStat><chNFe>${o.chave}</chNFe></infProt></protNFe></nfeProc>`;
+}
+function compra(numero, data, dups, empresa) {
+    return { modelo: 'nfe', direcao: 'entrada', situacao: 'autorizada', numero, xml: xmlNFe({ numero, data, cfop: 5102, pis: 0.65, cofins: 3,
+        chave: chaveNfe('31', '2611', FORN, 1, numero), emit: P_FORN, dest: P_EMP(empresa || EMP), itens: [{ q: 10, vun: '100.0000000000', v: 1000 }], dups }) };
+}
+function venda(numero, data, dups, empresa, pis, cofins, iva) {
+    return { modelo: 'nfe', direcao: 'saida', situacao: 'autorizada', numero, xml: xmlNFe({ numero, data, cfop: 5102, pis: pis || 0.65, cofins: cofins || 3,
+        chave: chaveNfe('31', '2611', empresa || EMP, 1, numero), emit: P_EMP(empresa || EMP), dest: P_CLI, itens: [{ q: 4, vun: '375.0000000000', v: 1500, iva }], dups }) };
+}
+
+function xmlNfseAbrasf(o) {
+    const pessoa = (tag, p) => `<${tag}><IdentificacaoPrestador><CpfCnpj><Cnpj>${p.doc}</Cnpj></CpfCnpj></IdentificacaoPrestador><RazaoSocial>${p.nome}</RazaoSocial>${p.fant ? `<NomeFantasia>${p.fant}</NomeFantasia>` : ''}
+        <Endereco><Endereco>${p.lgr}</Endereco><Numero>${p.nro}</Numero><Bairro>CENTRO</Bairro><CodigoMunicipio>${BH}</CodigoMunicipio><Uf>MG</Uf><Cep>${p.cep}</Cep></Endereco></${tag}>`;
+    const r = o.ret || {};
+    return `<?xml version="1.0"?><CompNfse xmlns="http://www.abrasf.org.br/nfse.xsd"><Nfse><InfNfse><Numero>${o.numero}</Numero><DataEmissao>${o.data}T09:00:00</DataEmissao>
+        <IdentificacaoRps><Numero>1</Numero><Serie>1</Serie><Tipo>1</Tipo></IdentificacaoRps><Competencia>${o.data}</Competencia>
+        <Servico><Valores><ValorServicos>${o.valor.toFixed(2)}</ValorServicos><ValorPis>${r.pis || 0}</ValorPis><ValorCofins>${r.cofins || 0}</ValorCofins><ValorInss>${r.inss || 0}</ValorInss>
+        <ValorIr>${r.ir || 0}</ValorIr><ValorCsll>${r.csll || 0}</ValorCsll><ValorIss>${(o.valor * 0.05).toFixed(2)}</ValorIss><Aliquota>5.00</Aliquota><BaseCalculo>${o.valor.toFixed(2)}</BaseCalculo></Valores>
+        <IssRetido>${r.iss ? 1 : 2}</IssRetido><ItemListaServico>17.01</ItemListaServico><Discriminacao>SERVICO TESTE</Discriminacao><CodigoMunicipio>${BH}</CodigoMunicipio></Servico>
+        ${pessoa('PrestadorServico', o.prest)}${pessoa('TomadorServico', o.toma).replace(/IdentificacaoPrestador/g, 'IdentificacaoTomador')}</InfNfse></Nfse></CompNfse>`;
+}
+const A_CLI = { doc: CLI, nome: 'CLIENTE TESTE SACRAMENTO ERP LTDA', lgr: 'AVENIDA DOS TESTES', nro: 200, cep: '30120000' };
+const A_EMP = { doc: EMP, nome: 'EMPRESA TESTE SACRAMENTO ERP', lgr: 'RUA DA EMPRESA', nro: 1, cep: '30140000' };
+const A_PREST = { doc: PREST, nome: 'PRESTADOR TESTE SACRAMENTO ERP LTDA', fant: 'PRESTADOR TESTE', lgr: 'RUA DOS SERVICOS', nro: 300, cep: '30130000' };
+
+function xmlNfseNacional(o) {
+    return `<?xml version="1.0" encoding="UTF-8"?><NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00"><infNFSe Id="NFS${o.chave}">
+        <xLocEmi>BELO HORIZONTE</xLocEmi><nNFSe>${o.numero}</nNFSe><dhProc>${o.data}T10:00:00-03:00</dhProc>
+        <emit><CNPJ>${EMP}</CNPJ><xNome>EMPRESA TESTE SACRAMENTO ERP</xNome><enderNac><xLgr>RUA DA EMPRESA</xLgr><nro>1</nro><xBairro>CENTRO</xBairro><cMun>${BH}</cMun><UF>MG</UF><CEP>30140000</CEP></enderNac></emit>
+        <valores><vBC>${o.valor.toFixed(2)}</vBC><pAliqAplic>5.00</pAliqAplic><vISSQN>${(o.valor * 0.05).toFixed(2)}</vISSQN><vLiq>${o.valor.toFixed(2)}</vLiq></valores>
+        <DPS versao="1.00"><infDPS Id="DPS1"><tpAmb>1</tpAmb><dhEmi>${o.data}T09:59:00-03:00</dhEmi><serie>1</serie><nDPS>${o.numero}</nDPS><dCompet>${o.data}</dCompet>
+        <prest><CNPJ>${EMP}</CNPJ></prest><toma><CNPJ>${CLI}</CNPJ><xNome>CLIENTE TESTE SACRAMENTO ERP LTDA</xNome><end><endNac><cMun>${BH}</cMun><CEP>30120000</CEP></endNac>
+        <xLgr>AVENIDA DOS TESTES</xLgr><nro>200</nro><xBairro>CENTRO</xBairro></end></toma>
+        <serv><locPrest><cLocPrestacao>${BH}</cLocPrestacao></locPrest><cServ><cTribNac>170101</cTribNac><xDescServ>SERVICO TESTE</xDescServ></cServ></serv>
+        <valores><vServPrest><vServ>${o.valor.toFixed(2)}</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun></trib></valores>
+        </infDPS></DPS></infNFSe></NFSe>`;
+}
+
+const DEPARA = {
+    acumulador: { 'entrada:1102': 100, 'saida:5102': 200, servico: 300, servico_tomado: 179, 'devolucao:1202': 112 },
+    config: { reinf_tipo_servico: '100000001', natureza_rendimento: '15003' }
+};
+
+test('NF-e de compra e de venda geram teste-notas.txt (cadastros, notas, impostos, itens e parcelas)', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, parceiros: PARCEIROS,
+        notas: [compra(1001, '2026-11-05', [['2026-12-05', 1000]]), venda(2001, '2026-11-10', [['2026-12-10', 1500]])] });
+    assert.deepEqual(r.erros, []);
+    assert.deepEqual(r.pendencias, []);
+    assert.deepEqual(r.validacao.erros, []);
+    assert.equal(r.texto, ler('teste-notas.txt'));
+    assert.equal(r.ok, true);
+});
+
+test('Lucro Real: vigência 0115, crédito na compra (CST 50) e débito na venda geram teste-notas-real.txt', () => {
+    const dp = { acumulador: DEPARA.acumulador, config: { regime: 'real', vigencia_pis_cofins: 'S', credito_pis_cofins: 'S' } };
+    const r = D.montarExportacao({ empresaCnpj: EMP_REAL, depara: dp, parceiros: PARCEIROS, notas: [
+        compra(1001, '2026-11-05', [['2026-11-20', 500], ['2026-12-20', 500]], EMP_REAL),
+        venda(2001, '2026-11-10', [['2026-11-25', 750], ['2026-12-25', 750]], EMP_REAL, 1.65, 7.6)] });
+    assert.deepEqual(r.validacao.erros, []);
+    assert.equal(r.texto, ler('teste-notas-real.txt'));
+});
+
+test('venda com IBS/CBS por item gera os campos 111–118 do 2030 como no teste da 9900', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, parceiros: PARCEIROS, opcoes: { cadastros: false },
+        notas: [venda(2101, '2026-11-12', [], EMP, 0.65, 3, { base: '1175.25', pibs: '0.1000', vibs: '1.18', pcbs: '0.9000', vcbs: '10.58' })] });
+    const esperado = linhas(ler('teste-ibscbs-9900.txt')).slice(4);   // 2000, 2020 x3, 2030
+    assert.deepEqual(linhas(r.texto).slice(1), esperado);
+});
+
+test('NFS-e ABRASF (espécie 39) e Padrão Nacional (espécie 46 com chave de 50 dígitos) geram teste-servicos.txt', () => {
+    const chave = '31062001211222333000181000000000300226110000210145';
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, parceiros: PARCEIROS, notas: [
+        { modelo: 'nfse', direcao: 'saida', xml: xmlNfseAbrasf({ numero: 3001, data: '2026-11-15', valor: 2000, prest: A_EMP, toma: A_CLI }) },
+        { modelo: 'nfse', direcao: 'saida', xml: xmlNfseNacional({ numero: 3002, data: '2026-11-20', valor: 1000, chave }) }] });
+    assert.deepEqual(r.validacao.erros, []);
+    assert.equal(r.texto, ler('teste-servicos.txt'));
+});
+
+test('NFS-e tomada com IRRF, CRF, ISS e INSS retidos gera o 1000/1020 aceito (teste-inss-9900, nota 706)', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, notas: [{ modelo: 'nfse', direcao: 'entrada',
+        xml: xmlNfseAbrasf({ numero: 706, data: '2026-11-17', valor: 5000, prest: A_PREST, toma: A_EMP, ret: { ir: 75, pis: 32.5, cofins: 150, csll: 50, inss: 550, iss: true } }) }] });
+    assert.deepEqual(r.pendencias, []);
+    assert.deepEqual(r.validacao.erros, []);
+    const ex = linhas(ler('teste-inss-9900.txt'));
+    const i706 = ex.findIndex((l) => l.startsWith('|1000|39|55666777000181||179|1933||706|'));
+    assert.deepEqual(linhas(r.texto), ex.slice(0, 2).concat(ex.slice(i706, i706 + 5)));
+});
+
+test('falta de de-para (acumulador, Reinf) vira pendência e bloqueia a entrega', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: {}, notas: [{ modelo: 'nfse', direcao: 'entrada',
+        xml: xmlNfseAbrasf({ numero: 707, data: '2026-11-17', valor: 5000, prest: A_PREST, toma: A_EMP, ret: { inss: 550 } }) }] });
+    assert.equal(r.ok, false);
+    const chaves = r.pendencias.map((p) => p.tipo + ':' + p.chave).sort();
+    assert.deepEqual(chaves, ['acumulador:servico_tomado', 'config:reinf_tipo_servico']);
+});
+
+test('NF-e cancelada sai só com o cabeçalho e situação 02 (teste-entrada-cancelada)', () => {
+    const n = compra(1010, '2026-11-21', []);
+    n.xml = n.xml.replace(/<vUnCom>100.0000000000/, '<vUnCom>80.0000000000').replace(/1000\.00/g, '800.00').replace(/180\.00/g, '144.00')
+        .replace(chaveNfe('31', '2611', FORN, 1, 1001), chaveNfe('31', '2611', FORN, 1, 1010));
+    n.situacao = 'cancelada';
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [n] });
+    assert.deepEqual(linhas(r.texto), linhas(ler('teste-entrada-cancelada.txt')));
+});
+
+test('devolução de venda: CST, alíquotas, nota devolvida e 1081 como em teste-devolucao2-9900', () => {
+    const chOrig = chaveNfe('31', '2611', EMP, 1, 2001);
+    const dev = { modelo: 'nfe', direcao: 'entrada', situacao: 'autorizada', xml: xmlNFe({ numero: 505, data: '2026-11-14', cfop: 5202, pis: 0.65, cofins: 3,
+        chave: chaveNfe('31', '2611', CLI, 1, 505), emit: P_CLI, dest: P_EMP(EMP), itens: [{ q: 1, vun: '375.0000000000', v: 375 }], fin: 4, ref: chOrig }) };
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, notas: [dev], notasReferencia: [{ chave: chOrig, data_emissao: '2026-11-10' }] });
+    assert.deepEqual(r.validacao.erros, []);
+    const gerado = linhas(r.texto).filter((l) => !/^\|01[06]0\|/.test(l));   // o exemplo não traz o 0100/0160
+    assert.deepEqual(gerado, linhas(ler('teste-devolucao2-9900.txt')));
+});
+
+test('lançamentos contábeis e plano de contas do ERP geram teste-6000-6100.txt', () => {
+    const plano = [[1, '1', false, 'ATIVO'], [2, '1.1', false, 'ATIVO CIRCULANTE'], [3, '1.1.01', false, 'DISPONIVEL'], [4, '1.1.01.01', false, 'CAIXA E BANCOS'],
+        [5, '1.1.01.01.001', true, 'CAIXA GERAL'], [6, '1.1.01.01.002', true, 'BANCO TESTE'], [20, '3', false, 'RECEITAS'], [21, '3.1', false, 'RECEITA OPERACIONAL'],
+        [22, '3.1.01', false, 'RECEITA DE SERVICOS'], [23, '3.1.01.01', false, 'SERVICOS PRESTADOS'], [24, '3.1.01.01.001', true, 'RECEITA DE SERVICOS TESTE']]
+        .map(([red, cod, an, desc]) => ({ id: 1000 + red, reduzido: red, codigo: cod, analitica: an, descricao: desc, ativa: true, criado_em: '2026-01-01T12:00:00Z' }));
+    const lotes = [
+        { id: 1, data: '2026-11-03', historico: 'LOTE X', origem: 'fin:receber:9', partidas: [{ conta_id: 1005, tipo: 'D', valor: '5571.24' }, { conta_id: 1024, tipo: 'C', valor: '5571.24' }] },
+        { id: 2, data: '2026-11-04', historico: 'TESTE SACRAMENTO ERP', origem: 'manual', partidas: [{ conta_id: 1006, tipo: 'D', valor: 300, complemento: 'LOTE D DEBITO' },
+            { conta_id: 1005, tipo: 'C', valor: 100, complemento: 'CREDITO 1' }, { conta_id: 1024, tipo: 'C', valor: 200, complemento: 'CREDITO 2' }] }];
+    const r = D.montarExportacao({ empresaCnpj: EMP, contas: plano, lotes, opcoes: { plano: true, historicos: true },
+        depara: { historico: { fin: 1 }, rotulos: { 'historico|fin': 'RECEBIMENTO TESTE SACRAMENTO ERP' } } });
+    assert.deepEqual(r.pendencias, []);
+    assert.equal(r.texto, ler('teste-6000-6100.txt'));
+});
+
+test('lançamento com conta sem de-para (e sem o plano no arquivo) vira pendência', () => {
+    const r = D.montarExportacao({ empresaCnpj: EMP, contas: [{ id: 1, codigo: '1.1.01.01.001', reduzido: 5, analitica: true, descricao: 'CAIXA' },
+        { id: 2, codigo: '3.1.01.01.001', reduzido: 24, analitica: true, descricao: 'RECEITA' }],
+    lotes: [{ id: 1, data: '2026-11-03', historico: 'X', partidas: [{ conta_id: 1, tipo: 'D', valor: 10 }, { conta_id: 2, tipo: 'C', valor: 10 }] }],
+    depara: { conta: { '1.1.01.01.001': 55 } } });
+    assert.deepEqual(r.pendencias.map((p) => p.chave), ['3.1.01.01.001']);
+    assert.equal(r.ok, false);
+    assert.match(linhas(r.texto)[2], /^\|6100\|03\/11\/2026\|55\|\|10,00\|/);
+});
+
+test('baixas: título pago/recebido casa com a parcela da nota e gera 5100/5200 (teste-baixas)', () => {
+    const notas = [compra(1002, '2026-11-05', [['2026-11-20', 500], ['2026-12-20', 500]]), venda(2002, '2026-11-10', [['2026-11-25', 750], ['2026-12-25', 750]])];
+    const titulos = [
+        { id: 'p1', tipo: 'pagar', cnpj: '33.444.555/0001-81', vencimento: '2026-11-20', data_pagamento: '2026-11-20', valor: 500, descricao: 'NF 1002 1/2' },
+        { id: 'r1', tipo: 'receber', cnpj: CLI, vencimento: '2026-11-25', data_pagamento: '2026-11-26', valor: 750, juros: 5, descricao: 'NF 2002 1/2' },
+        { id: 'r9', tipo: 'receber', cnpj: CLI, vencimento: '2026-11-25', data_pagamento: '2026-11-26', valor: 123.45, descricao: 'SEM NOTA' }];
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, notas, titulos, opcoes: { cadastros: false } });
+    const baixas = linhas(r.texto).filter((l) => /^\|5[12]00\|/.test(l));
+    // O histórico do exemplo tinha o sufixo "TESTE SACRAMENTO ERP"; os demais campos têm de ser iguais.
+    const semHist = (l) => l.split('|').map((v, i) => (/PAGAMENTO|RECEBIMENTO/.test(v) ? '' : v)).join('|');
+    assert.deepEqual(baixas.map(semHist), linhas(ler('teste-baixas.txt')).slice(1).map(semHist));
+    assert.ok(r.avisos.some((a) => /SEM NOTA.*não casou/.test(a)));
+    assert.deepEqual(r.validacao.erros, []);
+});
+
+test('leitor de XML: entidades, CDATA, comentários e prefixo de namespace', () => {
+    const x = D.lerXml('<?xml version="1.0"?><!-- c --><ns:a x="1&amp;2"><b>t&lt;1&#233;</b><c><![CDATA[<z>]]></c><d/></ns:a>');
+    const a = x.filhos[0];
+    assert.equal(a.nome, 'a');
+    assert.equal(a.attrs.x, '1&2');
+    assert.equal(a.filhos[0].texto, 't<1é');
+    assert.equal(a.filhos[1].texto, '<z>');
+    assert.equal(a.filhos[2].nome, 'd');
+});
+
+test('código de produto com mais de 14 caracteres vira um código estável de 14', () => {
+    const c1 = D.codigoProduto('PRODUTO-COM-CODIGO-MUITO-LONGO-123', FORN);
+    assert.equal(c1.length <= 14, true);
+    assert.equal(c1, D.codigoProduto('PRODUTO-COM-CODIGO-MUITO-LONGO-123', FORN));
+    assert.notEqual(c1, D.codigoProduto('PRODUTO-COM-CODIGO-MUITO-LONGO-124', FORN));
+    assert.equal(D.codigoProduto('ABC 123'), 'ABC123');
+});
