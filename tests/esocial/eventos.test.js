@@ -79,6 +79,8 @@ test('incidências das rubricas seguem a lei (INSS/IRRF/FGTS)', () => {
     assert.equal(inc('IRRF01'), '00/31/00');   // IRRF retido mensal
     assert.equal(inc('IRRF13'), '00/32/00');
     assert.equal(inc('SALFAM'), '51/79/00');   // salário-família
+    assert.equal(inc('DSR001'), '11/11/11');   // DSR: mesma incidência do salário
+    assert.equal(inc('PENS01'), '00/51/00');   // pensão alimentícia: dedução do IRRF
 });
 
 test('jornada máxima da EC 141/2026: 44 h até 16/12/2026, 42 h desde 17/12/2026, 40 h desde 17/12/2027', () => {
