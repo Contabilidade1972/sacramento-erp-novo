@@ -89,3 +89,9 @@ test('ECD: arquivo em ISO-8859-1', () => {
     const b = ECD.latin1('Ação€');
     assert.deepEqual(Array.from(b), [65, 0xe7, 0xe3, 111, 63]);
 });
+
+test('ECD: conta do PL dentro do grupo de receitas é apontada', () => {
+    const errado = contas.map((c) => (c.codigo === '2.3.1.03' ? Object.assign({}, c, { pai_codigo: '3.1.1' }) : c));
+    const r = ECD.gerar({ empresa, ano: 2026, contas: errado, lotes, cfg });
+    assert.ok(r.erros.some((x) => /2\.3\.1\.03 .*dentro do grupo 3/.test(x)), r.erros.join(' | '));
+});
