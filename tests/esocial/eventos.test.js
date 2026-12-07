@@ -107,3 +107,24 @@ test('folha real -> S-1200, S-1210 e S-1299 passam no XSD; toda linha do holerit
     Object.values(E.RUBRICA_FOLHA).forEach((c) => assert.ok(cods.has(c), 'rubrica sem S-1010: ' + c));
     assert.throws(() => E.eventosDaFolha({ cnpj: CNPJ, competencia: '2026-11', dataPagamento: '2026-10-30', itens: [] }), /antes da competencia/);
 });
+
+test('S-2299 montado de uma rescisão gravada no ERP (linhas do demonstrativo) passa no XSD', opc, () => {
+    const resc = { cpf: T.cpf, nome: 'TESTE', data_desligamento: '2026-12-20', motivo: 'sem_justa', aviso: 'indenizado',
+        dados: { res: { projecao: '2027-01-22', linhas: [
+            { cod: 'SAL', prov: 2000, desc_v: 0 }, { cod: 'AVI', prov: 3300, desc_v: 0 }, { cod: '13P', prov: 2750, desc_v: 0 },
+            { cod: '13A', prov: 250, desc_v: 0 }, { cod: 'FPR', prov: 3000, desc_v: 0 }, { cod: 'FPT', prov: 1000, desc_v: 0 },
+            { cod: 'INS', prov: 0, desc_v: 160.5 }, { cod: 'IN13', prov: 0, desc_v: 240.1 }, { cod: 'VT', prov: 0, desc_v: 120 }, { cod: 'OUT', prov: 0, desc_v: 50 } ] } } };
+    const r = E.eventoDaRescisao(resc, { matricula: 'M001' }, { cnpj: CNPJ, ambiente: 2, seq: 1, indSimples: 1 });
+    valida('evtDeslig', r.evento);
+    assert.deepEqual(r.avisos, []);
+    assert.match(r.evento.xml, /<indPagtoAPI>S<\/indPagtoAPI><dtProjFimAPI>2027-01-22<\/dtProjFimAPI>/);
+    assert.match(r.evento.xml, /<codRubr>RES13A<\/codRubr><ideTabRubr>TAB01<\/ideTabRubr><vrRubr>250.00/);
+    assert.match(r.evento.xml, /<codRubr>VTR001<\/codRubr>/);
+    // pedido de demissão com aviso não cumprido: desconto com rubrica própria (natureza 6901), sem aviso indenizado
+    const p = E.eventoDaRescisao({ cpf: T.cpf, data_desligamento: '2026-12-20', motivo: 'pedido', dados: { res: { projecao: '2026-12-20',
+        linhas: [{ cod: 'SAL', prov: 2000, desc_v: 0 }, { cod: 'AVD', prov: 0, desc_v: 3000 }] } } }, { matricula: 'M001' }, { cnpj: CNPJ, seq: 2 });
+    valida('evtDeslig', p.evento);
+    assert.match(p.evento.xml, /<mtvDeslig>07<\/mtvDeslig>.*<indPagtoAPI>N<\/indPagtoAPI>/);
+    assert.match(p.evento.xml, /<codRubr>AVD001<\/codRubr>/);
+    assert.equal(E.RUBRICAS_BASE.find((x) => x.cod === 'AVD001').nat, '6901');
+});

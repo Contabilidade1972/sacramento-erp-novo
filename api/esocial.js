@@ -107,6 +107,30 @@ module.exports = async function (req, res) {
       if (cp.status !== 'fechada') r.avisos.unshift('A competência ' + comp + ' ainda não está fechada: os valores podem mudar.');
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: r.eventos, avisos: r.avisos });
     }
+    if (acao === 'previa_rescisoes') {
+      // S-2299 com os dados REAIS das rescisões efetivadas no mês (so previa: nada e enviado).
+      const comp = limpa(b.competencia);
+      if (!/^\d{4}-\d{2}$/.test(comp)) return resp(res, 400, { ok: false, erro: 'Informe o mês dos desligamentos.' });
+      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj', { service: true });
+      const emp = Array.isArray(rows) ? rows[0] : null;
+      if (!emp || !emp.cnpj) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
+      const ano = Number(comp.slice(0, 4)), mes = Number(comp.slice(5, 7)), ult = new Date(ano, mes, 0).getDate();
+      const rs = await B.sbFetch('/rest/v1/folha_rescisoes?cliente_id=eq.' + cid + '&data_desligamento=gte.' + comp + '-01&data_desligamento=lte.' + comp + '-' + String(ult).padStart(2, '0') + '&select=id,colaborador_id,nome,cpf,data_desligamento,motivo,aviso,dados&order=data_desligamento', { service: true });
+      const lista = Array.isArray(rs) ? rs : [];
+      if (!lista.length) return resp(res, 404, { ok: false, erro: 'Nenhuma rescisão efetivada em ' + comp + '.' });
+      const ids = lista.map(function (x) { return x.colaborador_id; }).filter(Boolean);
+      const cols = ids.length ? await B.sbFetch('/rest/v1/colaboradores_rh?cliente_id=eq.' + cid + '&id=in.(' + ids.join(',') + ')&select=id,matricula', { service: true }) : [];
+      const porId = {}; (cols || []).forEach(function (c) { porId[c.id] = c; });
+      const eventos = [], avisos = ['Empresa do Simples Nacional: o evento sai com indSimples = 1 (contribuição substituída). Se a empresa for do Anexo IV, troque para 2 antes de enviar.'];
+      lista.forEach(function (x, i) {
+        try {
+          const r = E.eventoDaRescisao(x, porId[x.colaborador_id], { cnpj: emp.cnpj, ambiente: 2, seq: i + 1, indSimples: 1 });
+          r.avisos.forEach(function (a) { avisos.push(a); });
+          eventos.push({ rubrica: 'S-2299', descricao: 'Desligamento de ' + (x.nome || '') + ' em ' + String(x.data_desligamento).slice(0, 10).split('-').reverse().join('/'), id: r.evento.id, xml: r.evento.xml });
+        } catch (e) { avisos.push((x.nome || 'Rescisão') + ': ' + String((e && e.message) || e)); }
+      });
+      return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: eventos, avisos: avisos });
+    }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {
     return resp(res, 500, { ok: false, erro: String((e && e.message) || e).slice(0, 300) });
