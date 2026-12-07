@@ -157,3 +157,17 @@ test('lote de envio e consulta passam no XSD de comunicação; respostas são li
     assert.equal(E.lerRetornoConsulta('<s:Envelope><s:Body><s:Fault><faultstring>Certificado invalido</faultstring></s:Fault></s:Body></s:Envelope>').descResposta, 'Certificado invalido');
     assert.equal(E.lerRetornoConsulta('<a><status><cdResposta>101</cdResposta></status></a>').emProcessamento, true);
 });
+
+test('assinatura do evento cobre o documento inteiro (Reference URI vazio, exigência do eSocial) e confere', opc, () => {
+    const { SignedXml } = require('xml-crypto');
+    const { DOMParser } = require('@xmldom/xmldom');
+    const s1 = E.montarS1000({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', classTrib: '01', indOptRegEletron: 0 });
+    const xml = E.assinarEvento(s1.xml, s1.id, cred);
+    assert.match(xml, /<Reference URI="">/);
+    assert.match(xml, /<\/evtInfoEmpregador><Signature /);
+    const doc = new DOMParser().parseFromString(xml, 'text/xml');
+    const assinatura = doc.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'Signature')[0];
+    const v = new SignedXml({ publicCert: cred.certPem });
+    v.loadSignature(assinatura);
+    assert.equal(v.checkSignature(xml), true);
+});

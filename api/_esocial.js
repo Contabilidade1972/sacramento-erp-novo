@@ -418,8 +418,10 @@ function assinarEvento(xml, id, cred) {
       return '<X509Data><X509Certificate>' + certBase64(cred.certPem) + '</X509Certificate></X509Data>';
     }
   });
+  // O eSocial exige a assinatura sobre o documento inteiro: Reference com URI vazio (erro 142 se vier "#Id").
   sig.addReference({
-    xpath: "//*[@Id='" + id + "']",
+    xpath: '/*',
+    isEmptyUri: true,
     transforms: ['http://www.w3.org/2000/09/xmldsig#enveloped-signature', C14N],
     digestAlgorithm: 'http://www.w3.org/2001/04/xmlenc#sha256'
   });
