@@ -71,6 +71,7 @@ test('incidências das rubricas seguem a lei (INSS/IRRF/FGTS)', () => {
     assert.equal(inc('SAL001'), '11/11/11');   // salário: base mensal nos três
     assert.equal(inc('RESSAL'), '11/11/11');   // saldo de salário
     assert.equal(inc('RES13P'), '12/12/12');   // 13º
-    assert.equal(inc('RESAVI'), '00/79/21');   // aviso prévio indenizado: sem INSS, IR isento, FGTS rescisório
+    assert.equal(inc('RESAVI'), '00/79/21');
+    assert.equal(inc('RES13A'), '12/12/21');   // 13º sobre o aviso: INSS (STJ Tema 1170), IR de 13º, FGTS do aviso   // aviso prévio indenizado: sem INSS, IR isento, FGTS rescisório
     ['RESFVE', 'RESFVT', 'RESFPR', 'RESFPT'].forEach((c) => assert.equal(inc(c), '00/79/00'));   // férias indenizadas
 });

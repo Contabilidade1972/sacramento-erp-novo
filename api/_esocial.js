@@ -67,7 +67,7 @@ function montarS1000(dados) {
 // codIncIRRF: 11 mensal, 12 13o, 79 outras isencoes; codIncFGTS: 00 nao e base, 11 mensal, 12 13o, 21 aviso previo indenizado):
 //  - saldo de salario e 13o: INSS, IRRF e FGTS (Lei 8.212/91 art. 28; Lei 8.036/90 art. 15);
 //  - aviso previo indenizado: sem INSS (STJ Tema 478, REsp 1.230.957), IRRF isento (indenizacao, Lei 7.713/88 art. 6o V),
-//    FGTS devido (Sumula 305 do TST);
+//    FGTS devido (Sumula 305 do TST); o 13o sobre o aviso (natureza 6001) tem INSS (STJ Tema 1170) e FGTS como o aviso (21);
 //  - ferias indenizadas com 1/3: sem INSS (Lei 8.212/91 art. 28, par. 9o, 'd'), IRRF isento (Sumula 386 do STJ), sem FGTS.
 // As de rescisao (RES...) usam as naturezas da Tabela 03 S-1.3: 6000 saldo de salario, 6002 13o proporcional,
 // 6003 aviso previo indenizado, 6006 ferias proporcionais e 6007 ferias vencidas (com o terco constitucional).
@@ -76,6 +76,7 @@ var RUBRICAS_BASE = [
   { cod: 'RESSAL', dsc: 'Saldo de salario na rescisao', nat: '6000', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
   { cod: 'RESAVI', dsc: 'Aviso previo indenizado', nat: '6003', tp: 1, cp: '00', irrf: '79', fgts: '21', pis: '00' },
   { cod: 'RES13P', dsc: '13o salario proporcional na rescisao', nat: '6002', tp: 1, cp: '12', irrf: '12', fgts: '12', pis: '12' },
+  { cod: 'RES13A', dsc: '13o salario sobre o aviso previo indenizado', nat: '6001', tp: 1, cp: '12', irrf: '12', fgts: '21', pis: '12' },
   { cod: 'RESFVE', dsc: 'Ferias vencidas na rescisao', nat: '6007', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
   { cod: 'RESFVT', dsc: 'Terco constitucional das ferias vencidas', nat: '6007', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
   { cod: 'RESFPR', dsc: 'Ferias proporcionais na rescisao', nat: '6006', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
@@ -299,7 +300,7 @@ function montarS1299(dados) {
 // Motivo de desligamento do ERP -> Tabela 19 do eSocial.
 var MOTIVO_DESLIG = { justa: '01', sem_justa: '02', termino: '06', pedido: '07', acordo: '33' };
 // Codigo da linha do termo de rescisao do ERP -> rubrica do S-1010 (descontos usam as rubricas de INSS/IRRF).
-var RUBRICA_RESC = { SAL: 'RESSAL', AVI: 'RESAVI', '13P': 'RES13P', FVE: 'RESFVE', FVT: 'RESFVT', FPR: 'RESFPR', FPT: 'RESFPT', INS: 'INSS01', IN13: 'INSS01', IRS: 'IRRF01', IR13: 'IRRF01' };
+var RUBRICA_RESC = { SAL: 'RESSAL', AVI: 'RESAVI', '13P': 'RES13P', '13A': 'RES13A', FVE: 'RESFVE', FVT: 'RESFVT', FPR: 'RESFPR', FPT: 'RESFPT', INS: 'INSS01', IN13: 'INSS01', IRS: 'IRRF01', IR13: 'IRRF01' };
 
 // S-2299 - desligamento. dados: { cnpj, ambiente, seq, quando, cpf, matricula, motivo (do ERP) ou mtvDeslig (Tabela 19),
 //          dtDeslig, dtProjFimAPI (fim projetado do aviso indenizado, se houver), codLotacao, indSimples (1, 2 ou 3, se Simples),
