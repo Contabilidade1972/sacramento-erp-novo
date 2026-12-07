@@ -65,7 +65,16 @@ async function abrirCertificado(cid, certificadoId, senha, cnpjEmpresa) {
   if (cert.validade_fim && new Date(cert.validade_fim + 'T23:59:59') < new Date()) throw new Error('Certificado vencido.');
   const pfx = await baixarCofre(cert.pfx_path);
   let aberto;
-  try { aberto = N.abrirPfx(pfx, senha); } catch (e) { throw new Error(guardada ? 'A senha guardada não abre mais este certificado. Digite a senha e guarde de novo.' : 'Não consegui abrir o certificado. Confira a senha.'); }
+  try { aberto = N.abrirPfx(pfx, senha); } catch (e) {
+    if (guardada) throw new Error('A senha guardada não abre mais este certificado. Digite a senha e guarde de novo.');
+    // diagnóstico sem expor a senha: a leitura nativa do Node confirma se a senha confere com este arquivo
+    let nativo = null;
+    try { require('tls').createSecureContext({ pfx: pfx, passphrase: senha }); nativo = 'ok'; } catch (e2) { nativo = String(e2 && e2.message || e2); }
+    const mac = /MAC could not be verified/i.test(String(e && e.message));
+    if (nativo === 'ok') throw new Error('A senha confere, mas o formato deste arquivo .pfx não pôde ser lido pelo sistema (' + String(e && e.message || e).slice(0, 80) + '). Avise o suporte.');
+    if (/unsupported/i.test(nativo) && !mac) throw new Error('Não consegui ler este arquivo .pfx (formato antigo ou danificado). Envie de novo o arquivo do certificado em Certificados Digitais.');
+    throw new Error('A senha não abre o arquivo de certificado guardado no cofre (' + (pfx.length) + ' bytes, enviado em Certificados Digitais). Confira a senha ou envie de novo o arquivo .pfx correto.' + (/[^\x20-\x7e]/.test(senha) ? ' A senha tem acento ou caractere especial: confira se foi digitada igual.' : ''));
+  }
   const cn = (aberto.cert.subject.getField('CN') || {}).value || ''; const m = cn.match(/:(\d{14})$/);
   if (!m || m[1].slice(0, 8) !== soDig(cnpjEmpresa).slice(0, 8)) throw new Error('O certificado não é desta empresa. Envio bloqueado por segurança.');
   return { keyPem: aberto.keyPem, certPem: aberto.certPem, cnpjCert: m[1], certId: certId, senhaGuardada: guardada, _senha: senha };
