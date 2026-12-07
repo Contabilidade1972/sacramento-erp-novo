@@ -41,7 +41,7 @@ function montarS1000(dados) {
   if (!/^\d{4}-\d{2}$/.test(dados.iniValid || '')) throw new Error('Inicio de validade deve ser AAAA-MM.');
   if (!/^\d{2}$/.test(String(dados.classTrib || ''))) throw new Error('Classificacao tributaria invalida (2 digitos).');
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var x = '<?xml version="1.0" encoding="UTF-8"?>';
   x += '<eSocial xmlns="' + NS_S1000 + '">';
   x += '<evtInfoEmpregador Id="' + id + '">';
@@ -114,7 +114,7 @@ function montarS1010(dados, r) {
   if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1010.');
   if (!/^\d{4}-\d{2}$/.test(dados.iniValid || '')) throw new Error('Inicio de validade deve ser AAAA-MM.');
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var x = '<?xml version="1.0" encoding="UTF-8"?>';
   x += '<eSocial xmlns="' + NS_S1010 + '">';
   x += '<evtTabRubrica Id="' + id + '">';
@@ -150,7 +150,7 @@ function blocoTrabalhador(t) {
   return x;
 }
 function cabecalhoEvento(nome, ns, cnpj, dados) {
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
   var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + ns + '"><' + nome + ' Id="' + id + '">';
   x += '<ideEvento>' + tag('indRetif', 1) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
@@ -216,7 +216,7 @@ function montarS1200(dados) {
   var cnpj = so(dados.cnpj);
   if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1200.');
   if (!/^\d{4}-\d{2}$/.test(dados.perApur || '')) throw new Error('Periodo de apuracao deve ser AAAA-MM.');
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
   var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + NS_S1200 + '"><evtRemun Id="' + id + '">';
   x += '<ideEvento>' + tag('indRetif', 1) + tag('indApuracao', 1) + tag('perApur', dados.perApur) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
@@ -243,7 +243,7 @@ function montarS1005(dados) {
   var cnae = so(dados.cnaePrep);
   if (cnae.length !== 7) throw new Error('CNAE preponderante deve ter 7 digitos.');
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var x = '<?xml version="1.0" encoding="UTF-8"?>';
   x += '<eSocial xmlns="' + NS_S1005 + '">';
   x += '<evtTabEstab Id="' + id + '">';
@@ -263,7 +263,7 @@ function montarS1020(dados) {
   if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1020.');
   if (!/^\d{4}-\d{2}$/.test(dados.iniValid || '')) throw new Error('Inicio de validade deve ser AAAA-MM.');
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var x = '<?xml version="1.0" encoding="UTF-8"?>';
   x += '<eSocial xmlns="' + NS_S1020 + '">';
   x += '<evtTabLotacao Id="' + id + '">';
@@ -290,7 +290,7 @@ function montarS1210(dados) {
   if (so(dados.cpf).length !== 11) throw new Error('CPF invalido para o S-1210.');
   var pg = dados.pagamentos || [];
   if (!pg.length) throw new Error('Informe ao menos um pagamento no S-1210.');
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
   var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + NS_S1210 + '"><evtPgtos Id="' + id + '">';
   x += '<ideEvento>' + tag('indRetif', 1) + tag('perApur', dados.perApur) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
@@ -311,7 +311,7 @@ function montarS1299(dados) {
   var cnpj = so(dados.cnpj);
   if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1299.');
   if (!/^\d{4}-\d{2}$/.test(dados.perApur || '')) throw new Error('Periodo de apuracao deve ser AAAA-MM.');
-  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var id = idEvento(1, String(cnpj).slice(0, 8), dados.quando, dados.seq); // ID usa a raiz do CNPJ (igual ao ideEmpregador), completada com zeros
   var amb = Number(dados.ambiente) === 1 ? 1 : 2;
   var sn = function (v) { return v ? 'S' : 'N'; };
   var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + NS_S1299 + '"><evtFechaEvPer Id="' + id + '">';
@@ -452,4 +452,102 @@ function eventoDaRescisao(resc, colab, opc) {
   return { evento: ev, avisos: avisos };
 }
 
-module.exports = { eventoDaRescisao: eventoDaRescisao, eventosDaFolha: eventosDaFolha, RUBRICA_FOLHA: RUBRICA_FOLHA, montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+// ===================== Comunicação com o eSocial (lote de eventos) =====================
+// WSDL v1_1_0 (nfephp-org/sped-esocial, schemes/comunicacao/v1_5_0). Por ora só o ambiente de testes (producao restrita).
+var WS = {
+  producao_restrita: {
+    envio: 'https://webservices.producaorestrita.esocial.gov.br/servicos/empregador/enviarloteeventos/WsEnviarLoteEventos.svc',
+    consulta: 'https://webservices.producaorestrita.esocial.gov.br/servicos/empregador/consultarloteeventos/WsConsultarLoteEventos.svc'
+  }
+};
+var NS_ENVIO_WS = 'http://www.esocial.gov.br/servicos/empregador/lote/eventos/envio/v1_1_0';
+var NS_CONS_WS = 'http://www.esocial.gov.br/servicos/empregador/lote/eventos/envio/consulta/retornoProcessamento/v1_1_0';
+var ACAO_ENVIO = NS_ENVIO_WS + '/ServicoEnviarLoteEventos/EnviarLoteEventos';
+var ACAO_CONS = NS_CONS_WS + '/ServicoConsultarLoteEventos/ConsultarLoteEventos';
+var NS_LOTE = 'http://www.esocial.gov.br/schema/lote/eventos/envio/v1_1_1';
+var NS_CONSULTA = 'http://www.esocial.gov.br/schema/lote/eventos/envio/consulta/retornoProcessamento/v1_0_0';
+// Grupo do lote: 1 = eventos de tabela, 2 = não periódicos, 3 = periódicos.
+var GRUPO_EVENTO = { evtInfoEmpregador: 1, evtTabEstab: 1, evtTabRubrica: 1, evtTabLotacao: 1, evtAdmissao: 2, evtTSVInicio: 2, evtDeslig: 2,
+  evtRemun: 3, evtPgtos: 3, evtFechaEvPer: 3 };
+
+function semDeclaracao(xml) { return String(xml).replace(/^\s*<\?xml[^>]*\?>\s*/, ''); }
+function grupoDoEvento(xml) { var m = /<(evt[A-Za-z]+) Id=/.exec(xml); return m ? GRUPO_EVENTO[m[1]] : null; }
+
+// Lote dentro do envelope SOAP. eventos: [{ id, xml (já assinado) }], no máximo 50, todos do mesmo grupo.
+function montarLoteEnvio(p) {
+  var cnpjE = so(p.cnpjEmpregador), cnpjT = so(p.cnpjTransmissor || p.cnpjEmpregador);
+  if (cnpjE.length !== 14) throw new Error('CNPJ do empregador invalido.');
+  if (cnpjT.length !== 14 && cnpjT.length !== 11) throw new Error('CNPJ/CPF do transmissor invalido.');
+  var evs = p.eventos || [];
+  if (!evs.length || evs.length > 50) throw new Error('O lote deve ter de 1 a 50 eventos.');
+  var g = Number(p.grupo);
+  evs.forEach(function (e) { var ge = grupoDoEvento(e.xml); if (ge !== g) throw new Error('Evento ' + e.id + ' nao pertence ao grupo ' + g + ' do lote.'); });
+  var lote = '<eSocial xmlns="' + NS_LOTE + '"><envioLoteEventos grupo="' + g + '">' +
+    '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpjE.slice(0, 8)) + '</ideEmpregador>' +
+    '<ideTransmissor>' + tag('tpInsc', cnpjT.length === 14 ? 1 : 2) + tag('nrInsc', cnpjT) + '</ideTransmissor><eventos>' +
+    evs.map(function (e) { return '<evento Id="' + e.id + '">' + semDeclaracao(e.xml) + '</evento>'; }).join('') +
+    '</eventos></envioLoteEventos></eSocial>';
+  return { lote: lote, soap: envelope('<v1:EnviarLoteEventos xmlns:v1="' + NS_ENVIO_WS + '"><v1:loteEventos>' + lote + '</v1:loteEventos></v1:EnviarLoteEventos>') };
+}
+function montarConsultaLote(protocolo) {
+  var pr = String(protocolo || '').trim();
+  if (!/^[\d.]{10,40}$/.test(pr)) throw new Error('Protocolo de envio invalido.');
+  var x = '<eSocial xmlns="' + NS_CONSULTA + '"><consultaLoteEventos>' + tag('protocoloEnvio', pr) + '</consultaLoteEventos></eSocial>';
+  return { consulta: x, soap: envelope('<v1:ConsultarLoteEventos xmlns:v1="' + NS_CONS_WS + '"><v1:consulta>' + x + '</v1:consulta></v1:ConsultarLoteEventos>') };
+}
+function envelope(corpo) {
+  return '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Header/><soapenv:Body>' + corpo + '</soapenv:Body></soapenv:Envelope>';
+}
+
+// ---- leitura das respostas (sem dependências: busca por nome local das tags) ----
+function desesc(t) { return String(t || '').replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); }).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&'); }
+function pegar(xml, nome) { var m = new RegExp('<(?:[\\w-]+:)?' + nome + '(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w-]+:)?' + nome + '>').exec(xml); return m ? m[1] : null; }
+function todos(xml, nome) { var r = [], re = new RegExp('<(?:[\\w-]+:)?' + nome + '(\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w-]+:)?' + nome + '>', 'g'), m; while ((m = re.exec(xml))) r.push({ attrs: m[1] || '', corpo: m[2] }); return r; }
+function txt(xml, nome) { var v = pegar(xml, nome); return v == null ? null : desesc(v.replace(/<[^>]+>/g, '')).trim(); }
+function ocorrencias(xml) {
+  return todos(xml, 'ocorrencia').map(function (o) { return { codigo: txt(o.corpo, 'codigo'), descricao: txt(o.corpo, 'descricao'), tipo: txt(o.corpo, 'tipo'), localizacao: txt(o.corpo, 'localizacao') }; });
+}
+function soapFault(xml) { var f = pegar(xml, 'Fault'); return f ? (txt(f, 'faultstring') || 'Erro SOAP') : null; }
+function lerRetornoEnvio(xml) {
+  var fault = soapFault(xml); if (fault) return { ok: false, cdResposta: null, descResposta: fault, protocolo: null, ocorrencias: [] };
+  var st = pegar(xml, 'status') || '';
+  var cd = txt(st, 'cdResposta');
+  return { ok: cd === '201', cdResposta: cd, descResposta: txt(st, 'descResposta'), protocolo: txt(xml, 'protocoloEnvio'), ocorrencias: ocorrencias(st) };
+}
+// cdResposta do lote: 101 = em processamento (consultar de novo depois); 201 = processado com sucesso; outros = erro.
+function lerRetornoConsulta(xml) {
+  var fault = soapFault(xml); if (fault) return { ok: false, emProcessamento: false, cdResposta: null, descResposta: fault, eventos: [] };
+  var st = pegar(xml, 'status') || '';
+  var cd = txt(st, 'cdResposta');
+  var eventos = todos(xml, 'evento').map(function (e) {
+    var idm = /Id="([^"]+)"/.exec(e.attrs), proc = pegar(e.corpo, 'processamento') || '';
+    return { id: idm ? idm[1] : null, cdResposta: txt(proc, 'cdResposta'), descResposta: txt(proc, 'descResposta'), nrRecibo: txt(e.corpo, 'nrRecibo'), ocorrencias: ocorrencias(proc) };
+  }).filter(function (e) { return e.id; });
+  return { ok: cd === '201', emProcessamento: cd === '101', cdResposta: cd, descResposta: txt(st, 'descResposta'), ocorrencias: ocorrencias(st), eventos: eventos };
+}
+
+// Raízes da ICP-Brasil (servidores do eSocial usam essa cadeia, que o Node não traz). Arquivo público, sem segredo.
+function caIcp() {
+  var tls = require('tls'), fs = require('fs'), path = require('path'), extra = [];
+  try { extra = [fs.readFileSync(path.join(__dirname, 'certs', 'icp-brasil.pem'), 'utf8')]; } catch (e) { extra = []; }
+  return tls.rootCertificates.concat(extra);
+}
+// POST SOAP com o certificado A1 da empresa (mTLS). cred = { keyPem, certPem }.
+function postSoap(url, acao, soap, cred) {
+  var https = require('https'), u = new URL(url), corpo = Buffer.from(soap, 'utf8');
+  return new Promise(function (resolve, reject) {
+    var req = https.request({
+      method: 'POST', hostname: u.hostname, path: u.pathname, port: 443, key: cred.keyPem, cert: cred.certPem, ca: caIcp(),
+      headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: '"' + acao + '"', 'Content-Length': corpo.length }, timeout: 50000
+    }, function (res) {
+      var b = ''; res.setEncoding('utf8');
+      res.on('data', function (c) { b += c; if (b.length > 5e6) req.destroy(new Error('Resposta grande demais.')); });
+      res.on('end', function () { resolve({ status: res.statusCode, texto: b }); });
+    });
+    req.on('timeout', function () { req.destroy(new Error('Tempo esgotado ao falar com o eSocial.')); });
+    req.on('error', reject);
+    req.write(corpo); req.end();
+  });
+}
+
+module.exports = { WS: WS, montarLoteEnvio: montarLoteEnvio, montarConsultaLote: montarConsultaLote, lerRetornoEnvio: lerRetornoEnvio, lerRetornoConsulta: lerRetornoConsulta, postSoap: postSoap, grupoDoEvento: grupoDoEvento, ACAO_ENVIO: ACAO_ENVIO, ACAO_CONS: ACAO_CONS, eventoDaRescisao: eventoDaRescisao, eventosDaFolha: eventosDaFolha, RUBRICA_FOLHA: RUBRICA_FOLHA, montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };

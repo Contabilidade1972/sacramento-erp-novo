@@ -154,7 +154,7 @@
 </header>
 <main style="max-width:1000px;margin:24px auto;padding:0 16px;font-family:Inter,sans-serif">
 <h2 style="margin:0 0 4px"><i class="fas fa-landmark"></i> eSocial — Eventos</h2>
-<p style="color:#64748b;margin:0 0 16px">Ambiente: <b>produção restrita (testes)</b>. Nada é enviado ao governo nesta tela: ela só gera e mostra a prévia do evento.</p>
+<p style="color:#64748b;margin:0 0 16px">Ambiente: <b>produção restrita (testes do eSocial, sem efeito legal)</b>. As prévias só mostram o XML; o quadro "Enviar ao ambiente de testes", no fim da página, transmite de verdade ao ambiente de testes com o certificado A1 da empresa.</p>
 <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px">
 <h3 style="margin:0 0 8px">S-1000 — Informações do empregador</h3>
 <label style="font-size:13px;color:#475569">Classificação tributária (classTrib)</label><br>
@@ -190,7 +190,22 @@
 <span id="msgFolha" style="margin-left:12px;color:#64748b"></span>
 <p style="color:#64748b;margin:8px 0 0;font-size:12px">O S-2299 (desligamento) sai das rescisões <b>efetivadas</b> na aba Rescisão da Folha/RH com data de desligamento na competência escolhida (não precisa da data do pagamento).</p>
 <div id="resFolha" style="display:none;margin-top:16px"></div>
-</div></main><script>
+</div>
+<div style="background:#fff;border:2px solid #7c3aed;border-radius:12px;padding:16px;margin-bottom:16px">
+<h3 style="margin:0 0 4px"><i class="fas fa-paper-plane"></i> Enviar ao ambiente de testes do eSocial</h3>
+<p style="color:#64748b;margin:0 0 10px;font-size:13px">Transmite os eventos de tabela da empresa à <b>produção restrita</b>, o ambiente oficial de testes do governo (sem efeito legal), assinados com o certificado A1 do cofre. A senha do certificado é digitada na hora, vai só para esta transmissão e <b>não fica guardada</b>. Envie nesta ordem: S-1000, S-1005, S-1020 e S-1010.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:13px;color:#475569">
+<label>Certificado A1<br><select id="tCert" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></select></label>
+<label>Senha do certificado<br><input type="password" id="tSenha" autocomplete="new-password" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></label>
+<label>Evento<br><select id="tEvento" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"><option value="S-1000">S-1000 — Empregador</option><option value="S-1005">S-1005 — Estabelecimento</option><option value="S-1020">S-1020 — Lotação tributária</option><option value="S-1010">S-1010 — Rubricas (todas)</option></select></label>
+<label>Início da validade<br><input type="month" id="tIni" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:8px"></label>
+<label>CNAE preponderante (S-1005)<br><input type="text" id="tCnae" maxlength="9" placeholder="7 dígitos" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></label>
+</div>
+<button id="btnEnviarTeste" style="margin-top:12px;background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Enviar ao ambiente de testes</button>
+<span id="msgEnvio" style="margin-left:12px;color:#64748b"></span>
+<div id="listaEnvios" style="margin-top:14px;font-size:13px"></div>
+</div>
+</main><script>
 
 const sb = window.supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co','sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
 const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
@@ -290,10 +305,61 @@ async function previaFolha(ev){ var resc=!!(ev&&ev.currentTarget&&ev.currentTarg
 document.getElementById('btnPreviaFolha').onclick=previaFolha;
 document.getElementById('btnPreviaResc').onclick=previaFolha;
 
+
+var ENV={certs:[]};
+async function tokenAtual(){ var s=await sb.auth.getSession(); var tk=s&&s.data&&s.data.session&&s.data.session.access_token; if(!tk) throw new Error('Sessão expirada. Entre novamente.'); return tk; }
+async function apiEsocial(corpo){ var tk=await tokenAtual(); var r=await fetch('/api/esocial',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify(corpo)}); var j=null; try{ j=await r.json(); }catch(e){} if(!j) throw new Error('Erro '+r.status); return j; }
+async function carregarEnvio(){
+  var cid=window.clienteIdAtual();
+  try{
+    var rc=await sb.from('certificados_digitais').select('id,nome_titular,tipo,status,validade_fim,pfx_path').eq('cliente_id',cid).eq('tipo','A1').eq('status','ativo').not('pfx_path','is',null).order('validade_fim',{ascending:false});
+    ENV.certs=rc.data||[];
+  }catch(e){ ENV.certs=[]; }
+  var sel=document.getElementById('tCert');
+  sel.innerHTML=ENV.certs.length? ENV.certs.map(function(c){ return '<option value="'+c.id+'">'+esc((c.nome_titular||'Certificado A1')+' — válido até '+String(c.validade_fim||'').split('-').reverse().join('/'))+'</option>'; }).join('') : '<option value="">Nenhum A1 no cofre desta empresa</option>';
+  try{ var re=await sb.from('clientes_contratantes').select('data_abertura,cnae_principal').eq('id',cid).single(); if(re.data){ if(re.data.data_abertura && !document.getElementById('tIni').value) document.getElementById('tIni').value=String(re.data.data_abertura).slice(0,7); if(re.data.cnae_principal && !document.getElementById('tCnae').value) document.getElementById('tCnae').value=String(re.data.cnae_principal).replace(/\D/g,''); } }catch(e){}
+  await listarEnvios();
+}
+async function listarEnvios(){
+  var d=document.getElementById('listaEnvios');
+  var r=await sb.from('esocial_envios').select('id,criado_em,eventos,protocolo,status,cd_resposta,desc_resposta,retorno').eq('cliente_id',window.clienteIdAtual()).order('criado_em',{ascending:false}).limit(20);
+  if(r.error){ d.innerHTML='<span style="color:#b45309">Histórico de envios ainda não disponível.</span>'; return; }
+  var L=r.data||[]; if(!L.length){ d.innerHTML='<span style="color:#64748b">Nenhum envio ainda.</span>'; return; }
+  var cor={enviado:'#2563eb',processado:'#059669',erro:'#dc2626'};
+  d.innerHTML='<table style="width:100%;border-collapse:collapse"><tr style="background:#f8fafc;text-align:left"><th style="padding:6px">Quando</th><th>Eventos</th><th>Protocolo</th><th>Situação</th><th></th></tr>'+L.map(function(x){
+    var evs=(x.eventos||[]).map(function(e){return e.tipo;}); var resumo=evs.length>3? evs[0]+' ('+evs.length+' eventos)' : evs.join(', ');
+    var oc=[]; var ret=x.retorno||{}; (ret.ocorrencias||[]).forEach(function(o){ oc.push(o.codigo+': '+o.descricao); }); (ret.eventos||[]).forEach(function(e){ if(e.nrRecibo) oc.push('Recibo '+e.nrRecibo); (e.ocorrencias||[]).forEach(function(o){ oc.push((o.codigo||'')+': '+(o.descricao||'')+(o.localizacao?' ('+o.localizacao+')':'')); }); });
+    return '<tr style="border-top:1px solid #e2e8f0;vertical-align:top"><td style="padding:6px">'+new Date(x.criado_em).toLocaleString('pt-BR')+'</td><td>'+esc(resumo)+'</td><td style="font-family:monospace;font-size:12px">'+esc(x.protocolo||'—')+'</td><td><b style="color:'+(cor[x.status]||'#475569')+'">'+esc(x.status)+'</b><div style="color:#64748b">'+esc((x.cd_resposta?x.cd_resposta+' - ':'')+(x.desc_resposta||''))+'</div>'+(oc.length?'<div style="color:#7c2d12;margin-top:4px">'+oc.map(esc).join('<br>')+'</div>':'')+'</td><td>'+(x.protocolo&&x.status==='enviado'?'<button data-env="'+x.id+'" class="btnCons" style="background:#0f766e;color:#fff;border:none;border-radius:6px;padding:6px 10px;cursor:pointer">Consultar resultado</button>':'')+'</td></tr>';
+  }).join('')+'</table>';
+  d.querySelectorAll('.btnCons').forEach(function(b){ b.onclick=function(){ consultarEnvio(parseInt(b.getAttribute('data-env'),10)); }; });
+}
+async function enviarTeste(){
+  var m=document.getElementById('msgEnvio'), btn=document.getElementById('btnEnviarTeste');
+  var ev=document.getElementById('tEvento').value, senha=document.getElementById('tSenha').value;
+  if(!document.getElementById('tCert').value){ m.textContent='Esta empresa não tem certificado A1 no cofre.'; return; }
+  if(!senha){ m.textContent='Digite a senha do certificado.'; return; }
+  if(!confirm('Enviar '+ev+' ao AMBIENTE DE TESTES do eSocial (produção restrita, sem efeito legal)?')) return;
+  btn.disabled=true; m.textContent='Enviando...';
+  try{
+    var j=await apiEsocial({acao:'enviar_restrita',cliente_id:window.clienteIdAtual(),certificado_id:document.getElementById('tCert').value,senha:senha,evento:ev,ini_valid:document.getElementById('tIni').value,cnae:document.getElementById('tCnae').value,class_trib:document.getElementById('classTrib').value});
+    m.textContent = j.ok ? 'Lote recebido pelo eSocial. Protocolo '+j.protocolo+'. Aguarde alguns segundos e clique em "Consultar resultado".' : ('Erro: '+(j.erro||'falha no envio'));
+  }catch(e){ m.textContent='Erro: '+e.message; }
+  btn.disabled=false; await listarEnvios();
+}
+async function consultarEnvio(id){
+  var m=document.getElementById('msgEnvio'), senha=document.getElementById('tSenha').value;
+  if(!senha){ m.textContent='Digite a senha do certificado para consultar.'; return; }
+  m.textContent='Consultando...';
+  try{ var j=await apiEsocial({acao:'consultar_restrita',cliente_id:window.clienteIdAtual(),certificado_id:document.getElementById('tCert').value,senha:senha,envio_id:id});
+    m.textContent = !j.ok ? ('Erro: '+(j.erro||'falha')) : (j.status==='enviado' ? 'O eSocial ainda está processando. Tente de novo em instantes.' : (j.status==='processado' ? 'Processado com sucesso.' : 'Processado com erro: veja as ocorrências na lista.'));
+  }catch(e){ m.textContent='Erro: '+e.message; }
+  await listarEnvios();
+}
+document.getElementById('btnEnviarTeste').onclick=enviarTeste;
 document.getElementById('btnPrevia').onclick=previa;
 document.getElementById('btnCopiar').onclick=function(){navigator.clipboard.writeText(document.getElementById('xml').value);document.getElementById('msg').textContent='XML copiado.'};
 document.getElementById('btnBaixar').onclick=function(){var j=window.__xml;if(!j)return;var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.xml],{type:'application/xml'}));a.download='S-1000_'+j.id+'.xml';a.click()};
-function inicializarPagina(){var u=window.obterUsuario&&window.obterUsuario();if(!u||!u.email){location.href='login.html';return}var un=document.getElementById('userName');if(un)un.textContent=u.nome||u.email}
+function inicializarPagina(){var u=window.obterUsuario&&window.obterUsuario();if(!u||!u.email){location.href='login.html';return}var un=document.getElementById('userName');if(un)un.textContent=u.nome||u.email;carregarEnvio()}
 window.onload=inicializarPagina;
 </script>
 <button class="ocultar-print" onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">

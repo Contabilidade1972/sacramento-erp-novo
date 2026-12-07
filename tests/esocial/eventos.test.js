@@ -128,3 +128,32 @@ test('S-2299 montado de uma rescisão gravada no ERP (linhas do demonstrativo) p
     assert.match(p.evento.xml, /<codRubr>AVD001<\/codRubr>/);
     assert.equal(E.RUBRICAS_BASE.find((x) => x.cod === 'AVD001').nat, '6901');
 });
+
+test('lote de envio e consulta passam no XSD de comunicação; respostas são lidas', opc, () => {
+    const s1 = E.montarS1000({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', classTrib: '01', indOptRegEletron: 0 });
+    assert.match(s1.id, /^ID111222333000000\d{14}00001$/);   // raiz do CNPJ + zeros
+    const assinado = E.assinarEvento(s1.xml, s1.id, cred);
+    const l = E.montarLoteEnvio({ grupo: 1, cnpjEmpregador: CNPJ, cnpjTransmissor: CNPJ, eventos: [{ id: s1.id, xml: assinado }] });
+    const val = (xsd, xml, nome) => { const a = path.join(dir, nome); fs.writeFileSync(a, xml);
+        try { cp.execSync(`xmllint --noout --schema "${path.join(XSD, 'lote', xsd)}" "${a}"`, { stdio: 'pipe' }); } catch (e) { assert.fail(String(e.stderr || e.stdout)); } };
+    val('EnvioLoteEventos-v1_1_1.xsd', l.lote, 'lote.xml');
+    assert.match(l.soap, /<v1:EnviarLoteEventos xmlns:v1="http:\/\/www.esocial.gov.br\/servicos\/empregador\/lote\/eventos\/envio\/v1_1_0"><v1:loteEventos><eSocial/);
+    assert.ok(!/<evento Id="[^"]+"><\?xml/.test(l.soap));
+    assert.throws(() => E.montarLoteEnvio({ grupo: 2, cnpjEmpregador: CNPJ, eventos: [{ id: s1.id, xml: assinado }] }), /grupo/);
+    const c = E.montarConsultaLote('1.2.202612.0000000000000123456');
+    val('ConsultaLoteEventos-v1_0_0.xsd', c.consulta, 'consulta.xml');
+
+    const retEnvio = '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><EnviarLoteEventosResponse><EnviarLoteEventosResult><eSocial xmlns="x"><retornoEnvioLoteEventos><ideEmpregador><tpInsc>1</tpInsc><nrInsc>11222333</nrInsc></ideEmpregador><status><cdResposta>201</cdResposta><descResposta>Lote Recebido com Sucesso.</descResposta></status><dadosRecepcaoLote><dhRecepcao>2026-12-07T19:00:00</dhRecepcao><versaoAplicativoRecepcao>1.0</versaoAplicativoRecepcao><protocoloEnvio>1.2.202612.0000000000000123456</protocoloEnvio></dadosRecepcaoLote></retornoEnvioLoteEventos></eSocial></EnviarLoteEventosResult></EnviarLoteEventosResponse></s:Body></s:Envelope>';
+    const re = E.lerRetornoEnvio(retEnvio);
+    assert.deepEqual([re.ok, re.cdResposta, re.protocolo], [true, '201', '1.2.202612.0000000000000123456']);
+    const retCons = '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><x><eSocial><retornoProcessamentoLoteEventos><status><cdResposta>201</cdResposta><descResposta>Lote processado com sucesso.</descResposta></status><retornoEventos>' +
+        '<evento Id="ID1112223330000002026120719000000001"><retornoEvento><eSocial><retornoEvento Id="R1"><processamento><cdResposta>201</cdResposta><descResposta>Sucesso.</descResposta></processamento><recibo><nrRecibo>1.1.0000000000000000001</nrRecibo></recibo></retornoEvento></eSocial></retornoEvento></evento>' +
+        '<evento Id="ID1112223330000002026120719000000002"><retornoEvento><eSocial><retornoEvento Id="R2"><processamento><cdResposta>401</cdResposta><descResposta>Lote processado com erros.</descResposta><ocorrencias><ocorrencia><tipo>1</tipo><codigo>1234</codigo><descricao>Campo inv&#225;lido &amp; teste</descricao><localizacao>/eSocial/evt</localizacao></ocorrencia></ocorrencias></processamento></retornoEvento></eSocial></retornoEvento></evento>' +
+        '</retornoEventos></retornoProcessamentoLoteEventos></eSocial></x></s:Body></s:Envelope>';
+    const rc = E.lerRetornoConsulta(retCons);
+    assert.equal(rc.ok, true); assert.equal(rc.eventos.length, 2);
+    assert.equal(rc.eventos[0].nrRecibo, '1.1.0000000000000000001');
+    assert.equal(rc.eventos[1].cdResposta, '401'); assert.equal(rc.eventos[1].ocorrencias[0].codigo, '1234');
+    assert.equal(E.lerRetornoConsulta('<s:Envelope><s:Body><s:Fault><faultstring>Certificado invalido</faultstring></s:Fault></s:Body></s:Envelope>').descResposta, 'Certificado invalido');
+    assert.equal(E.lerRetornoConsulta('<a><status><cdResposta>101</cdResposta></status></a>').emProcessamento, true);
+});

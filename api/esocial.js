@@ -1,8 +1,9 @@
 // POST /api/esocial  { acao: 'previa_s1000' | 'previa_s1010' | 'previa_s2200', cliente_id, class_trib? }
 // Monta o XML do S-1000 (informacoes do empregador) para CONFERENCIA. Nada e enviado ao governo.
-// O envio ao ambiente de testes (producao restrita) sera uma etapa separada, com a senha do certificado.
+// enviar_restrita / consultar_restrita: envio real ao ambiente de TESTES (producao restrita), com o A1 do cofre e a senha digitada na hora.
 const B = require('./_banco');
 const E = require('./_esocial');
+const N = require('./_nfse_nacional');
 
 function resp(res, code, obj) {
   res.statusCode = code;
@@ -20,6 +21,34 @@ function lerCorpo(req) {
   });
 }
 const limpa = function (s) { return String(s == null ? '' : s).trim(); };
+const soDig = function (s) { return String(s == null ? '' : s).replace(/\D/g, ''); };
+const msgSegura = function (e) { return String((e && e.message) || e || 'Erro').replace(/[A-Za-z0-9+\/=_-]{40,}/g, '***').slice(0, 300); };
+async function baixarCofre(path) {
+  const base = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || !key) throw new Error('Servidor sem as chaves do Supabase.');
+  const h = { apikey: key }; if (String(key).startsWith('eyJ')) h.Authorization = 'Bearer ' + key;
+  const r = await fetch(base + '/storage/v1/object/cofre-certificados/' + path.split('/').map(encodeURIComponent).join('/'), { headers: h });
+  if (!r.ok) throw new Error('Não encontrei o arquivo do certificado no cofre.');
+  return Buffer.from(await r.arrayBuffer());
+}
+// Abre o A1 do cofre com a senha digitada agora (a senha nunca é gravada) e confere se é da empresa.
+async function abrirCertificado(cid, certificadoId, senha, cnpjEmpresa) {
+  const certId = parseInt(certificadoId, 10);
+  if (!certId) throw new Error('Escolha o certificado.');
+  if (!senha) throw new Error('Digite a senha do certificado.');
+  const cr = await B.sbFetch('/rest/v1/certificados_digitais?id=eq.' + certId + '&cliente_id=eq.' + cid + '&select=id,tipo,status,validade_fim,pfx_path', { service: true });
+  const cert = Array.isArray(cr) ? cr[0] : null;
+  if (!cert || !cert.pfx_path) throw new Error('Esse certificado não está guardado no cofre.');
+  if (cert.tipo !== 'A1' || cert.status !== 'ativo') throw new Error('Use um certificado A1 ativo.');
+  if (cert.validade_fim && new Date(cert.validade_fim + 'T23:59:59') < new Date()) throw new Error('Certificado vencido.');
+  const pfx = await baixarCofre(cert.pfx_path);
+  let aberto;
+  try { aberto = N.abrirPfx(pfx, senha); } catch (e) { throw new Error('Não consegui abrir o certificado. Confira a senha.'); }
+  const cn = (aberto.cert.subject.getField('CN') || {}).value || ''; const m = cn.match(/:(\d{14})$/);
+  if (!m || m[1].slice(0, 8) !== soDig(cnpjEmpresa).slice(0, 8)) throw new Error('O certificado não é desta empresa. Envio bloqueado por segurança.');
+  return { keyPem: aberto.keyPem, certPem: aberto.certPem, cnpjCert: m[1] };
+}
+
 
 module.exports = async function (req, res) {
   try {
@@ -130,6 +159,65 @@ module.exports = async function (req, res) {
         } catch (e) { avisos.push((x.nome || 'Rescisão') + ': ' + String((e && e.message) || e)); }
       });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: eventos, avisos: avisos });
+    }
+    if (acao === 'enviar_restrita' || acao === 'consultar_restrita') {
+      // Envio REAL ao ambiente de TESTES do eSocial (produção restrita: sem efeito legal). Produção fica para depois.
+      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura,cnae_principal', { service: true });
+      const emp = Array.isArray(rows) ? rows[0] : null;
+      if (!emp || soDig(emp.cnpj).length !== 14) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
+      let cred;
+      try { cred = await abrirCertificado(cid, b.certificado_id, String(b.senha == null ? '' : b.senha), emp.cnpj); }
+      catch (e) { return resp(res, 400, { ok: false, erro: msgSegura(e) }); }
+      const quem = await B.emailDoToken(token);
+      const url = E.WS.producao_restrita;
+
+      if (acao === 'consultar_restrita') {
+        const envioId = parseInt(b.envio_id, 10);
+        const er = await B.sbFetch('/rest/v1/esocial_envios?id=eq.' + envioId + '&cliente_id=eq.' + cid + '&select=id,protocolo,eventos', { service: true });
+        const env = Array.isArray(er) ? er[0] : null;
+        if (!env || !env.protocolo) return resp(res, 404, { ok: false, erro: 'Envio não encontrado ou sem protocolo.' });
+        let r;
+        try { r = await E.postSoap(url.consulta, E.ACAO_CONS, E.montarConsultaLote(env.protocolo).soap, cred); }
+        catch (e) { return resp(res, 502, { ok: false, erro: 'Não consegui falar com o eSocial: ' + msgSegura(e) }); }
+        const ret = E.lerRetornoConsulta(r.texto);
+        const status = ret.emProcessamento ? 'enviado' : (ret.ok && ret.eventos.every(function (x) { return x.cdResposta === '201' || x.cdResposta === '202'; }) ? 'processado' : 'erro');
+        await B.sbFetch('/rest/v1/esocial_envios?id=eq.' + envioId + '&cliente_id=eq.' + cid, { method: 'PATCH', service: true,
+          body: { status: status, cd_resposta: ret.cdResposta, desc_resposta: ret.descResposta, retorno: ret, consultado_em: new Date().toISOString() } });
+        return resp(res, 200, { ok: true, status: status, retorno: ret, http: r.status });
+      }
+
+      // eventos de tabela do empregador (grupo 1), montados com os dados do cadastro
+      const qual = limpa(b.evento);
+      const ab = limpa(emp.data_abertura).slice(0, 7);
+      const ini = limpa(b.ini_valid) || (/^\d{4}-\d{2}$/.test(ab) ? ab : '');
+      if (!/^\d{4}-\d{2}$/.test(ini)) return resp(res, 400, { ok: false, erro: 'Informe o início da validade (mês/ano) ou cadastre a data de abertura da empresa.' });
+      const quando = new Date();
+      let evs = [];
+      if (qual === 'S-1000') evs = [{ tipo: 'S-1000', descricao: 'Informações do empregador', ev: E.montarS1000({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, classTrib: limpa(b.class_trib) || '01', indPorte: false, indOptRegEletron: 0 }) }];
+      else if (qual === 'S-1005') {
+        const cnae = soDig(b.cnae || emp.cnae_principal);
+        if (cnae.length !== 7) return resp(res, 400, { ok: false, erro: 'Informe o CNAE (7 dígitos) da atividade preponderante.' });
+        evs = [{ tipo: 'S-1005', descricao: 'Estabelecimento (matriz)', ev: E.montarS1005({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, cnaePrep: cnae }) }];
+      } else if (qual === 'S-1020') evs = [{ tipo: 'S-1020', descricao: 'Lotação tributária LOT01', ev: E.montarS1020({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, codLotacao: 'LOT01', tpLotacao: '01', fpas: limpa(b.fpas) || '515', codTercs: limpa(b.cod_tercs) || '0000' }) }];
+      else if (qual === 'S-1010') evs = E.RUBRICAS_BASE.map(function (r, i) { return { tipo: 'S-1010', descricao: 'Rubrica ' + r.cod, ev: E.montarS1010({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: i + 1, iniValid: ini }, r) }; });
+      else return resp(res, 400, { ok: false, erro: 'Escolha o evento: S-1000, S-1005, S-1010 ou S-1020.' });
+
+      let lote;
+      try {
+        lote = E.montarLoteEnvio({ grupo: 1, cnpjEmpregador: soDig(emp.cnpj), cnpjTransmissor: cred.cnpjCert,
+          eventos: evs.map(function (x) { return { id: x.ev.id, xml: E.assinarEvento(x.ev.xml, x.ev.id, cred) }; }) });
+      } catch (e) { return resp(res, 400, { ok: false, erro: msgSegura(e) }); }
+      let r;
+      try { r = await E.postSoap(url.envio, E.ACAO_ENVIO, lote.soap, cred); }
+      catch (e) { return resp(res, 502, { ok: false, erro: 'Não consegui falar com o eSocial: ' + msgSegura(e) }); }
+      const ret = E.lerRetornoEnvio(r.texto);
+      const reg = await B.sbFetch('/rest/v1/esocial_envios', { method: 'POST', service: true, prefer: 'return=representation', body: {
+        cliente_id: cid, ambiente: 'producao_restrita', grupo: 1, protocolo: ret.protocolo, status: ret.ok ? 'enviado' : 'erro',
+        cd_resposta: ret.cdResposta, desc_resposta: ret.descResposta, retorno: ret, criado_por: quem,
+        eventos: evs.map(function (x) { return { tipo: x.tipo, id: x.ev.id, descricao: x.descricao }; }) } });
+      const envio = Array.isArray(reg) ? reg[0] : reg;
+      return resp(res, 200, { ok: ret.ok, envio_id: envio && envio.id, protocolo: ret.protocolo, retorno: ret, http: r.status,
+        erro: ret.ok ? null : ('O eSocial recusou o lote: ' + (ret.descResposta || ('HTTP ' + r.status))) });
     }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {
