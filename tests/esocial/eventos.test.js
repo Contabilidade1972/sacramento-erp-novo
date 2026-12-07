@@ -74,6 +74,11 @@ test('incidências das rubricas seguem a lei (INSS/IRRF/FGTS)', () => {
     assert.equal(inc('RESAVI'), '00/79/21');
     assert.equal(inc('RES13A'), '12/12/21');   // 13º sobre o aviso: INSS (STJ Tema 1170), IR de 13º, FGTS do aviso   // aviso prévio indenizado: sem INSS, IR isento, FGTS rescisório
     ['RESFVE', 'RESFVT', 'RESFPR', 'RESFPT'].forEach((c) => assert.equal(inc(c), '00/79/00'));   // férias indenizadas
+    assert.equal(inc('INSS01'), '31/41/00');   // desconto INSS mensal: contribuição descontada e dedução no IR
+    assert.equal(inc('INSS13'), '32/42/00');
+    assert.equal(inc('IRRF01'), '00/31/00');   // IRRF retido mensal
+    assert.equal(inc('IRRF13'), '00/32/00');
+    assert.equal(inc('SALFAM'), '51/79/00');   // salário-família
 });
 
 test('jornada máxima da EC 141/2026: 44 h até 16/12/2026, 42 h desde 17/12/2026, 40 h desde 17/12/2027', () => {
