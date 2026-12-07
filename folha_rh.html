@@ -461,14 +461,14 @@
         </div>
 
         <div class="panel">
-            <div class="panel-header"><span><i class="fas fa-history"></i> Pró-labores calculados nesta sessão</span></div>
+            <div class="panel-header"><span><i class="fas fa-history"></i> Pró-labores registrados</span></div>
             <div class="table-container">
                 <table class="analitica-table">
                     <thead>
                         <tr><th>Competência</th><th>Sócio</th><th>CPF</th><th>Valor Bruto</th><th>INSS</th><th>IRRF</th><th>Líquido</th><th></th></tr>
                     </thead>
                     <tbody id="tbodyProLabore">
-                        <tr><td colspan="8" style="text-align:center; color:var(--text-light); padding:20px;">Nenhum pró-labore simulado.</td></tr>
+                        <tr><td colspan="8" style="text-align:center; color:var(--text-light); padding:20px;">Nenhum pró-labore registrado.</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -702,9 +702,31 @@ function mudarAba(nomeAba) {
     if(nomeAba === 'rescisao') { prepararRescisao(); }
     if(nomeAba === 'pro_labore') {
         carregarSociosParaProLabore();
+        carregarProLabores();
     }
 }
 
+var proLaboreCache = [];
+async function carregarProLabores() {
+    var tbody = document.getElementById('tbodyProLabore'); if (!tbody) return;
+    var r = await sb.from('pro_labore').select('*').eq('cliente_id', clienteIdAtual()).order('competencia_iso', { ascending: false }).order('nome');
+    if (r.error) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--danger);padding:20px;">Não foi possível ler os pró-labores: ' + esc(r.error.message) + '</td></tr>'; return; }
+    proLaboreCache = r.data || [];
+    if (!proLaboreCache.length) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--text-light); padding:20px;">Nenhum pró-labore registrado.</td></tr>'; return; }
+    tbody.innerHTML = proLaboreCache.map(function (x) {
+        return '<tr><td>' + esc(x.competencia) + '</td><td><strong>' + esc(x.nome) + '</strong></td><td>' + esc(x.cpf || '') + '</td>' +
+            '<td>R$ ' + moedaBR(x.valor_bruto) + '</td><td style="color:var(--danger)">- R$ ' + moedaBR(x.inss) + '</td><td style="color:var(--danger)">- R$ ' + moedaBR(x.irrf) + '</td>' +
+            '<td><strong style="color:var(--success)">R$ ' + moedaBR(x.liquido) + '</strong></td>' +
+            '<td style="text-align:right;"><button class="btn-acao" style="background:var(--danger);padding:4px 8px;font-size:11px;" onclick="excluirProLabore(' + x.id + ')" title="Excluir"><i class="fas fa-trash"></i></button></td></tr>';
+    }).join('');
+}
+async function excluirProLabore(id) {
+    var x = proLaboreCache.find(function (y) { return y.id === id; }); if (!x) return;
+    if (!confirm('Excluir o pró-labore de ' + x.nome + ' em ' + x.competencia + '?')) return;
+    var r = await sb.from('pro_labore').delete().eq('id', id).eq('cliente_id', clienteIdAtual());
+    if (r.error) { toast('Não foi possível excluir: ' + r.error.message, 'error'); return; }
+    toast('Pró-labore excluído.'); await carregarProLabores();
+}
 async function carregarSociosParaProLabore() {
     var cid = clienteIdAtual();
     const sel = document.getElementById('pro_socio_select');
@@ -2084,21 +2106,19 @@ async function lancarProLabore() {
     let irrf = irrfMensal(valor, inss, dep).irrf;
     let liquido = r2(valor - inss - irrf);
 
-    let payload = { cliente_id: clienteIdAtual(), competencia: comp, nome, cpf, valor_bruto: valor, inss, irrf, liquido };
-    let gravado = true;
-    try { const r = await sb.from('pro_labore').insert([payload]); if (r && r.error) gravado = false; } catch(e) { gravado = false; }
-
-    let tbody = document.getElementById('tbodyProLabore');
-    if(tbody.innerHTML.includes('Nenhum')) tbody.innerHTML = '';
-    tbody.innerHTML += `<tr>
-        <td>${esc(comp)}</td><td><strong>${esc(nome)}</strong></td><td>${esc(cpf)}</td>
-        <td>R$ ${valor.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
-        <td style="color:var(--danger)">- R$ ${inss.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
-        <td style="color:var(--danger)">- R$ ${irrf.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
-        <td><strong style="color:var(--success)">R$ ${liquido.toLocaleString('pt-BR',{minimumFractionDigits:2})}</strong></td>
-        <td style="text-align:right;"><span class="tag-sim">2026</span></td>
-    </tr>`;
-    toast(gravado ? "Pró-labore calculado (regras de 2026) e registrado. Conferir com a contabilidade." : "Pró-labore calculado, mas NÃO foi gravado no banco.", gravado ? 'info' : 'error');
+    var mesesPL=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+    var compIso = document.getElementById('pro_ano').value + '-' + String(mesesPL.indexOf(document.getElementById('pro_mes').value) + 1).padStart(2, '0');
+    let socioId = parseInt(document.getElementById('pro_socio_select').value, 10) || null;
+    let payload = { cliente_id: clienteIdAtual(), competencia: comp, competencia_iso: compIso, socio_id: socioId, nome, cpf: cpf || null, dependentes: dep,
+        valor_bruto: valor, inss, irrf, liquido, criado_por: (obterUsuarioAtual() || {}).email || null };
+    var ja = proLaboreCache.find(function (x) { return x.competencia_iso === compIso && String(x.cpf || '') === String(cpf || ''); });
+    if (ja && !confirm('Já existe pró-labore de ' + nome + ' em ' + comp + ' (R$ ' + moedaBR(ja.valor_bruto) + ').\n\nSubstituir pelo novo cálculo?')) return;
+    try {
+        const r = await sb.from('pro_labore').upsert([payload], { onConflict: 'cliente_id,competencia_iso,cpf' });
+        if (r && r.error) throw new Error(r.error.message);
+        toast('Pró-labore de ' + nome + ' registrado: líquido R$ ' + moedaBR(liquido) + '.');
+    } catch (e) { toast('Não foi possível gravar o pró-labore: ' + (e.message || e), 'error'); return; }
+    await carregarProLabores();
 }
 
 // ===== FÉRIAS E 13º =====
