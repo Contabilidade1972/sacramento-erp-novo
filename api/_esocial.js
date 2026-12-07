@@ -177,11 +177,12 @@ var TESTE_TRABALHADOR = {
 };
 
 
-// Jornada semanal maxima vigente em uma data (EC 141/2026): 44h ate 15/12/2026, 42h ate 15/12/2027, depois 40h.
+// Jornada semanal maxima vigente em uma data (EC 141/2026, publicada em 16/10/2026, art. 6o):
+// 44h ate 16/12/2026, 42h a partir de 17/12/2026 e 40h a partir de 17/12/2027.
 // divisor do salario-hora = horas semanais x 5 (220, 210, 200).
 function jornadaVigente(dataISO) {
   var d = String(dataISO || '').slice(0, 10);
-  var h = d < '2026-12-16' ? 44 : (d < '2027-12-16' ? 42 : 40);
+  var h = d < '2026-12-17' ? 44 : (d < '2027-12-17' ? 42 : 40);
   return { horasSemana: h, divisor: h * 5 };
 }
 
