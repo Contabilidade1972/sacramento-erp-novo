@@ -9,6 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth-guard.js"></script>
     <script src="erp-core.js"></script>
+    <script src="erp-xml-notas.js"></script>
     <style>
         :root {
             --primary: #2563eb;
@@ -153,7 +154,7 @@
     </div>
     <div id="conteudoDetalhes" style="font-size:13px; line-height:1.6; color:var(--text-main); margin-bottom:20px;"></div>
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <button onclick="imprimirModalItem()" class="btn-acao sucesso"><i class="fas fa-print"></i> Imprimir Comprovativo</button>
+      <button onclick="imprimirModalItem()" class="btn-acao sucesso"><i class="fas fa-print"></i> Imprimir Comprovante</button>
       <button onclick="fecharDetalhes()" style="background:var(--primary); color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:600;">Fechar</button>
     </div>
   </div>
@@ -163,14 +164,29 @@
 <div class="modal-overlay" id="modalImportar">
   <div class="modal-card">
     <div class="modal-header">
-      <h3 style="font-size:16px; font-weight:700;"><i class="fas fa-upload"></i> Importar Ficheiro XML</h3>
+      <h3 style="font-size:16px; font-weight:700;"><i class="fas fa-upload"></i> Importar arquivo XML</h3>
       <button onclick="fecharImportar()" style="background:none; border:none; font-size:16px; cursor:pointer;"><i class="fas fa-times"></i></button>
     </div>
     <input type="file" id="arquivoXml" accept=".xml" onchange="lerXml(event)" style="width:100%; padding:8px; border:1px solid var(--border); border-radius:8px; margin-bottom:14px; background:var(--bg);">
-    <div id="infoXml" style="display:none; font-size:12px; background:var(--bg); padding:12px; border-radius:8px; margin-bottom:16px; border:1px solid var(--border);"></div>
+    <div id="infoXml" style="display:none; font-size:12px; background:var(--bg); padding:12px; border-radius:8px; margin-bottom:12px; border:1px solid var(--border);"></div>
+    <div id="boxFiscal" style="display:none; font-size:12px; background:var(--bg); padding:12px; border-radius:8px; margin-bottom:16px; border:1px solid var(--border);">
+      <label style="display:flex; gap:8px; align-items:center; font-weight:600; margin-bottom:8px;">
+        <input type="checkbox" id="chkFiscal" checked> Lançar também em Fiscal &gt; Notas fiscais
+      </label>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span>Esta nota é:</span>
+        <select id="dirFiscal" style="padding:6px; border:1px solid var(--border); border-radius:6px;">
+          <option value="">— escolher —</option>
+          <option value="saida">Venda (saída)</option>
+          <option value="entrada">Compra (entrada)</option>
+        </select>
+        <span id="dirAviso" style="color:#b45309;"></span>
+      </div>
+      <div style="margin-top:6px; color:var(--text-light);">No Fiscal a nota entra com itens e impostos e passa a valer para a apuração, os livros e a exportação contábil. Se ela já estiver lá, não é lançada de novo.</div>
+    </div>
     <div style="display:flex; justify-content:flex-end; gap:10px;">
       <button onclick="fecharImportar()" style="padding:9px 16px; border:1px solid var(--border); border-radius:8px; background:transparent; cursor:pointer; font-weight:600;">Cancelar</button>
-      <button onclick="salvarImportado()" style="background:var(--primary); color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:600;">Salvar no Supabase</button>
+      <button id="btnSalvarXml" onclick="salvarImportado()" style="background:var(--primary); color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:600;">Salvar documento</button>
     </div>
   </div>
 </div>
@@ -217,8 +233,8 @@
                     <td>${d.emitente_nome || '—'}</td>
                     <td style="text-align:center;" class="col-acoes">
                         <button class="btn-icon" title="Visualizar Detalhes" onclick="verDetalhes('${d.id}')"><i class="fas fa-eye"></i></button>
-                        <button class="btn-icon" title="Imprimir Comprovativo" onclick="imprimirItemDireto('${d.id}')"><i class="fas fa-print"></i></button>
-                        <button class="btn-icon excluir" title="Excluir Registo" onclick="excluirDoc('${d.id}')"><i class="fas fa-trash-alt"></i></button>
+                        <button class="btn-icon" title="Imprimir Comprovante" onclick="imprimirItemDireto('${d.id}')"><i class="fas fa-print"></i></button>
+                        <button class="btn-icon excluir" title="Excluir registro" onclick="excluirDoc('${d.id}')"><i class="fas fa-trash-alt"></i></button>
                     </td>
                 </tr>
             `;
@@ -292,7 +308,7 @@
         janela.document.write(`
             <html>
             <head>
-                <title>Comprovativo de Documento — Sacramento ERP</title>
+                <title>Comprovante de Documento — Sacramento ERP</title>
                 <style>
                     body { font-family: Inter, Arial, sans-serif; padding: 30px; color: #1e293b; }
                     h2 { color: #1e3a8a; border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-bottom: 20px; font-size: 18px; }
@@ -301,7 +317,7 @@
                 </style>
             </head>
             <body>
-                <h2>Comprovativo de Documento Fiscal — Sacramento ERP</h2>
+                <h2>Comprovante de Documento Fiscal — Sacramento ERP</h2>
                 <div class="info-box">${conteudoHtml}</div>
                 <div class="footer">Emitido em: ${agora}</div>
                 <script>window.print();<\/script>
@@ -318,46 +334,109 @@
         carregarDocumentos();
     }
 
-    function abrirImportar() { document.getElementById('modalImportar').classList.add('ativo'); }
+    function abrirImportar() {
+        xmlLido = null;
+        const arq = document.getElementById('arquivoXml'); if (arq) arq.value = '';
+        document.getElementById('infoXml').style.display = 'none';
+        document.getElementById('boxFiscal').style.display = 'none';
+        document.getElementById('modalImportar').classList.add('ativo');
+    }
     function fecharImportar() { document.getElementById('modalImportar').classList.remove('ativo'); }
+
+    let cnpjEmpresaCache = {};
+    async function cnpjDaEmpresa(cid) {
+        if (cnpjEmpresaCache[cid] !== undefined) return cnpjEmpresaCache[cid];
+        const { data } = await sb.from('clientes_contratantes').select('cnpj').eq('id', cid).maybeSingle();
+        cnpjEmpresaCache[cid] = (data && data.cnpj) || '';
+        return cnpjEmpresaCache[cid];
+    }
 
     function lerXml(event) {
         const file = event.target.files[0];
+        xmlLido = null;
+        document.getElementById('boxFiscal').style.display = 'none';
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = function(e) {
+        reader.onload = async function(e) {
+            const texto = e.target.result;
+            const info = document.getElementById('infoXml');
+            info.style.display = 'block';
             try {
-                const parser = new DOMParser(), doc = parser.parseFromString(e.target.result, 'text/xml');
+                const doc = new DOMParser().parseFromString(texto, 'text/xml');
                 const raiz = doc.documentElement;
-                const tipo = raiz.nodeName.indexOf('CTe') > -1 ? 'CT-e' : 'NF-e';
-                const chave = (raiz.getElementsByTagName('chNFe')[0] || raiz.getElementsByTagName('chCTe')[0] || {}).textContent || '';
-                const numero = (raiz.getElementsByTagName('nNF')[0]|| raiz.getElementsByTagName('nCT')[0] || {}).textContent || '';
-                const data = (raiz.getElementsByTagName('dhEmi')[0] || {}).textContent || '';
-                const valor = (raiz.getElementsByTagName('vNF')[0] || raiz.getElementsByTagName('vTPrest')[0] || {}).textContent || '';
-                const emitNome = (raiz.getElementsByTagName('xNome')[0] || {}).textContent || '';
-                
-                xmlLido = { tipo, chave, numero, data: data ? data.substring(0, 10) : null, valor: Number(valor) || 0, emitNome };
-                document.getElementById('infoXml').style.display = 'block';
-                document.getElementById('infoXml').innerHTML = `<b>Lido com Sucesso:</b> ${tipo} nº ${numero} - R$ ${xmlLido.valor.toFixed(2)}`;
-            } catch(err) { alert('Erro ao ler XML: ' + err.message); xmlLido = null; }
+                // CT-e: o Fiscal ainda não trata CT-e; fica só em Documentos
+                if (raiz && raiz.getElementsByTagNameNS('*', 'infCte').length) {
+                    const g = n => (raiz.getElementsByTagNameNS('*', n)[0] || {}).textContent || '';
+                    const inf = raiz.getElementsByTagNameNS('*', 'infCte')[0];
+                    const chave = String(inf.getAttribute('Id') || '').replace(/^CTe/i, '') || g('chCTe');
+                    const emit = raiz.getElementsByTagNameNS('*', 'emit')[0];
+                    const emitNome = emit ? ((emit.getElementsByTagNameNS('*', 'xNome')[0] || {}).textContent || '') : '';
+                    const emitCnpj = emit ? ((emit.getElementsByTagNameNS('*', 'CNPJ')[0] || {}).textContent || '') : '';
+                    xmlLido = { tipo: 'CT-e', chave, numero: g('nCT'), serie: g('serie'), data: (g('dhEmi') || '').substring(0, 10) || null, valor: Number(g('vTPrest')) || 0, emitNome, emitCnpj, destNome: '', destCnpj: '', nota: null, texto, arquivo: file.name };
+                    info.innerHTML = `<b>Lido:</b> CT-e nº ${xmlLido.numero} - ${formatBRL(xmlLido.valor)}<br><span style="color:#b45309;">O CT-e fica guardado só aqui em Documentos (o Fiscal ainda não lança CT-e).</span>`;
+                    return;
+                }
+                const r = ERPXmlNotas.ler(texto, file.name);
+                if (r.erro) { info.innerHTML = `<span style="color:#b91c1c;"><b>Não foi possível ler:</b> ${r.erro}</span>`; return; }
+                const n = r.notas[0];
+                xmlLido = { tipo: n.modelo === 'nfe' ? 'NF-e' : 'NFS-e', chave: n.chave, numero: n.numero, serie: n.serie, data: n.data_emissao, valor: n.valor_total,
+                    emitNome: n.emit.nome, emitCnpj: n.emit.doc, destNome: n.outro.nome, destCnpj: n.outro.doc, nota: n, texto, arquivo: file.name };
+                info.innerHTML = `<b>Lido:</b> ${xmlLido.tipo} nº ${n.numero} de ${n.data_emissao.split('-').reverse().join('/')} - ${formatBRL(n.valor_total)}<br>Emitente: ${n.emit.nome || '—'}<br>Destinatário/tomador: ${n.outro.nome || '—'}` +
+                    (n.situacao === 'cancelada' ? '<br><span style="color:#b91c1c;">Nota cancelada.</span>' : '') +
+                    (r.notas.length > 1 ? `<br><span style="color:#b45309;">Este arquivo tem ${r.notas.length} notas; aqui entra só a primeira. Para lançar todas, use Fiscal &gt; Notas fiscais.</span>` : '');
+                const dir = ERPXmlNotas.direcao(n, await cnpjDaEmpresa(clienteIdAtual()));
+                document.getElementById('dirFiscal').value = dir;
+                document.getElementById('dirAviso').innerText = dir ? '' : 'O CNPJ da nota não bate com o da empresa: confira antes de lançar.';
+                document.getElementById('chkFiscal').checked = true;
+                document.getElementById('boxFiscal').style.display = 'block';
+            } catch(err) { info.innerHTML = `<span style="color:#b91c1c;">Erro ao ler o XML: ${err.message}</span>`; xmlLido = null; }
         };
         reader.readAsText(file);
     }
 
+    let salvandoXml = false;
     async function salvarImportado() {
+        if (salvandoXml) return;
         const cid = clienteIdAtual();
         if (!cid || !xmlLido) { alert('Selecione um XML válido.'); return; }
-        
-        const { error } = await sb.from('documentos_recebidos').insert([{
-            cliente_id: cid, tipo: xmlLido.tipo, chave_acesso: xmlLido.chave,
-            numero: xmlLido.numero, data_emissao: xmlLido.data,
-            valor_total: xmlLido.valor, emitente_nome: xmlLido.emitNome, status: 'recebido'
-        }]);
-        
-        if (error) { alert('Erro: ' + error.message); return; }
-        alert('Documento importado com sucesso!');
-        fecharImportar();
-        carregarDocumentos();
+        const lancarFiscal = !!xmlLido.nota && document.getElementById('chkFiscal').checked;
+        const dir = document.getElementById('dirFiscal').value;
+        if (lancarFiscal && !dir) { alert('Escolha se a nota é venda (saída) ou compra (entrada), ou desmarque "Lançar também em Fiscal".'); return; }
+        salvandoXml = true;
+        const btn = document.getElementById('btnSalvarXml'); if (btn) btn.disabled = true;
+        try {
+            const msgs = [];
+            // 1) Documentos recebidos (sem repetir a mesma chave)
+            let jaTem = false;
+            if (xmlLido.chave) {
+                const { data: ex } = await sb.from('documentos_recebidos').select('id').eq('cliente_id', cid).eq('chave_acesso', xmlLido.chave).limit(1);
+                jaTem = !!(ex && ex.length);
+            }
+            if (jaTem) msgs.push('O documento já estava na lista.');
+            else {
+                const { error } = await sb.from('documentos_recebidos').insert([{
+                    cliente_id: cid, tipo: xmlLido.tipo, chave_acesso: xmlLido.chave, numero: xmlLido.numero, serie: xmlLido.serie || null,
+                    data_emissao: xmlLido.data, valor_total: xmlLido.valor, emitente_nome: xmlLido.emitNome, emitente_cnpj: xmlLido.emitCnpj || null,
+                    destinatario_nome: xmlLido.destNome || null, destinatario_cnpj: xmlLido.destCnpj || null, status: 'recebido'
+                }]);
+                if (error) { alert('Erro ao salvar o documento: ' + error.message); return; }
+                msgs.push('Documento salvo.');
+            }
+            // 2) Fiscal > Notas fiscais (a função do banco não repete nota)
+            if (lancarFiscal) {
+                const linha = ERPXmlNotas.paraFiscal(xmlLido.nota, dir, xmlLido.arquivo, xmlLido.texto);
+                const r = await sb.rpc('fiscal_importar_notas', { p_cliente: cid, p_notas: [linha] });
+                if (r.error) msgs.push('Não foi lançada no Fiscal: ' + r.error.message);
+                else if (r.data && r.data.importadas) msgs.push('Nota lançada em Fiscal > Notas fiscais.');
+                else msgs.push('A nota já estava em Fiscal > Notas fiscais.');
+            }
+            alert(msgs.join('\n'));
+            fecharImportar();
+            carregarDocumentos();
+        } finally {
+            salvandoXml = false;
+            if (btn) btn.disabled = false;
+        }
     }
 
     window.onload = carregarDocumentos;
