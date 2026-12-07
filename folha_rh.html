@@ -103,7 +103,7 @@
 
     <div class="aviso-simulacao">
         <i class="fas fa-triangle-exclamation" style="margin-top:3px;"></i>
-        <div><strong>CÁLCULO DE INSS E IRRF COM AS REGRAS DE 2026.</strong> Esta tela calcula <strong>INSS (progressivo por faixa)</strong>, <strong>IRRF</strong> (dependentes, desconto simplificado e redução da Lei 15.270/2025), <strong>FGTS</strong>, vale-transporte (6%) e os eventos lançados (horas extras, faltas, adicionais e descontos). Ainda <strong>não faz</strong> salário-família, pensão alimentícia, DSR automático e <strong>não gera eventos do eSocial</strong>. Por isso os valores devem ser <strong>conferidos pela contabilidade</strong> antes de pagamento, holerite ou recolhimento.</div>
+        <div><strong>CÁLCULO DE INSS E IRRF COM AS REGRAS DE 2026.</strong> Esta tela calcula <strong>INSS (progressivo por faixa)</strong>, <strong>IRRF</strong> (dependentes, desconto simplificado e redução da Lei 15.270/2025), <strong>FGTS</strong>, vale-transporte (6%) e os eventos lançados (horas extras, faltas, adicionais e descontos). Também calcula o <strong>salário-família</strong> (cota de 2026 para filhos até 14 anos ou inválidos marcados no cadastro). Ainda <strong>não faz</strong> pensão alimentícia e DSR automático. Por isso os valores devem ser <strong>conferidos pela contabilidade</strong> antes de pagamento, holerite ou recolhimento.</div>
     </div>
 
     <!-- ABAS DE NAVEGAÇÃO COMPLETAS -->
@@ -296,7 +296,7 @@
                 </div>
             </div>
             <div style="background:#fefce8; border:1px solid #fde047; padding:12px; border-radius:8px; margin:16px 0; font-size:12px; color:#854d0e;">
-                <i class="fas fa-info-circle"></i> <strong>Como usar:</strong> 1) escolha o mês; 2) em cada funcionário, clique em <strong>Eventos</strong> para lançar horas extras, faltas, adicionais e descontos do mês; 3) clique em <strong>Calcular e gravar folha</strong>; 4) imprima o <strong>holerite</strong> de cada um; 5) confira e clique em <strong>Fechar competência</strong>. Com o mês fechado, nada mais pode ser alterado (só o administrador reabre). <strong>Ainda não faz:</strong> salário-família, pensão alimentícia, DSR automático e eSocial.
+                <i class="fas fa-info-circle"></i> <strong>Como usar:</strong> 1) escolha o mês; 2) em cada funcionário, clique em <strong>Eventos</strong> para lançar horas extras, faltas, adicionais e descontos do mês; 3) clique em <strong>Calcular e gravar folha</strong>; 4) imprima o <strong>holerite</strong> de cada um; 5) confira e clique em <strong>Fechar competência</strong>. Com o mês fechado, nada mais pode ser alterado (só o administrador reabre). <strong>Ainda não faz:</strong> pensão alimentícia e DSR automático. O salário-família entra sozinho para os dependentes marcados no cadastro.
             </div>
             <div id="avisoContabFolha" style="display:none; margin-top:14px; padding:10px 14px; border-radius:8px; font-size:12.5px; font-weight:600;"></div>
             <div id="resultadoFolhaClt" style="margin-top:20px;">
@@ -1130,8 +1130,24 @@ var P26 = {
     irrf: [[2428.80,0,0],[2826.65,0.075,182.16],[3751.05,0.15,394.16],[4664.68,0.225,675.49],[Infinity,0.275,908.73]],
     depIrrf: 189.59, simplificado: 607.20,
     redAte: 5000.00, redMax: 312.89, redFim: 7350.00, redA: 978.62, redB: 0.133145,   // Lei 15.270/2025
-    fgts: 0.08
+    fgts: 0.08,
+    sfCota: 67.54, sfLimite: 1980.38   // salário-família: Portaria Interministerial MPS/MF nº 13/2026, art. 4º
 };
+/* Salário-família (Lei 8.213/91 arts. 65 a 70; Portaria MPS/MF 13/2026): cota por filho ou equiparado até 14 anos,
+   ou inválido de qualquer idade, para quem tem remuneração do mês até o limite. O direito é pela remuneração que seria
+   devida no mês, sem olhar os dias trabalhados (13º e 1/3 de férias não contam); a cota é proporcional aos dias no mês
+   de admissão. Cessa no mês seguinte ao do 14º aniversário. Não é salário: sem INSS, IRRF ou FGTS (art. 70). */
+function cotasSalarioFamilia(deps, k){
+  var ini = k+'-01', n = 0;
+  (deps||[]).forEach(function(d){
+    if(!d.dep_salario_familia || !d.data_nascimento) return;
+    var nasc = String(d.data_nascimento).slice(0,10), p = nasc.split('-');
+    var aniv14 = (parseInt(p[0],10)+14)+'-'+p[1]+'-'+p[2];
+    var mesAniv = aniv14.slice(0,7);
+    if(d.incapaz || mesAniv >= k) { if(nasc <= k+'-'+String(ultimoDiaMes(k)).padStart(2,'0')) n++; }
+  });
+  return n;
+}
 function r2(n){ return Math.round((n+Number.EPSILON)*100)/100; }
 function inssProgressivo(sal){
     var ant=0, tot=0;
@@ -1296,7 +1312,7 @@ async function garantirCompetencia(){
 }
 
 /* calcula um funcionário: devolve o registro de folha_itens (com o detalhe do holerite) */
-function calcularItemFolha(c, k, eventos){
+function calcularItemFolha(c, k, eventos, deps){
   var sal = Number(c.salario||0), dep = Number(c.dependentes||0);
   var dias = diasTrabalhadosMes(c,k);
   var salMes = r2(sal/30*dias);
@@ -1323,6 +1339,15 @@ function calcularItemFolha(c, k, eventos){
     if(evVt > r2(salMes*0.06)+0.01) throw new Error('Vale-transporte de '+c.nome+' acima de 6% do salário (R$ '+moedaBR(salMes*0.06)+').');
   }
   baseInss=r2(Math.max(0,baseInss)); baseIrrf=r2(Math.max(0,baseIrrf)); baseFgts=r2(Math.max(0,baseFgts));
+  /* salário-família: remuneração do mês inteiro (salário + proventos que entram no INSS), sem descontar faltas */
+  var sfCotas = cotasSalarioFamilia(deps, k), sfValor = 0;
+  if(sfCotas>0){
+    var remSf = sal + eventos.filter(function(e){ return e.tipo==='P' && e.inc_inss; }).reduce(function(a,e){ return a+Number(e.valor||0); },0);
+    if(remSf <= P26.sfLimite){
+      sfValor = r2(P26.sfCota*sfCotas*(dias<30 ? dias/30 : 1));
+      if(sfValor>0){ prov += sfValor; linhas.push({cod:'SF', desc:'Salário-família ('+sfCotas+' cota'+(sfCotas>1?'s':'')+' de R$ '+moedaBR(P26.sfCota)+(dias<30?', proporcional à admissão':'')+')', ref:sfCotas+'', prov:sfValor, desc_v:0}); }
+    }
+  }
   var inss = inssProgressivo(baseInss);
   var ir = irrfMensal(baseIrrf, inss, dep);
   var fgts = (c.fgts_optante===false) ? 0 : r2(baseFgts*P26.fgts);
@@ -1346,11 +1371,14 @@ async function calcularFolha(silencioso){
     var comp = await garantirCompetencia();
     if(comp.status==='fechada'){ toast('Competência fechada. Reabra para recalcular.', 'error'); return false; }
     var cid = clienteIdAtual(), registros=[];
+    var rDeps = await sb.from('colaboradores_dependentes').select('colaborador_id,data_nascimento,dep_salario_familia,incapaz').eq('cliente_id', cid);
+    if(rDeps.error) throw new Error('Não foi possível ler os dependentes: '+rDeps.error.message);
+    var depsPorColab = {}; (rDeps.data||[]).forEach(function(d){ (depsPorColab[d.colaborador_id]=depsPorColab[d.colaborador_id]||[]).push(d); });
     for(var i=0;i<lista.length;i++){
       var c=lista[i];
       if(!(Number(c.salario)>0)){ throw new Error(c.nome+' está sem salário cadastrado.'); }
       var evs = folhaEstado.eventos.filter(function(e){ return e.colaborador_id===c.id; });
-      var it = calcularItemFolha(c,k,evs); it.cliente_id=cid; it.competencia_id=comp.id; registros.push(it);
+      var it = calcularItemFolha(c,k,evs, depsPorColab[c.id]||[]); it.cliente_id=cid; it.competencia_id=comp.id; registros.push(it);
     }
     var d = await sb.from('folha_itens').delete().eq('competencia_id', comp.id);
     if(d.error) throw new Error(d.error.message);
@@ -1395,10 +1423,13 @@ async function contabilizarFolha(){
   if(folhaEstado.lote){ toast('Esta folha já foi contabilizada.', 'error'); return; }
   if(!folhaEstado.itens.length){ toast('Não há folha calculada.', 'error'); return; }
   var cid = clienteIdAtual(), btn = document.getElementById('btnContabFolha');
-  var t = {prov:0, desc:0, inss:0, irrf:0, liq:0, fgts:0, fa:0};
-  folhaEstado.itens.forEach(function(i){ t.prov+=Number(i.proventos); t.desc+=Number(i.descontos); t.inss+=Number(i.inss); t.irrf+=Number(i.irrf); t.liq+=Number(i.liquido); t.fgts+=Number(i.fgts); });
+  var t = {prov:0, desc:0, inss:0, irrf:0, liq:0, fgts:0, fa:0, sf:0};
+  folhaEstado.itens.forEach(function(i){ t.prov+=Number(i.proventos); t.desc+=Number(i.descontos); t.inss+=Number(i.inss); t.irrf+=Number(i.irrf); t.liq+=Number(i.liquido); t.fgts+=Number(i.fgts);
+    (i.detalhe||[]).forEach(function(l){ if(l.cod==='SF') t.sf += Number(l.prov||0); }); });
   folhaEstado.eventos.forEach(function(e){ if(e.codigo==='FALTA' || e.codigo==='ATRASO') t.fa += Number(e.valor); });
-  var despSal = r2(t.prov - t.fa), outros = r2(t.desc - t.inss - t.irrf - t.fa), liq = r2(t.liq), inss = r2(t.inss), irrf = r2(t.irrf), fgts = r2(t.fgts);
+  /* salário-família não é despesa da empresa: é pago por conta do INSS e abatido do INSS a recolher */
+  var sf = r2(t.sf);
+  var despSal = r2(t.prov - t.fa - sf), outros = r2(t.desc - t.inss - t.irrf - t.fa), liq = r2(t.liq), inss = r2(t.inss), irrf = r2(t.irrf), fgts = r2(t.fgts);
   if(despSal<=0){ toast('Total da folha zerado: nada a contabilizar.', 'error'); return; }
   var codigos = Object.keys(CONTAS_FOLHA).map(function(x){ return CONTAS_FOLHA[x]; });
   btn.disabled = true;
@@ -1415,7 +1446,8 @@ async function contabilizarFolha(){
     var partidas = [];
     function add(cod, tipo, v){ v=r2(v); if(v>0) partidas.push({ conta_id: porCod[cod].id, tipo: tipo, valor: v }); }
     add(CONTAS_FOLHA.desp_sal,'D',despSal); add(CONTAS_FOLHA.desp_enc,'D',fgts+patronal);
-    add(CONTAS_FOLHA.pag_sal,'C',liq); add(CONTAS_FOLHA.inss,'C',inss); add(CONTAS_FOLHA.irrf,'C',irrf); add(CONTAS_FOLHA.fgts,'C',fgts); add(CONTAS_FOLHA.outros,'C',outros);
+    add(CONTAS_FOLHA.pag_sal,'C',liq);
+    if(inss - sf >= 0) add(CONTAS_FOLHA.inss,'C',inss - sf); else add(CONTAS_FOLHA.inss,'D',sf - inss); add(CONTAS_FOLHA.irrf,'C',irrf); add(CONTAS_FOLHA.fgts,'C',fgts); add(CONTAS_FOLHA.outros,'C',outros);
     if(patronal>0) add(CONTA_PATRONAL,'C',patronal);
     var dia = ultimoDiaMes(k), data = k+'-'+String(dia).padStart(2,'0');
     var r = await sb.rpc('contab_lancar', { p_cliente: cid, p_data: data, p_historico: 'Folha de pagamento '+compRotulo(k)+' ('+folhaEstado.itens.length+' funcionário(s))', p_origem: 'folha:'+comp.id, p_partidas: partidas });
