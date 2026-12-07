@@ -86,7 +86,7 @@ module.exports = async function (req, res) {
         { rubrica: 'S-1020', descricao: 'Lotacao tributaria LOT01 - FPAS 515, terceiros 0000 (Simples), confirmar', id: l0.id, xml: l0.xml },
         { rubrica: 'S-1210', descricao: 'Pagamento em 07/01/2027 da folha de 12/2026 - dados ficticios de teste', id: pg.id, xml: pg.xml },
         { rubrica: 'S-1299', descricao: 'Fechamento da folha de 12/2026 - dados ficticios de teste', id: fe.id, xml: fe.xml },
-        { rubrica: 'S-2299', descricao: 'Desligamento sem justa causa com aviso indenizado - dados ficticios de teste (rubricas de rescisao a confirmar com a contabilidade)', id: dl.id, xml: dl.xml } ] });
+        { rubrica: 'S-2299', descricao: 'Desligamento sem justa causa com aviso indenizado - dados ficticios de teste (incidencias das rubricas conforme a lei)', id: dl.id, xml: dl.xml } ] });
     }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {

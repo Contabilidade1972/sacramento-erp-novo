@@ -64,3 +64,13 @@ test('S-2299 (desligamento) passa no XSD para cada motivo do ERP', opc, () => {
     const cods = new Set(E.RUBRICAS_BASE.map((r) => r.cod));
     Object.values(E.RUBRICA_RESC).forEach((c) => assert.ok(cods.has(c), 'rubrica sem S-1010: ' + c));
 });
+
+test('incidências das rubricas seguem a lei (INSS/IRRF/FGTS)', () => {
+    const r = Object.fromEntries(E.RUBRICAS_BASE.map((x) => [x.cod, x]));
+    const inc = (c) => [r[c].cp, r[c].irrf, r[c].fgts].join('/');
+    assert.equal(inc('SAL001'), '11/11/11');   // salário: base mensal nos três
+    assert.equal(inc('RESSAL'), '11/11/11');   // saldo de salário
+    assert.equal(inc('RES13P'), '12/12/12');   // 13º
+    assert.equal(inc('RESAVI'), '00/79/21');   // aviso prévio indenizado: sem INSS, IR isento, FGTS rescisório
+    ['RESFVE', 'RESFVT', 'RESFPR', 'RESFPT'].forEach((c) => assert.equal(inc(c), '00/79/00'));   // férias indenizadas
+});
