@@ -196,3 +196,9 @@ test('pró-labore de sócio: S-1200 (categoria 723, infoComplem, sem matrícula)
     const pl = E.RUBRICAS_BASE.find((x) => x.cod === 'PROLAB');
     assert.deepEqual([pl.nat, pl.cp, pl.irrf, pl.fgts], ['3508', '11', '11', '00']);
 });
+
+test('S-1299 sem movimento: todos os indicadores N, passa no XSD', opc, () => {
+    const r = E.montarS1299({ cnpj: CNPJ, ambiente: 2, perApur: '2027-01', temRemun: false, temPgtos: false });
+    valida('evtFechaEvPer', r);
+    assert.match(r.xml, /<infoFech><evtRemun>N<\/evtRemun><evtPgtos>N<\/evtPgtos><evtComProd>N<\/evtComProd><evtContratAvNP>N<\/evtContratAvNP><evtInfoComplPer>N<\/evtInfoComplPer><\/infoFech>/);
+});

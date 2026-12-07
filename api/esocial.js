@@ -265,6 +265,17 @@ module.exports = async function (req, res) {
         if (!faltam.length) return resp(res, 400, { ok: false, erro: 'Todas as rubricas já foram aceitas pelo eSocial nesta empresa.' });
         evs = faltam.map(function (r, i) { return { tipo: 'S-1010', descricao: 'Rubrica ' + r.cod, ev: E.montarS1010({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: i + 1, iniValid: ini }, r) }; });
       }
+      else if (qual === 'S-1299-SM') {
+        // "sem movimento": S-1299 com todos os indicadores N. Vai na 1ª competência sem fato gerador e em janeiro de cada ano enquanto durar.
+        const comp = limpa(b.competencia);
+        if (!/^\d{4}-\d{2}$/.test(comp)) return resp(res, 400, { ok: false, erro: 'Informe a competência (mês) no quadro "Folha do mês".' });
+        const pls = await B.sbFetch('/rest/v1/pro_labore?cliente_id=eq.' + cid + '&competencia_iso=eq.' + comp + '&select=id', { service: true });
+        const fls = await B.sbFetch('/rest/v1/folha_competencias?cliente_id=eq.' + cid + '&competencia=eq.' + encodeURIComponent(comp) + '&select=id,calculada_em', { service: true });
+        if ((Array.isArray(pls) && pls.length) || (Array.isArray(fls) && fls.some(function (f) { return f.calculada_em; })))
+          return resp(res, 400, { ok: false, erro: 'Em ' + comp + ' há pró-labore ou folha registrados: a empresa TEM movimento. Envie "Remuneração e pagamentos do mês" e depois o "Fechamento do mês".' });
+        evs = [{ tipo: 'S-1299', descricao: 'Fechamento sem movimento de ' + comp, ev: E.montarS1299({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, perApur: comp, seq: 1, temRemun: false, temPgtos: false }) }];
+        return resp(res, 200, await enviarLote(3, evs));
+      }
       else if (qual === 'S-1200' || qual === 'S-1299') {
         // eventos periódicos do mês (grupo 3): remuneração + pagamentos, ou o fechamento
         const comp = limpa(b.competencia), dtPg = limpa(b.data_pagamento);
