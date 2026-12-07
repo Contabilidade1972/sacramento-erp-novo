@@ -89,7 +89,22 @@ var RUBRICAS_BASE = [
   { cod: 'IRRF13', dsc: 'Desconto IRRF sobre o 13o', nat: '9203', tp: 2, cp: '00', irrf: '32', fgts: '00', pis: '00' },
   { cod: 'SALFAM', dsc: 'Salario-familia', nat: '1409', tp: 1, cp: '51', irrf: '79', fgts: '00', pis: '00' },
   { cod: 'DSR001', dsc: 'DSR sobre horas extras, adicional noturno e comissoes', nat: '1012', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
-  { cod: 'PENS01', dsc: 'Desconto de pensao alimenticia', nat: '9213', tp: 2, cp: '00', irrf: '51', fgts: '00', pis: '00' }
+  { cod: 'PENS01', dsc: 'Desconto de pensao alimenticia', nat: '9213', tp: 2, cp: '00', irrf: '51', fgts: '00', pis: '00' },
+  // Eventos da folha mensal (naturezas vigentes da Tabela 03 S-1.3)
+  { cod: 'HE0050', dsc: 'Horas extras 50%', nat: '1003', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'HE0100', dsc: 'Horas extras 100%', nat: '1003', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'ADN001', dsc: 'Adicional noturno', nat: '1205', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'PER001', dsc: 'Adicional de periculosidade', nat: '1203', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'INS001', dsc: 'Adicional de insalubridade', nat: '1202', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'COM001', dsc: 'Comissoes', nat: '1207', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'GRA001', dsc: 'Gratificacoes', nat: '1211', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'AJC001', dsc: 'Ajuda de custo e outros proventos sem incidencia', nat: '1603', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
+  { cod: 'FAL001', dsc: 'Faltas', nat: '9207', tp: 2, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'ATR001', dsc: 'Atrasos', nat: '9208', tp: 2, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'VTR001', dsc: 'Desconto de vale-transporte', nat: '9216', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' },
+  { cod: 'SAU001', dsc: 'Desconto de plano de saude', nat: '9219', tp: 2, cp: '00', irrf: '67', fgts: '00', pis: '00' },
+  { cod: 'ADT001', dsc: 'Desconto de adiantamento salarial', nat: '9200', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' },
+  { cod: 'OUD001', dsc: 'Outros descontos', nat: '9299', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' }
 ];
 
 function montarS1010(dados, r) {
@@ -343,6 +358,53 @@ function montarS2299(dados) {
   return { id: c.id, xml: x };
 }
 
+// Codigo da linha do holerite do ERP (folha_itens.detalhe) -> rubrica do S-1010.
+var RUBRICA_FOLHA = { '001': 'SAL001', HE50: 'HE0050', HE100: 'HE0100', ADN: 'ADN001', PERIC: 'PER001', INSAL: 'INS001', COMIS: 'COM001', GRAT: 'GRA001',
+  DSR: 'DSR001', OUTP: 'AJC001', SF: 'SALFAM', FALTA: 'FAL001', ATRASO: 'ATR001', VT: 'VTR001', SAUDE: 'SAU001', ADIANT: 'ADT001', OUTD: 'OUD001',
+  INSS: 'INSS01', IRRF: 'IRRF01', PENSAO: 'PENS01' };
+
+// Monta S-1200 (um por trabalhador), S-1210 (pagamento) e S-1299 (fechamentos) a partir da folha gravada.
+// folha: { cnpj, ambiente, competencia 'AAAA-MM', dataPagamento 'AAAA-MM-DD', codLotacao, itens: [{ cpf, matricula, codCateg, nome, liquido, detalhe: [{cod, prov, desc_v}] }] }
+function eventosDaFolha(folha) {
+  var comp = folha.competencia, dtPg = folha.dataPagamento, perPg = String(dtPg || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(comp || '')) throw new Error('Competencia invalida.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dtPg || '')) throw new Error('Informe a data do pagamento.');
+  if (perPg < comp) throw new Error('O pagamento nao pode ser antes da competencia.');
+  var eventos = [], avisos = [], seq = 1;
+  (folha.itens || []).forEach(function (it, i) {
+    var cpf = so(it.cpf);
+    if (cpf.length !== 11) { avisos.push((it.nome || 'Funcionario ' + (i + 1)) + ': sem CPF valido, fica fora do eSocial.'); return; }
+    var dm = 'DM' + comp.replace('-', '') + String(i + 1).padStart(3, '0');
+    var itens = [], semRubrica = [];
+    (it.detalhe || []).forEach(function (l) {
+      var v = Number(l.prov || 0) > 0 ? Number(l.prov) : Number(l.desc_v || 0);
+      if (!(v > 0)) return;
+      var cod = RUBRICA_FOLHA[l.cod];
+      if (!cod) { semRubrica.push(l.cod); return; }
+      itens.push({ cod: cod, valor: v });
+    });
+    if (semRubrica.length) avisos.push((it.nome || cpf) + ': linhas sem rubrica no eSocial (' + semRubrica.join(', ') + ').');
+    var r = montarS1200({ cnpj: folha.cnpj, ambiente: folha.ambiente, perApur: comp, seq: seq++, cpf: cpf, codCateg: it.codCateg || '101',
+      matricula: it.matricula || ('MAT' + so(it.colaborador_id || i + 1)), codLotacao: folha.codLotacao || 'LOT01', ideDmDev: dm, itens: itens });
+    eventos.push({ rubrica: 'S-1200', descricao: 'Remuneracao ' + comp + ' - ' + (it.nome || cpf), id: r.id, xml: r.xml });
+    if (Number(it.liquido) > 0) {
+      var p = montarS1210({ cnpj: folha.cnpj, ambiente: folha.ambiente, perApur: perPg, seq: seq++, cpf: cpf,
+        pagamentos: [{ dtPgto: dtPg, tpPgto: 1, perRef: comp, ideDmDev: dm, vrLiq: Number(it.liquido) }] });
+      eventos.push({ rubrica: 'S-1210', descricao: 'Pagamento em ' + dtPg + ' - ' + (it.nome || cpf), id: p.id, xml: p.xml });
+    }
+  });
+  var temRemun = eventos.some(function (e) { return e.rubrica === 'S-1200'; }), temPg = eventos.some(function (e) { return e.rubrica === 'S-1210'; });
+  if (temRemun) {
+    var f1 = montarS1299({ cnpj: folha.cnpj, ambiente: folha.ambiente, perApur: comp, seq: seq++, temRemun: true, temPgtos: perPg === comp && temPg });
+    eventos.push({ rubrica: 'S-1299', descricao: 'Fechamento de ' + comp, id: f1.id, xml: f1.xml });
+  }
+  if (temPg && perPg !== comp) {
+    var f2 = montarS1299({ cnpj: folha.cnpj, ambiente: folha.ambiente, perApur: perPg, seq: seq++, temRemun: false, temPgtos: true });
+    eventos.push({ rubrica: 'S-1299', descricao: 'Fechamento de ' + perPg + ' (pagamentos)', id: f2.id, xml: f2.xml });
+  }
+  return { eventos: eventos, avisos: avisos };
+}
+
 function certBase64(certPem) { return String(certPem || '').replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, ''); }
 function assinarEvento(xml, id, cred) {
   var sig = new SignedXml({
@@ -365,4 +427,4 @@ function assinarEvento(xml, id, cred) {
   return sig.getSignedXml();
 }
 
-module.exports = { montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+module.exports = { eventosDaFolha: eventosDaFolha, RUBRICA_FOLHA: RUBRICA_FOLHA, montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };

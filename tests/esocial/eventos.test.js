@@ -91,3 +91,19 @@ test('jornada máxima da EC 141/2026: 44 h até 16/12/2026, 42 h desde 17/12/202
     assert.equal(E.jornadaVigente('2027-12-17').horasSemana, 40);
     assert.equal(E.jornadaVigente('2027-12-17').divisor, 200);
 });
+
+test('folha real -> S-1200, S-1210 e S-1299 passam no XSD; toda linha do holerite tem rubrica no S-1010', opc, () => {
+    const detalhe = [{ cod: '001', prov: 3000 }, { cod: 'HE50', prov: 230 }, { cod: 'DSR', prov: 70 }, { cod: 'SF', prov: 67.54 }, { cod: 'FALTA', desc_v: 100 },
+        { cod: 'VT', desc_v: 180 }, { cod: 'INSS', desc_v: 260 }, { cod: 'IRRF', desc_v: 0 }, { cod: 'PENSAO', desc_v: 500 }];
+    const r = E.eventosDaFolha({ cnpj: CNPJ, ambiente: 2, competencia: '2026-11', dataPagamento: '2026-12-05', codLotacao: 'LOT01',
+        itens: [{ cpf: T.cpf, matricula: 'TESTE001', nome: 'Maria', liquido: 2327.54, detalhe }, { cpf: '', nome: 'Sem CPF', liquido: 100, detalhe }] });
+    assert.deepEqual(r.eventos.map((e) => e.rubrica), ['S-1200', 'S-1210', 'S-1299', 'S-1299']);
+    assert.match(r.avisos[0], /Sem CPF/);
+    const nome = { 'S-1200': 'evtRemun', 'S-1210': 'evtPgtos', 'S-1299': 'evtFechaEvPer' };
+    r.eventos.forEach((e) => valida(nome[e.rubrica], e));
+    assert.match(r.eventos[0].xml, /<codRubr>DSR001<\/codRubr>/);
+    assert.ok(!/<vrRubr>0\.00<\/vrRubr>/.test(r.eventos[0].xml), 'linha zerada não vai');
+    const cods = new Set(E.RUBRICAS_BASE.map((x) => x.cod));
+    Object.values(E.RUBRICA_FOLHA).forEach((c) => assert.ok(cods.has(c), 'rubrica sem S-1010: ' + c));
+    assert.throws(() => E.eventosDaFolha({ cnpj: CNPJ, competencia: '2026-11', dataPagamento: '2026-10-30', itens: [] }), /antes da competencia/);
+});
