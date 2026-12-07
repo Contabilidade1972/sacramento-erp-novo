@@ -1,0 +1,66 @@
+// Eventos do eSocial (leiaute S-1.3): monta com dados FICTÍCIOS, assina com um certificado de teste
+// gerado na hora e valida contra os XSD oficiais (pasta xsd). Precisa do openssl e do xmllint; sem eles, pula.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+const E = require('../../api/_esocial.js');
+
+const XSD = path.join(__dirname, 'xsd');
+const tem = (cmd) => { try { cp.execSync(cmd, { stdio: 'ignore' }); return true; } catch (e) { return false; } };
+const pronto = tem('xmllint --version') && tem('openssl version');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'esocial-'));
+let cred = null;
+if (pronto) {
+    cp.execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout "${dir}/k.pem" -out "${dir}/c.pem" -days 1 -subj "/CN=TESTE"`, { stdio: 'ignore' });
+    cred = { keyPem: fs.readFileSync(path.join(dir, 'k.pem'), 'utf8'), certPem: fs.readFileSync(path.join(dir, 'c.pem'), 'utf8') };
+}
+function valida(nome, r) {
+    const arq = path.join(dir, nome + '-' + r.id + '.xml');
+    fs.writeFileSync(arq, E.assinarEvento(r.xml, r.id, cred));
+    try { cp.execSync(`xmllint --noout --schema "${path.join(XSD, nome + '.xsd')}" "${arq}"`, { stdio: 'pipe' }); }
+    catch (e) { assert.fail(nome + ': ' + String(e.stderr || e.stdout)); }
+}
+const CNPJ = '11222333000181', T = E.TESTE_TRABALHADOR;
+const opc = { skip: pronto ? false : 'sem xmllint/openssl' };
+
+test('S-1000, S-1005, S-1020 e todas as rubricas do S-1010 passam no XSD', opc, () => {
+    valida('evtInfoEmpregador', E.montarS1000({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', classTrib: '01', indOptRegEletron: 0 }));
+    valida('evtTabEstab', E.montarS1005({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', cnaePrep: '7210000' }));
+    valida('evtTabLotacao', E.montarS1020({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', codLotacao: 'LOT01', tpLotacao: '01', fpas: '515', codTercs: '0000' }));
+    E.RUBRICAS_BASE.forEach((r, i) => valida('evtTabRubrica', E.montarS1010({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', seq: i + 1 }, r)));
+});
+
+test('S-2200, S-2300 e S-1200 passam no XSD', opc, () => {
+    valida('evtAdmissao', E.montarS2200({ cnpj: CNPJ, ambiente: 2, trabalhador: T, vinculo: { matricula: 'TESTE001', dtAdm: '2026-12-16', cnpjSindicato: '00000000000191', cargo: 'ANALISTA', cbo: '252105', salario: 3000 } }));
+    valida('evtTSVInicio', E.montarS2300({ cnpj: CNPJ, ambiente: 2, trabalhador: T, vinculo: { dtInicio: '2026-12-01', codCateg: '701' } }));
+    valida('evtRemun', E.montarS1200({ cnpj: CNPJ, ambiente: 2, perApur: '2026-12', cpf: T.cpf, matricula: 'TESTE001', itens: [{ cod: 'SAL001', valor: 3000 }] }));
+});
+
+test('S-1210 (pagamento) passa no XSD e recusa data fora do período', opc, () => {
+    valida('evtPgtos', E.montarS1210({ cnpj: CNPJ, ambiente: 2, perApur: '2027-01', cpf: T.cpf, pagamentos: [{ dtPgto: '2027-01-07', tpPgto: 1, perRef: '2026-12', ideDmDev: 'DM001', vrLiq: 2765.4 }] }));
+    assert.throws(() => E.montarS1210({ cnpj: CNPJ, perApur: '2026-12', cpf: T.cpf, pagamentos: [{ dtPgto: '2027-01-07', perRef: '2026-12', ideDmDev: 'DM001', vrLiq: 1 }] }), /periodo de apuracao/);
+});
+
+test('S-1299 (fechamento) passa no XSD', opc, () => {
+    const r = E.montarS1299({ cnpj: CNPJ, ambiente: 2, perApur: '2026-12', temRemun: true, temPgtos: true });
+    valida('evtFechaEvPer', r);
+    assert.match(r.xml, /<evtRemun>S<\/evtRemun><evtPgtos>S<\/evtPgtos><evtComProd>N/);
+});
+
+test('S-2299 (desligamento) passa no XSD para cada motivo do ERP', opc, () => {
+    const verbas = [{ cod: 'SAL', valor: 2000 }, { cod: 'AVI', valor: 3000 }, { cod: '13P', valor: 3000 }, { cod: 'FVE', valor: 3000 }, { cod: 'FVT', valor: 1000 },
+        { cod: 'FPR', valor: 1500 }, { cod: 'FPT', valor: 500 }, { cod: 'INS', valor: 180 }, { cod: 'IRS', valor: 0 }];
+    Object.keys(E.MOTIVO_DESLIG).forEach((m, i) => {
+        const r = E.montarS2299({ cnpj: CNPJ, ambiente: 2, seq: i + 1, cpf: T.cpf, matricula: 'TESTE001', motivo: m, dtDeslig: '2026-12-20',
+            dtProjFimAPI: m === 'sem_justa' ? '2027-01-19' : '', indSimples: 1, verbas });
+        valida('evtDeslig', r);
+        assert.match(r.xml, new RegExp('<mtvDeslig>' + E.MOTIVO_DESLIG[m] + '</mtvDeslig>'));
+    });
+    // toda verba de rescisão usada no S-2299 tem rubrica no S-1010
+    const cods = new Set(E.RUBRICAS_BASE.map((r) => r.cod));
+    Object.values(E.RUBRICA_RESC).forEach((c) => assert.ok(cods.has(c), 'rubrica sem S-1010: ' + c));
+});

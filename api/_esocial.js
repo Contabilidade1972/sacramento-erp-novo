@@ -10,6 +10,9 @@ var NS_S2300 = 'http://www.esocial.gov.br/schema/evt/evtTSVInicio/v_S_01_03_00';
 var NS_S1200 = 'http://www.esocial.gov.br/schema/evt/evtRemun/v_S_01_03_00';
 var NS_S1005 = 'http://www.esocial.gov.br/schema/evt/evtTabEstab/v_S_01_03_00';
 var NS_S1020 = 'http://www.esocial.gov.br/schema/evt/evtTabLotacao/v_S_01_03_00';
+var NS_S1210 = 'http://www.esocial.gov.br/schema/evt/evtPgtos/v_S_01_03_00';
+var NS_S1299 = 'http://www.esocial.gov.br/schema/evt/evtFechaEvPer/v_S_01_03_00';
+var NS_S2299 = 'http://www.esocial.gov.br/schema/evt/evtDeslig/v_S_01_03_00';
 var C14N = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315';
 
 function so(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
@@ -61,8 +64,17 @@ function montarS1000(dados) {
 
 // Rubricas basicas sugeridas (a confirmar com a contabilidade antes de qualquer envio).
 // natRubr = Tabela 03; tpRubr 1 provento, 2 desconto.
+// As de rescisao (RES...) usam as naturezas da Tabela 03 S-1.3: 6000 saldo de salario, 6002 13o proporcional,
+// 6003 aviso previo indenizado, 6006 ferias proporcionais e 6007 ferias vencidas (com o terco constitucional).
 var RUBRICAS_BASE = [
   { cod: 'SAL001', dsc: 'Salario mensal', nat: '1000', tp: 1, cp: '01', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'RESSAL', dsc: 'Saldo de salario na rescisao', nat: '6000', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'RESAVI', dsc: 'Aviso previo indenizado', nat: '6003', tp: 1, cp: '00', irrf: '79', fgts: '21', pis: '00' },
+  { cod: 'RES13P', dsc: '13o salario proporcional na rescisao', nat: '6002', tp: 1, cp: '12', irrf: '12', fgts: '12', pis: '12' },
+  { cod: 'RESFVE', dsc: 'Ferias vencidas na rescisao', nat: '6007', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
+  { cod: 'RESFVT', dsc: 'Terco constitucional das ferias vencidas', nat: '6007', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
+  { cod: 'RESFPR', dsc: 'Ferias proporcionais na rescisao', nat: '6006', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
+  { cod: 'RESFPT', dsc: 'Terco constitucional das ferias proporcionais', nat: '6006', tp: 1, cp: '00', irrf: '79', fgts: '00', pis: '00' },
   { cod: 'INSS01', dsc: 'Desconto INSS do empregado', nat: '9201', tp: 2, cp: '00', irrf: '31', fgts: '00', pis: '00' },
   { cod: 'IRRF01', dsc: 'Desconto IRRF', nat: '9203', tp: 2, cp: '00', irrf: '00', fgts: '00', pis: '00' }
 ];
@@ -235,6 +247,89 @@ function montarS1020(dados) {
   return { id: id, xml: x };
 }
 
+// ---- Eventos periodicos de pagamento e fechamento; desligamento ----
+
+// S-1210 - pagamentos de rendimentos do trabalho.
+// dados: { cnpj, ambiente, perApur 'AAAA-MM', seq, quando, cpf,
+//          pagamentos: [{ dtPgto 'AAAA-MM-DD', tpPgto (1 folha/S-1200, 2 rescisao/S-2299 ...), perRef 'AAAA-MM', ideDmDev, vrLiq }] }
+function montarS1210(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1210.');
+  if (!/^\d{4}-\d{2}$/.test(dados.perApur || '')) throw new Error('Periodo de apuracao deve ser AAAA-MM.');
+  if (so(dados.cpf).length !== 11) throw new Error('CPF invalido para o S-1210.');
+  var pg = dados.pagamentos || [];
+  if (!pg.length) throw new Error('Informe ao menos um pagamento no S-1210.');
+  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var amb = Number(dados.ambiente) === 1 ? 1 : 2;
+  var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + NS_S1210 + '"><evtPgtos Id="' + id + '">';
+  x += '<ideEvento>' + tag('indRetif', 1) + tag('perApur', dados.perApur) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
+  x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
+  x += '<ideBenef>' + tag('cpfBenef', so(dados.cpf));
+  pg.forEach(function (p) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.dtPgto || '')) throw new Error('Data de pagamento invalida no S-1210.');
+    if (String(p.dtPgto).slice(0, 7) !== dados.perApur) throw new Error('No S-1210 a data de pagamento tem de cair no periodo de apuracao ' + dados.perApur + '.');
+    x += '<infoPgto>' + tag('dtPgto', p.dtPgto) + tag('tpPgto', p.tpPgto || 1) + tag('perRef', p.perRef) + tag('ideDmDev', p.ideDmDev) + tag('vrLiq', Number(p.vrLiq).toFixed(2)) + '</infoPgto>';
+  });
+  x += '</ideBenef></evtPgtos></eSocial>';
+  return { id: id, xml: x };
+}
+
+// S-1299 - fechamento dos eventos periodicos do mes. dados: { cnpj, ambiente, perApur, seq, quando,
+//          temRemun (houve S-1200), temPgtos (houve S-1210) }
+function montarS1299(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-1299.');
+  if (!/^\d{4}-\d{2}$/.test(dados.perApur || '')) throw new Error('Periodo de apuracao deve ser AAAA-MM.');
+  var id = idEvento(1, cnpj, dados.quando, dados.seq);
+  var amb = Number(dados.ambiente) === 1 ? 1 : 2;
+  var sn = function (v) { return v ? 'S' : 'N'; };
+  var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + NS_S1299 + '"><evtFechaEvPer Id="' + id + '">';
+  x += '<ideEvento>' + tag('indApuracao', 1) + tag('perApur', dados.perApur) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
+  x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
+  x += '<infoFech>' + tag('evtRemun', sn(dados.temRemun)) + tag('evtPgtos', sn(dados.temPgtos)) + tag('evtComProd', 'N') + tag('evtContratAvNP', 'N') + tag('evtInfoComplPer', 'N') + '</infoFech>';
+  x += '</evtFechaEvPer></eSocial>';
+  return { id: id, xml: x };
+}
+
+// Motivo de desligamento do ERP -> Tabela 19 do eSocial.
+var MOTIVO_DESLIG = { justa: '01', sem_justa: '02', termino: '06', pedido: '07', acordo: '33' };
+// Codigo da linha do termo de rescisao do ERP -> rubrica do S-1010 (descontos usam as rubricas de INSS/IRRF).
+var RUBRICA_RESC = { SAL: 'RESSAL', AVI: 'RESAVI', '13P': 'RES13P', FVE: 'RESFVE', FVT: 'RESFVT', FPR: 'RESFPR', FPT: 'RESFPT', INS: 'INSS01', IN13: 'INSS01', IRS: 'IRRF01', IR13: 'IRRF01' };
+
+// S-2299 - desligamento. dados: { cnpj, ambiente, seq, quando, cpf, matricula, motivo (do ERP) ou mtvDeslig (Tabela 19),
+//          dtDeslig, dtProjFimAPI (fim projetado do aviso indenizado, se houver), codLotacao, indSimples (1, 2 ou 3, se Simples),
+//          verbas: [{ cod (codigo do ERP ou rubrica), valor }] }
+function montarS2299(dados) {
+  var cnpj = so(dados.cnpj);
+  if (cnpj.length !== 14) throw new Error('CNPJ invalido para o S-2299.');
+  if (so(dados.cpf).length !== 11) throw new Error('CPF invalido para o S-2299.');
+  if (!dados.matricula) throw new Error('Matricula obrigatoria no S-2299.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dados.dtDeslig || '')) throw new Error('Data de desligamento invalida.');
+  var mtv = dados.mtvDeslig || MOTIVO_DESLIG[dados.motivo];
+  if (!/^\d{2}$/.test(mtv || '')) throw new Error('Motivo de desligamento sem correspondencia na Tabela 19.');
+  var c = cabecalhoEvento('evtDeslig', NS_S2299, cnpj, dados), x = c.x;
+  x += '<ideVinculo>' + tag('cpfTrab', so(dados.cpf)) + tag('matricula', dados.matricula) + '</ideVinculo>';
+  x += '<infoDeslig>' + tag('mtvDeslig', mtv) + tag('dtDeslig', dados.dtDeslig);
+  var api = !!dados.dtProjFimAPI;
+  x += tag('indPagtoAPI', api ? 'S' : 'N');
+  if (api) x += tag('dtProjFimAPI', dados.dtProjFimAPI);
+  x += tag('pensAlim', 0);
+  var verbas = (dados.verbas || []).filter(function (v) { return Number(v.valor) > 0; });
+  if (verbas.length) {
+    x += '<verbasResc><dmDev>' + tag('ideDmDev', dados.ideDmDev || 'RESC001');
+    x += '<infoPerApur><ideEstabLot>' + tag('tpInsc', 1) + tag('nrInsc', cnpj) + tag('codLotacao', dados.codLotacao || 'LOT01');
+    verbas.forEach(function (v) {
+      var cod = RUBRICA_RESC[v.cod] || v.cod;
+      x += '<detVerbas>' + tag('codRubr', cod) + tag('ideTabRubr', 'TAB01') + tag('vrRubr', Number(v.valor).toFixed(2)) + '</detVerbas>';
+    });
+    if (dados.indSimples) x += '<infoSimples>' + tag('indSimples', dados.indSimples) + '</infoSimples>';
+    x += '</ideEstabLot></infoPerApur></dmDev></verbasResc>';
+  }
+  x += '</infoDeslig></evtDeslig></eSocial>';
+  return { id: c.id, xml: x };
+}
+
+function certBase64(certPem) { return String(certPem || '').replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, ''); }
 function assinarEvento(xml, id, cred) {
   var sig = new SignedXml({
     privateKey: cred.keyPem,
@@ -242,7 +337,7 @@ function assinarEvento(xml, id, cred) {
     signatureAlgorithm: 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256',
     canonicalizationAlgorithm: C14N,
     getKeyInfoContent: function () {
-      return '<X509Data><X509Certificate>' + nfse.certBase64(cred.certPem) + '</X509Certificate></X509Data>';
+      return '<X509Data><X509Certificate>' + certBase64(cred.certPem) + '</X509Certificate></X509Data>';
     }
   });
   sig.addReference({
@@ -250,8 +345,10 @@ function assinarEvento(xml, id, cred) {
     transforms: ['http://www.w3.org/2000/09/xmldsig#enveloped-signature', C14N],
     digestAlgorithm: 'http://www.w3.org/2001/04/xmlenc#sha256'
   });
-  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + (xml.indexOf('<evtTabRubrica') > -1 ? 'evtTabRubrica' : xml.indexOf('<evtTabEstab') > -1 ? 'evtTabEstab' : xml.indexOf('<evtTabLotacao') > -1 ? 'evtTabLotacao' : xml.indexOf('<evtAdmissao') > -1 ? 'evtAdmissao' : xml.indexOf('<evtTSVInicio') > -1 ? 'evtTSVInicio' : xml.indexOf('<evtRemun') > -1 ? 'evtRemun' : 'evtInfoEmpregador') + "']", action: 'after' } });
+  var m = /<(evt[A-Za-z]+) Id=/.exec(xml);
+  if (!m) throw new Error('Evento do eSocial nao reconhecido para assinatura.');
+  sig.computeSignature(xml, { location: { reference: "//*[local-name()='" + m[1] + "']", action: 'after' } });
   return sig.getSignedXml();
 }
 
-module.exports = { montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+module.exports = { montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
