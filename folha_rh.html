@@ -193,7 +193,7 @@
                 <div class="so-clt"><div class=""><label>Data de término do contrato</label><input type="date" id="c_term" class="form-control" placeholder="" ></div></div>
                 <div class=""><label>Salário / Pró-labore mensal (R$) *</label><input type="number" id="c_salario" class="form-control" placeholder="0,00" step="0.01" min="0"></div>
                 <div class="so-clt"><div class=""><label>Unidade de pagamento</label><select id="c_und_sal" class="form-control" ><option value="Mês">Mensal</option><option value="Hora">Por hora</option><option value="Dia">Por dia</option><option value="Semana">Semanal</option><option value="Quinzena">Quinzenal</option><option value="Tarefa">Por tarefa</option></select></div></div>
-                <div class="so-clt"><div class=""><label>Jornada (horas por semana) *</label><input type="number" id="c_jornada" class="form-control" placeholder="44" step="0.5" min="0" max="44"></div></div>
+                <div class="so-clt"><div class=""><label>Jornada (horas por semana) *</label><input type="number" id="c_jornada" class="form-control" placeholder="44" step="0.5" min="0" max="44" title="Máximo legal: 44 h até 16/12/2026, 42 h a partir de 17/12/2026 e 40 h a partir de 17/12/2027 (EC 141/2026)."></div></div>
                 <div class="so-clt"><div class=""><label>Descrição da jornada</label><input type="text" id="c_jornada_desc" class="form-control" placeholder="Ex: Seg a sex, 08h às 18h, 1h de intervalo" ></div></div>
                 <div class="so-clt"><div class=""><label>Optante pelo FGTS?</label><select id="c_fgts" class="form-control" ><option value="Sim">Sim</option><option value="Não">Não</option></select></div></div>
                 <div class="so-clt"><div class=""><label>Data da opção pelo FGTS</label><input type="date" id="c_fgts_data" class="form-control" placeholder="" ></div></div>
@@ -834,7 +834,7 @@ function limparFormulario(){
     document.getElementById('c_id').value=''; document.getElementById('depLista').innerHTML='';
     document.getElementById('c_nacionalidade').value='Brasileira'; document.getElementById('c_vinculo').value='CLT';
     document.getElementById('c_pcd').value='Não'; document.getElementById('c_fgts').value='Sim'; document.getElementById('c_status').value='Ativo';
-    document.getElementById('c_jornada').value='44';
+    document.getElementById('c_jornada').value=String(limiteJornadaLegal(hojeISO()));
     ['cpfFeedback','cepFeedback'].forEach(function(i){ var e=document.getElementById(i); e.innerText=''; e.className='feedback'; });
     document.getElementById('tituloForm').innerHTML='<i class="fas fa-user-plus"></i> Cadastro de Colaborador / Sócio (padrão eSocial)';
     document.getElementById('btnCancelarEdicao').style.display='none';
@@ -976,7 +976,8 @@ async function salvarFuncionario() {
     if(vinc==='CLT'){
         if(!payload.admissao){ toast("Informe a data de admissão!", "error"); return; }
         if(!(payload.salario>0)){ toast("Informe o salário!", "error"); return; }
-        if(payload.jornada_horas_semana!==null && payload.jornada_horas_semana>44){ toast("Jornada acima de 44 horas semanais: confira o valor.", "error"); return; }
+        var limJ = limiteJornadaLegal(hojeISO());
+        if(payload.jornada_horas_semana!==null && payload.jornada_horas_semana>limJ){ toast("Jornada acima do máximo legal de hoje ("+limJ+" horas semanais, EC 141/2026). A partir de 17/12/2026 o máximo é 42 h e, a partir de 17/12/2027, 40 h, sem reduzir o salário.", "error"); return; }
     }
     if(payload.salario===null) payload.salario=0;
     if(payload.salario<0){ toast("Valor negativo não é permitido.", "error"); return; }
@@ -1190,8 +1191,19 @@ function compKey(){
 }
 function compRotulo(k){ var p=(k||'').split('-'); return p.length===2 ? p[1]+'/'+p[0] : ''; }
 function ultimoDiaMes(k){ var p=k.split('-'); return new Date(parseInt(p[0],10), parseInt(p[1],10), 0).getDate(); }
-function jornadaMensal(c){ var h = Number(c.jornada_horas_semana)||44; return h*5; }
-function valorHora(c){ return Number(c.salario||0) / jornadaMensal(c); }
+/* Jornada semanal máxima (CF art. 7º, XIII, com a EC 141/2026, publicada em 16/10/2026, art. 6º):
+   44 h até 16/12/2026, 42 h a partir de 17/12/2026 e 40 h a partir de 17/12/2027. Salário não pode ser reduzido.
+   Com 2 repousos por semana e 8 h por dia, sem acordo ou convenção que amplie a jornada diária a jornada prática já é 40 h. */
+function limiteJornadaLegal(dataISO){ var d=String(dataISO||'').slice(0,10); return d<'2026-12-17' ? 44 : (d<'2027-12-17' ? 42 : 40); }
+function hojeISO(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+/* horas mensais para o valor da hora: jornada do cadastro, limitada ao máximo legal no fim da competência
+   (se o cadastro ainda estiver com 44 h depois da mudança, o valor da hora sobe, porque o salário fica igual) */
+function jornadaMensal(c, k){
+  var h = Number(c.jornada_horas_semana)||44;
+  var ref = k ? (k+'-'+String(ultimoDiaMes(k)).padStart(2,'0')) : hojeISO();
+  return Math.min(h, limiteJornadaLegal(ref))*5;
+}
+function valorHora(c, k){ return Number(c.salario||0) / jornadaMensal(c, k); }
 
 /* funcionários CLT que entram na folha do mês */
 function elegiveisFolha(k){
@@ -1435,7 +1447,11 @@ function evMudou(){
   else {
     qb.style.visibility='visible'; document.getElementById('ev_qtd_rot').textContent = cat.rotQtd||'Quantidade'; vl.readOnly=true;
     var qtd = parseFloat(q.value)||0, v=0;
-    if(cat.modo==='horas') v = qtd*valorHora(evColab)*cat.fator;
+    if(cat.modo==='horas'){
+      var kk = folhaEstado.key || compKey(), hCad = Number(evColab.jornada_horas_semana)||44, hMax = jornadaMensal(evColab, kk)/5;
+      v = qtd*valorHora(evColab, kk)*cat.fator;
+      if(hCad>hMax) document.getElementById('ev_dica').innerHTML += '<br><i class="fas fa-scale-balanced"></i> Jornada do cadastro ('+hCad+' h) acima do máximo legal desta competência ('+hMax+' h, EC 141/2026): a hora foi calculada com '+hMax+' h semanais. Atualize o cadastro do funcionário.';
+    }
     if(cat.modo==='dias')  v = qtd*Number(evColab.salario||0)/30;
     vl.value = qtd>0 ? r2(v).toFixed(2) : '';
   }
