@@ -196,7 +196,7 @@
 <p style="color:#64748b;margin:0 0 10px;font-size:13px">Transmite os eventos de tabela da empresa à <b>produção restrita</b>, o ambiente oficial de testes do governo (sem efeito legal), assinados com o certificado A1 do cofre. A senha do certificado A1 é digitada uma vez: se marcar "Guardar a senha", ela fica <b>criptografada no servidor</b> (ninguém consegue lê-la pela tela ou pelo banco) e os próximos envios não pedem de novo, como nos sistemas contábeis. Pode apagá-la a qualquer momento em "Esquecer senha". Envie nesta ordem: S-1000, S-1005, S-1020 e S-1010.</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:13px;color:#475569">
 <label>Certificado A1<br><select id="tCert" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></select></label>
-<label>Senha do certificado<br><input type="password" id="tSenha" autocomplete="new-password" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"><span id="tSenhaInfo" style="display:block;font-size:12px;margin-top:4px"></span><span style="display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px"><input type="checkbox" id="tGuardar" checked> Guardar a senha (criptografada) para não pedir de novo</span></label>
+<label>Senha do certificado<br><input type="password" id="tSenha" autocomplete="new-password" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"><span id="tSenhaInfo" style="display:block;font-size:12px;margin-top:4px"></span><span style="display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px"><input type="checkbox" id="tGuardar" checked> Guardar a senha (criptografada) para não pedir de novo</span><button type="button" id="btnGuardarSenha" style="margin-top:6px;background:#059669;color:#fff;border:none;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px">Guardar senha agora</button></label>
 <label>Evento<br><select id="tEvento" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"><option value="S-1000">S-1000 — Empregador</option><option value="S-1005">S-1005 — Estabelecimento</option><option value="S-1020">S-1020 — Lotação tributária</option><option value="S-1010">S-1010 — Rubricas (todas)</option></select></label>
 <label>Início da validade<br><input type="month" id="tIni" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:8px"></label>
 <label>FAP (S-1005)<br><input type="text" id="tFap" value="1,0000" maxlength="6" title="Fator Acidentário de Prevenção do ano, consultado no FAPWeb. 1,0000 quando a Previdência não calculou." style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></label>
@@ -367,6 +367,15 @@ async function consultarEnvio(id){
   await listarEnvios();
 }
 document.getElementById('btnEnviarTeste').onclick=enviarTeste;
+document.getElementById('btnGuardarSenha').onclick=async function(){
+  var m=document.getElementById('msgEnvio'), senha=document.getElementById('tSenha').value;
+  if(!senha){ m.textContent='Digite a senha do certificado e clique em Guardar senha agora.'; return; }
+  m.textContent='Conferindo a senha...';
+  try{ var j=await apiEsocial({acao:'guardar_senha',cliente_id:window.clienteIdAtual(),certificado_id:document.getElementById('tCert').value,senha:senha});
+    m.textContent = j.ok ? 'Senha conferida e guardada (criptografada). Os próximos envios não pedem mais a senha.' : ('Erro: '+(j.erro||'falha'));
+  }catch(e){ m.textContent='Erro: '+e.message; }
+  document.getElementById('tSenha').value=''; await atualizarSenhaInfo();
+};
 document.getElementById('btnPrevia').onclick=previa;
 document.getElementById('btnCopiar').onclick=function(){navigator.clipboard.writeText(document.getElementById('xml').value);document.getElementById('msg').textContent='XML copiado.'};
 document.getElementById('btnBaixar').onclick=function(){var j=window.__xml;if(!j)return;var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.xml],{type:'application/xml'}));a.download='S-1000_'+j.id+'.xml';a.click()};
