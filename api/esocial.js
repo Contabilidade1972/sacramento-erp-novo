@@ -72,12 +72,21 @@ module.exports = async function (req, res) {
       const e5 = E.montarS1005({ cnpj: emp.cnpj, ambiente: 2, seq: 4, iniValid: '2025-07', cnaePrep: '7210000' });
       const l0 = E.montarS1020({ cnpj: emp.cnpj, ambiente: 2, seq: 5, iniValid: '2025-07', codLotacao: 'LOT01', tpLotacao: '01', fpas: '515', codTercs: '0000' });
       const r = E.montarS1200({ cnpj: emp.cnpj, ambiente: 2, seq: 3, perApur: '2026-12', cpf: E.TESTE_TRABALHADOR.cpf, matricula: 'TESTE001', itens: [{ cod: 'SAL001', valor: 3000 }] });
+      const pg = E.montarS1210({ cnpj: emp.cnpj, ambiente: 2, seq: 6, perApur: '2027-01', cpf: E.TESTE_TRABALHADOR.cpf,
+        pagamentos: [{ dtPgto: '2027-01-07', tpPgto: 1, perRef: '2026-12', ideDmDev: 'DM001', vrLiq: 2765.40 }] });
+      const fe = E.montarS1299({ cnpj: emp.cnpj, ambiente: 2, seq: 7, perApur: '2026-12', temRemun: true, temPgtos: false });
+      const dl = E.montarS2299({ cnpj: emp.cnpj, ambiente: 2, seq: 8, cpf: E.TESTE_TRABALHADOR.cpf, matricula: 'TESTE001', motivo: 'sem_justa',
+        dtDeslig: '2026-12-20', dtProjFimAPI: '2027-01-19', indSimples: 1,
+        verbas: [{ cod: 'SAL', valor: 2000 }, { cod: 'AVI', valor: 3000 }, { cod: '13P', valor: 3000 }, { cod: 'FPR', valor: 3000 }, { cod: 'FPT', valor: 1000 }, { cod: 'INS', valor: 180 }] });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: [
         { rubrica: 'S-2200', descricao: 'Admissao (CLT) - dados ficticios de teste', id: a.id, xml: a.xml },
         { rubrica: 'S-2300', descricao: 'Trabalhador sem vinculo (autonomo) - dados ficticios de teste', id: t.id, xml: t.xml },
         { rubrica: 'S-1200', descricao: 'Remuneracao de 12/2026 (so salario) - dados ficticios de teste', id: r.id, xml: r.xml },
         { rubrica: 'S-1005', descricao: 'Estabelecimento (matriz) - CNAE 7210000 de teste, confirmar com a contabilidade', id: e5.id, xml: e5.xml },
-        { rubrica: 'S-1020', descricao: 'Lotacao tributaria LOT01 - FPAS 515, terceiros 0000 (Simples), confirmar', id: l0.id, xml: l0.xml } ] });
+        { rubrica: 'S-1020', descricao: 'Lotacao tributaria LOT01 - FPAS 515, terceiros 0000 (Simples), confirmar', id: l0.id, xml: l0.xml },
+        { rubrica: 'S-1210', descricao: 'Pagamento em 07/01/2027 da folha de 12/2026 - dados ficticios de teste', id: pg.id, xml: pg.xml },
+        { rubrica: 'S-1299', descricao: 'Fechamento da folha de 12/2026 - dados ficticios de teste', id: fe.id, xml: fe.xml },
+        { rubrica: 'S-2299', descricao: 'Desligamento sem justa causa com aviso indenizado - dados ficticios de teste (rubricas de rescisao a confirmar com a contabilidade)', id: dl.id, xml: dl.xml } ] });
     }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {
