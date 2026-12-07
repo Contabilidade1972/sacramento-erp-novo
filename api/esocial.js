@@ -103,7 +103,7 @@ module.exports = async function (req, res) {
         cnpj: emp.cnpj,
         ambiente: 2, // sempre producao restrita (testes) nesta etapa
         iniValid: ini,
-        classTrib: limpa(b.class_trib) || '01',
+        classTrib: limpa(b.class_trib) || limpa(emp.esocial_class_trib) || '01',
         indPorte: false, indOptRegEletron: 0
       });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', evento: 'S-1000', id: r.id, razao_social: emp.razao_social, xml: r.xml });
@@ -214,7 +214,7 @@ module.exports = async function (req, res) {
     }
     if (acao === 'enviar_restrita' || acao === 'consultar_restrita') {
       // Envio REAL ao ambiente de TESTES do eSocial (produção restrita: sem efeito legal). Produção fica para depois.
-      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura,cnae_principal', { service: true });
+      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura,cnae_principal,esocial_class_trib,esocial_fpas,esocial_cod_tercs,esocial_fap', { service: true });
       const emp = Array.isArray(rows) ? rows[0] : null;
       if (!emp || soDig(emp.cnpj).length !== 14) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
       let cred;
@@ -251,8 +251,8 @@ module.exports = async function (req, res) {
       else if (qual === 'S-1005') {
         const cnae = soDig(b.cnae || emp.cnae_principal);
         if (cnae.length !== 7) return resp(res, 400, { ok: false, erro: 'Informe o CNAE (7 dígitos) da atividade preponderante.' });
-        evs = [{ tipo: 'S-1005', descricao: 'Estabelecimento (matriz)', ev: E.montarS1005({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, cnaePrep: cnae, fap: limpa(b.fap) || null }) }]; // FAP só quando o eSocial não tem o da empresa (ocorrência 1801); se já tem, recusa (1737)
-      } else if (qual === 'S-1020') evs = [{ tipo: 'S-1020', descricao: 'Lotação tributária LOT01', ev: E.montarS1020({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, codLotacao: 'LOT01', tpLotacao: '01', fpas: limpa(b.fpas) || '515', codTercs: limpa(b.cod_tercs) || '0000' }) }];
+        evs = [{ tipo: 'S-1005', descricao: 'Estabelecimento (matriz)', ev: E.montarS1005({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, cnaePrep: cnae, fap: limpa(b.fap) || limpa(emp.esocial_fap) || null }) }]; // FAP só quando o eSocial não tem o da empresa (ocorrência 1801); se já tem, recusa (1737)
+      } else if (qual === 'S-1020') evs = [{ tipo: 'S-1020', descricao: 'Lotação tributária LOT01', ev: E.montarS1020({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, codLotacao: 'LOT01', tpLotacao: '01', fpas: limpa(b.fpas) || limpa(emp.esocial_fpas) || '515', codTercs: limpa(b.cod_tercs) || limpa(emp.esocial_cod_tercs) || '0000' }) }];
       else if (qual === 'S-1010') {
         // só as rubricas que ainda não têm recibo no histórico desta empresa
         const hist = await B.sbFetch('/rest/v1/esocial_envios?cliente_id=eq.' + cid + '&ambiente=eq.producao_restrita&select=eventos,retorno', { service: true });

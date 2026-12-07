@@ -205,7 +205,7 @@
         await carregarEmpresa();
     }
     async function carregarEmpresa() {
-        const re = await sb.from('clientes_contratantes').select('id, razao_social, cnpj, uf, cidade, municipio_ibge, inscricao_estadual, inscricao_municipal').eq('id', emp).single();
+        const re = await sb.from('clientes_contratantes').select('id, razao_social, cnpj, uf, cidade, municipio_ibge, inscricao_estadual, inscricao_municipal, nire, data_registro_junta, contador_nome, contador_cpf, contador_crc, contador_crc_uf, contador_email, contador_fone').eq('id', emp).single();
         dadosEmp = re.data || {};
         const falta = [];
         if (!dadosEmp.uf) falta.push('UF'); if (!dadosEmp.municipio_ibge) falta.push('código IBGE do município'); if (!dadosEmp.cnpj) falta.push('CNPJ');
@@ -215,7 +215,7 @@
         contas = (rc.data || []);
         const pl = contas.filter(function (c) { return c.analitica && c.grupo === 'patrimonio_liquido'; });
         document.getElementById('cEnc').innerHTML = '<option value="">— escolha —</option>' + pl.map(function (c) { return '<option value="' + esc(c.codigo) + '">' + esc(c.codigo + ' ' + c.descricao) + '</option>'; }).join('');
-        const rs = await sb.from('socios').select('nome, cpf, situacao').eq('cliente_id', emp).order('nome');
+        const rs = await sb.from('socios').select('nome, cpf, situacao, responsavel_legal, qualificacao').eq('cliente_id', emp).order('nome');
         socios = (rs.data || []).filter(function (s) { return String(s.situacao || 'ativo').toLowerCase() !== 'inativo'; });
         document.getElementById('rSocio').innerHTML = '<option value="">— escolher sócio cadastrado —</option>' + socios.map(function (s, i) { return '<option value="' + i + '">' + esc(s.nome) + '</option>'; }).join('');
         carregarCfg();
@@ -228,8 +228,13 @@
         put('cSitIni', c.sit_ini || '0');
         if (c.conta_encerramento) put('cEnc', c.conta_encerramento);
         else { const lp = contas.find(function (x) { return x.analitica && x.grupo === 'patrimonio_liquido' && /lucros?|preju/i.test(x.descricao || ''); }); put('cEnc', lp ? lp.codigo : ''); }
-        const r = c.responsavel || {}; put('rNome', r.nome || ''); put('rCpf', r.cpf || ''); put('rQualif', r.cod_assin || '205'); put('rEmail', r.email || '');
-        put('kNome', k.nome || ''); put('kCpf', k.cpf || ''); put('kCrc', k.crc || ''); put('kUf', k.uf_crc || ''); put('kSeq', k.num_seq_crc || ''); put('kVal', k.dt_crc || ''); put('kEmail', k.email || ''); put('kFone', k.fone || '');
+        const d = dadosEmp || {};
+        if (!c.nire && d.nire) put('cNire', d.nire);
+        if (!c.dt_arq && d.data_registro_junta) put('cDtArq', String(d.data_registro_junta).slice(0, 10));
+        const rl = socios.find(function (x) { return x.responsavel_legal; });
+        const r = c.responsavel || {}; put('rNome', r.nome || (rl ? rl.nome : '')); put('rCpf', r.cpf || (rl ? rl.cpf : '')); put('rQualif', r.cod_assin || '205'); put('rEmail', r.email || '');
+        put('kNome', k.nome || d.contador_nome || ''); put('kCpf', k.cpf || d.contador_cpf || ''); put('kCrc', k.crc || d.contador_crc || ''); put('kUf', k.uf_crc || d.contador_crc_uf || '');
+        put('kSeq', k.num_seq_crc || ''); put('kVal', k.dt_crc || ''); put('kEmail', k.email || d.contador_email || ''); put('kFone', k.fone || d.contador_fone || '');
     }
     function cfgTela() {
         return { ano: v('fAno'), num_ord: v('cNumOrd'), nire: v('cNire'), dt_arq: v('cDtArq'), dt_arq_conv: v('cDtConv'), sit_ini: v('cSitIni'), conta_encerramento: v('cEnc'),
