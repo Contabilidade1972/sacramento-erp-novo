@@ -176,6 +176,18 @@ module.exports = async function (req, res) {
       const gs = await B.sbFetch('/rest/v1/certificados_senhas?cliente_id=eq.' + cid + '&select=certificado_id,guardada_por,guardada_em', { service: true });
       return resp(res, 200, { ok: true, guardadas: Array.isArray(gs) ? gs : [] });
     }
+    if (acao === 'guardar_senha') {
+      // confere a senha abrindo o certificado (e se ele é desta empresa) e só então guarda, criptografada
+      if (!String(b.senha || '')) return resp(res, 400, { ok: false, erro: 'Digite a senha do certificado.' });
+      const er = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=cnpj', { service: true });
+      const e0 = Array.isArray(er) ? er[0] : null;
+      if (!e0 || soDig(e0.cnpj).length !== 14) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
+      let c;
+      try { c = await abrirCertificado(cid, b.certificado_id, String(b.senha), e0.cnpj); }
+      catch (e) { return resp(res, 400, { ok: false, erro: msgSegura(e) }); }
+      await guardarSenha(cid, c.certId, c._senha, await B.emailDoToken(token));
+      return resp(res, 200, { ok: true });
+    }
     if (acao === 'esquecer_senha') {
       const certId = parseInt(b.certificado_id, 10);
       if (!certId) return resp(res, 400, { ok: false, erro: 'Escolha o certificado.' });
