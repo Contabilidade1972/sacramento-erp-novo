@@ -21,6 +21,16 @@ function lerCorpo(req) {
   });
 }
 const limpa = function (s) { return String(s == null ? '' : s).trim(); };
+// Mês (AAAA-MM) do início da validade das tabelas: abertura da empresa (aceita AAAA-MM-DD ou DD/MM/AAAA),
+// mas nunca antes do início do eSocial para o grupo do Simples/ME (eventos de tabela desde 01/2019).
+function mesInicioValidade(abertura) {
+  const t = limpa(abertura); let m = '';
+  if (/^\d{4}-\d{2}/.test(t)) m = t.slice(0, 7);
+  else { const b = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/); if (b) m = b[3] + '-' + b[2]; }
+  if (!m) return '';
+  return m < '2019-01' ? '2019-01' : m;
+}
+
 const soDig = function (s) { return String(s == null ? '' : s).replace(/\D/g, ''); };
 const msgSegura = function (e) { return String((e && e.message) || e || 'Erro').replace(/[A-Za-z0-9+\/=_-]{40,}/g, '***').slice(0, 300); };
 async function baixarCofre(path) {
@@ -78,8 +88,7 @@ module.exports = async function (req, res) {
       const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura', { service: true });
       const emp = Array.isArray(rows) ? rows[0] : null;
       if (!emp || !emp.cnpj) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
-      const ab = limpa(emp.data_abertura).slice(0, 7);
-      const ini = /^\d{4}-\d{2}$/.test(ab) ? ab : '';
+      const ini = mesInicioValidade(emp.data_abertura);
       if (!ini) return resp(res, 400, { ok: false, erro: 'Cadastre a data de abertura da empresa.' });
       const r = E.montarS1000({
         cnpj: emp.cnpj,
@@ -94,8 +103,8 @@ module.exports = async function (req, res) {
       const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura', { service: true });
       const emp = Array.isArray(rows) ? rows[0] : null;
       if (!emp || !emp.cnpj) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
-      const ab = limpa(emp.data_abertura).slice(0, 7);
-      if (!/^\d{4}-\d{2}$/.test(ab)) return resp(res, 400, { ok: false, erro: 'Cadastre a data de abertura da empresa.' });
+      const ab = mesInicioValidade(emp.data_abertura);
+      if (!ab) return resp(res, 400, { ok: false, erro: 'Cadastre a data de abertura da empresa.' });
       const eventos = E.RUBRICAS_BASE.map(function (r, i) {
         const x = E.montarS1010({ cnpj: emp.cnpj, ambiente: 2, iniValid: ab, seq: i + 1 }, r);
         return { rubrica: r.cod, descricao: r.dsc, id: x.id, xml: x.xml };
@@ -225,8 +234,7 @@ module.exports = async function (req, res) {
 
       // eventos de tabela do empregador (grupo 1), montados com os dados do cadastro
       const qual = limpa(b.evento);
-      const ab = limpa(emp.data_abertura).slice(0, 7);
-      const ini = limpa(b.ini_valid) || (/^\d{4}-\d{2}$/.test(ab) ? ab : '');
+      const ini = limpa(b.ini_valid) || mesInicioValidade(emp.data_abertura);
       if (!/^\d{4}-\d{2}$/.test(ini)) return resp(res, 400, { ok: false, erro: 'Informe o início da validade (mês/ano) ou cadastre a data de abertura da empresa.' });
       const quando = new Date();
       let evs = [];
