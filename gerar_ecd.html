@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ECD — SPED Contábil — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-ecd.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: inherit; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao:disabled { background: #cbd5e1; box-shadow: none; cursor: not-allowed; }
+        .btn-acao.sucesso { background: var(--success); } .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; } .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao.perigo { background: var(--danger); box-shadow: none; }
+        .btn-mini { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .form-control:disabled { background: #f1f5f9; color: #64748b; }
+        .form-control.mini { height: 34px; padding: 0 10px; }
+        .dica { font-size: 11.5px; color: var(--text-light); margin-top: 8px; line-height: 1.5; }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 11px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 8px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .cod { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+        .abas { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
+        .aba { background: none; border: none; padding: 11px 18px; font-size: 13px; font-weight: 700; color: var(--text-light); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+        .aba:hover { color: var(--primary); }
+        .aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+        .barra-emp { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+        .barra-emp .f { min-width: 170px; flex: 1; }
+        .barra-emp .f.big { min-width: 260px; flex: 2; }
+        .opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+        .opcao { border: 1.5px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-main); margin: 0; font-size: 13px; }
+        .opcao input { margin-top: 3px; width: 16px; height: 16px; }
+        .opcao b { font-size: 13.5px; color: var(--secondary); }
+        .opcao span { display: block; font-size: 12px; color: var(--text-light); margin-top: 3px; line-height: 1.45; }
+        .origens { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+        .origens label { display: inline-flex; gap: 6px; align-items: center; text-transform: none; font-size: 12px; color: var(--text-main); letter-spacing: 0; margin: 0; font-weight: 600; }
+        .aviso { border-radius: 10px; padding: 11px 14px; font-size: 12.8px; line-height: 1.55; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+        .aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .aviso.amarelo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+        .aviso.vermelho { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .aviso.verde { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+        .lista-msg { margin: 6px 0 0 18px; font-weight: 500; font-size: 12.3px; }
+        .lista-msg li { margin-bottom: 3px; }
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+        .kpi .t { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: .5px; }
+        .kpi .v { font-size: 20px; font-weight: 800; color: var(--secondary); margin-top: 4px; }
+        pre.previa { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 14px; font-size: 11.5px; line-height: 1.5; max-height: 380px; overflow: auto; white-space: pre; }
+        .tag { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #eef2ff; color: var(--secondary); white-space: nowrap; }
+        .passos { margin-left: 20px; font-size: 13.5px; line-height: 1.7; }
+        .passos li { margin-bottom: 6px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 6000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .btn-voltar-fixo { position: fixed; left: 20px; bottom: 24px; z-index: 900; background: var(--secondary); color: #fff; border: none; border-radius: 999px; padding: 12px 20px; font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(30,58,138,.4); }
+        .escondido { display: none !important; }
+        .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+        .grade .dica { margin-top: 4px; }
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+<a href="modulo_contabil.html" class="btn-voltar-fixo no-print" title="Voltar ao Módulo Contábil"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_contabil.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+        <a href="contabilidade.html" class="btn-acao cinza"><i class="fas fa-book"></i> Escrituração Contábil</a>
+    </div>
+
+    <div>
+        <div class="page-title"><i class="fas fa-file-contract" style="color:var(--primary);"></i> ECD — SPED Contábil</div>
+        <div class="page-subtitle">Gera o arquivo da Escrituração Contábil Digital (Leiaute 9, livro Diário Geral) a partir dos lançamentos da Escrituração Contábil, já conferido. O arquivo é aberto no programa da Receita (PGE da ECD), que valida, assina com o certificado digital e transmite.</div>
+    </div>
+
+    <div class="aviso azul"><i class="fas fa-info-circle"></i><div>Quem precisa entregar: empresas do Lucro Real e, em regra, do Lucro Presumido. Empresas do Simples Nacional normalmente são dispensadas (a exceção mais comum é distribuir lucro acima do limite presumido sem escrituração). Na dúvida, confirme com a contabilidade. O prazo é o último dia útil de junho do ano seguinte.</div></div>
+
+    <div class="barra-emp">
+        <div class="f big"><label for="selEmpresa">Empresa</label><select id="selEmpresa" class="form-control" onchange="trocarEmpresa()"></select></div>
+        <div class="f"><label for="fAno">Ano (exercício)</label><input type="number" id="fAno" class="form-control" min="2015" max="2099"></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-building"></i> Dados do livro e da empresa</span></div>
+        <div class="grade">
+            <div><label for="cNumOrd">Nº de ordem do livro Diário</label><input type="number" id="cNumOrd" class="form-control" min="1"><div class="dica">Continua a numeração dos livros anteriores (ex.: o do ano passado +1).</div></div>
+            <div><label for="cNire">NIRE (11 dígitos)</label><input type="text" id="cNire" class="form-control" maxlength="14"><div class="dica">Deixe em branco se a empresa é registrada em cartório (sem Junta Comercial).</div></div>
+            <div><label for="cDtArq">Data de arquivamento dos atos constitutivos</label><input type="date" id="cDtArq" class="form-control"></div>
+            <div><label for="cDtConv">Data de conversão (se houver)</label><input type="date" id="cDtConv" class="form-control"><div class="dica">Só se a sociedade simples virou empresária.</div></div>
+            <div><label for="cSitIni">Situação no início do ano</label><select id="cSitIni" class="form-control"><option value="0">Normal (já existia)</option><option value="1">Abertura da empresa no ano</option><option value="2">Resultante de cisão, fusão ou incorporação</option><option value="3">Começou a ser obrigada à ECD no ano</option></select></div>
+            <div><label for="cEnc">Conta que recebe o resultado do ano</label><select id="cEnc" class="form-control"></select><div class="dica">Conta analítica do Patrimônio Líquido (lucros ou prejuízos acumulados).</div></div>
+        </div>
+        <div id="boxEmpresa" class="dica" style="margin-top:14px;"></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-signature"></i> Quem assina</span></div>
+        <div class="grade">
+            <div><label for="rNome">Responsável legal</label><select id="rSocio" class="form-control" onchange="usarSocio()"></select><input type="text" id="rNome" class="form-control" style="margin-top:6px;" placeholder="Nome"></div>
+            <div><label for="rCpf">CPF do responsável</label><input type="text" id="rCpf" class="form-control" maxlength="14"></div>
+            <div><label for="rQualif">Qualificação</label><select id="rQualif" class="form-control"><option value="205">Administrador</option><option value="203">Diretor</option><option value="801">Empresário</option><option value="309">Procurador</option><option value="999">Outros</option></select></div>
+            <div><label for="rEmail">E-mail do responsável</label><input type="email" id="rEmail" class="form-control"></div>
+        </div>
+        <div class="grade" style="margin-top:16px;">
+            <div><label for="kNome">Contador</label><input type="text" id="kNome" class="form-control"></div>
+            <div><label for="kCpf">CPF do contador</label><input type="text" id="kCpf" class="form-control" maxlength="14"></div>
+            <div><label for="kCrc">Nº do CRC</label><input type="text" id="kCrc" class="form-control" placeholder="Ex.: 1MG123456"></div>
+            <div><label for="kUf">UF do CRC</label><input type="text" id="kUf" class="form-control" maxlength="2"></div>
+            <div><label for="kSeq">Nº da certidão de regularidade (DHP)</label><input type="text" id="kSeq" class="form-control" placeholder="UF/ano/número"></div>
+            <div><label for="kVal">Validade da certidão</label><input type="date" id="kVal" class="form-control"></div>
+            <div><label for="kEmail">E-mail do contador</label><input type="email" id="kEmail" class="form-control"></div>
+            <div><label for="kFone">Telefone do contador</label><input type="text" id="kFone" class="form-control"></div>
+        </div>
+        <div class="dica">Os dados ficam guardados neste navegador para a próxima vez (os do contador valem para todas as empresas). A assinatura é feita no programa da Receita, com o certificado de cada um.</div>
+    </div>
+
+    <div class="page-toolbar">
+        <button type="button" class="btn-acao" id="btnGerar" onclick="gerarEcd()"><i class="fas fa-cogs"></i> Montar e conferir a ECD</button>
+        <button type="button" class="btn-acao sucesso escondido" id="btnBaixar" onclick="baixar()"><i class="fas fa-download"></i> Baixar arquivo .txt</button>
+    </div>
+
+    <div class="panel escondido" id="painelResultado">
+        <div class="panel-title"><span class="t"><i class="fas fa-clipboard-check"></i> Conferência</span></div>
+        <div class="kpis" id="kpis"></div>
+        <div id="msgs"></div>
+        <pre class="previa" id="previa"></pre>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    let U = {}, ehMaster = false, meuId = 0, empresas = [], emp = 0, contas = [], socios = [], dadosEmp = null, ultimo = null;
+
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function toast(msg, type) {
+        type = type || 'success';
+        const c = document.getElementById('toastContainer'), x = document.createElement('div');
+        x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x);
+        setTimeout(function () { x.remove(); }, type === 'error' ? 8000 : 3500);
+    }
+    function v(id) { return document.getElementById(id).value.trim(); }
+    function put(id, val) { document.getElementById(id).value = val == null ? '' : val; }
+    function moeda(cent) { return (Number(cent || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+    function ler(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+    function gravar(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
+
+    async function descobrirContexto() {
+        try { U = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch (e) { U = {}; }
+        ehMaster = (U.email || '').toLowerCase().trim() === EMAIL_MASTER || (U.perfil || '').toLowerCase().includes('master');
+        let ativa = U.cliente_id ? parseInt(U.cliente_id) : 1;
+        if (ehMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) ativa = parseInt(sel); }
+        meuId = U.cliente_id_origem ? parseInt(U.cliente_id_origem) : ativa;
+        let ids = [];
+        if (ehMaster) {
+            const r = await sb.from('clientes_contratantes').select('id').order('id');
+            ids = ((r && r.data) || []).map(function (x) { return x.id; });
+            emp = ativa;
+        } else {
+            ids = [meuId];
+            const rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar').eq('contador_cliente_id', meuId);
+            ((rv && rv.data) || []).forEach(function (x) { if (String(x.status || '').toLowerCase() === 'ativo' && x.pode_visualizar) ids.push(parseInt(x.empresa_cliente_id)); });
+            emp = meuId;
+        }
+        ids = ids.filter(function (x, i, a) { return a.indexOf(x) === i; });
+        const rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia').in('id', ids);
+        const nomes = {}; ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = e.nome_fantasia || e.razao_social || ('Empresa ' + e.id); });
+        empresas = ids.map(function (id) { return { id: id, nome: nomes[id] || ('Empresa ' + id) }; });
+        if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.length) throw new Error('nenhuma empresa liberada para este usuário.');
+        if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
+        const sel = document.getElementById('selEmpresa');
+        sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + '</option>'; }).join('');
+        sel.value = String(emp);
+        if (empresas.length === 1) sel.disabled = true;
+    }
+    async function trocarEmpresa() {
+        salvarCfg();
+        emp = parseInt(document.getElementById('selEmpresa').value);
+        ultimo = null; document.getElementById('painelResultado').classList.add('escondido'); document.getElementById('btnBaixar').classList.add('escondido');
+        await carregarEmpresa();
+    }
+    async function carregarEmpresa() {
+        const re = await sb.from('clientes_contratantes').select('id, razao_social, cnpj, uf, cidade, municipio_ibge, inscricao_estadual, inscricao_municipal').eq('id', emp).single();
+        dadosEmp = re.data || {};
+        const falta = [];
+        if (!dadosEmp.uf) falta.push('UF'); if (!dadosEmp.municipio_ibge) falta.push('código IBGE do município'); if (!dadosEmp.cnpj) falta.push('CNPJ');
+        document.getElementById('boxEmpresa').innerHTML = 'Dados do cadastro usados no arquivo: <b>' + esc(dadosEmp.razao_social || '') + '</b> · CNPJ ' + esc(dadosEmp.cnpj || '—') + ' · ' + esc(dadosEmp.cidade || '—') + '/' + esc(dadosEmp.uf || '—') + ' · IBGE ' + esc(dadosEmp.municipio_ibge || '—') + ' · IE ' + esc(dadosEmp.inscricao_estadual || '—') +
+            (falta.length ? ' <span style="color:#b91c1c;font-weight:700;">— falta ' + falta.join(', ') + ' em Dados da Empresa.</span>' : '');
+        const rc = await sb.from('contab_contas').select('id, codigo, descricao, pai_codigo, nivel, analitica, grupo, natureza, ativa').eq('cliente_id', emp).order('codigo');
+        contas = (rc.data || []);
+        const pl = contas.filter(function (c) { return c.analitica && c.grupo === 'patrimonio_liquido'; });
+        document.getElementById('cEnc').innerHTML = '<option value="">— escolha —</option>' + pl.map(function (c) { return '<option value="' + esc(c.codigo) + '">' + esc(c.codigo + ' ' + c.descricao) + '</option>'; }).join('');
+        const rs = await sb.from('socios').select('nome, cpf, situacao').eq('cliente_id', emp).order('nome');
+        socios = (rs.data || []).filter(function (s) { return String(s.situacao || 'ativo').toLowerCase() !== 'inativo'; });
+        document.getElementById('rSocio').innerHTML = '<option value="">— escolher sócio cadastrado —</option>' + socios.map(function (s, i) { return '<option value="' + i + '">' + esc(s.nome) + '</option>'; }).join('');
+        carregarCfg();
+    }
+    function usarSocio() { const s = socios[parseInt(v('rSocio'), 10)]; if (s) { put('rNome', s.nome); put('rCpf', s.cpf || ''); } }
+
+    function carregarCfg() {
+        const c = ler('ecd_cfg_' + emp) || {}, k = ler('ecd_contador') || {};
+        put('fAno', c.ano || (new Date().getFullYear() - 1)); put('cNumOrd', c.num_ord || ''); put('cNire', c.nire || ''); put('cDtArq', c.dt_arq || ''); put('cDtConv', c.dt_arq_conv || '');
+        put('cSitIni', c.sit_ini || '0');
+        if (c.conta_encerramento) put('cEnc', c.conta_encerramento);
+        else { const lp = contas.find(function (x) { return x.analitica && x.grupo === 'patrimonio_liquido' && /lucros?|preju/i.test(x.descricao || ''); }); put('cEnc', lp ? lp.codigo : ''); }
+        const r = c.responsavel || {}; put('rNome', r.nome || ''); put('rCpf', r.cpf || ''); put('rQualif', r.cod_assin || '205'); put('rEmail', r.email || '');
+        put('kNome', k.nome || ''); put('kCpf', k.cpf || ''); put('kCrc', k.crc || ''); put('kUf', k.uf_crc || ''); put('kSeq', k.num_seq_crc || ''); put('kVal', k.dt_crc || ''); put('kEmail', k.email || ''); put('kFone', k.fone || '');
+    }
+    function cfgTela() {
+        return { ano: v('fAno'), num_ord: v('cNumOrd'), nire: v('cNire'), dt_arq: v('cDtArq'), dt_arq_conv: v('cDtConv'), sit_ini: v('cSitIni'), conta_encerramento: v('cEnc'),
+            responsavel: { nome: v('rNome'), cpf: v('rCpf'), cod_assin: v('rQualif'), email: v('rEmail') },
+            contador: { nome: v('kNome'), cpf: v('kCpf'), crc: v('kCrc'), uf_crc: v('kUf'), num_seq_crc: v('kSeq'), dt_crc: v('kVal'), email: v('kEmail'), fone: v('kFone') } };
+    }
+    function salvarCfg() {
+        if (!emp) return;
+        const c = cfgTela(); gravar('ecd_contador', c.contador); delete c.contador; gravar('ecd_cfg_' + emp, c);
+    }
+
+    async function todos(consulta) {
+        let ini = 0, tudo = [];
+        for (;;) { const r = await consulta().range(ini, ini + 999); if (r.error) throw new Error(r.error.message); tudo = tudo.concat(r.data || []); if (!r.data || r.data.length < 1000) break; ini += 1000; }
+        return tudo;
+    }
+    async function gerarEcd() {
+        const btn = document.getElementById('btnGerar'); btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Montando...';
+        try {
+            salvarCfg();
+            const ano = parseInt(v('fAno'), 10), fim = ano + '-12-31';
+            const lotes = await todos(function () { return sb.from('contab_lotes').select('id, numero, data, historico').eq('cliente_id', emp).lte('data', fim).order('id'); });
+            const parts = await todos(function () { return sb.from('contab_partidas').select('lote_id, conta_id, tipo, valor, complemento, centro_custo').eq('cliente_id', emp).order('id'); });
+            const porLote = {}; lotes.forEach(function (l) { l.partidas = []; porLote[l.id] = l; });
+            parts.forEach(function (p) { if (porLote[p.lote_id]) porLote[p.lote_id].partidas.push(p); });
+            ultimo = ERPEcd.gerar({ empresa: dadosEmp, ano: ano, contas: contas, lotes: lotes, cfg: cfgTela() });
+            mostrar(ultimo);
+        } catch (e) { toast('Erro ao montar: ' + (e.message || e), 'error'); }
+        btn.disabled = false; btn.innerHTML = '<i class="fas fa-cogs"></i> Montar e conferir a ECD';
+    }
+    function mostrar(r) {
+        const s = r.resumo;
+        document.getElementById('kpis').innerHTML = [['Linhas', r.linhas], ['Contas', s.contas], ['Lançamentos', s.lancamentos], ['Total do Ativo', moeda(s.ativo)], ['Passivo + PL', moeda(s.passivoPl)], ['Resultado do ano', moeda(s.resultado)]]
+            .map(function (k) { return '<div class="kpi"><div class="t">' + k[0] + '</div><div class="v">' + k[1] + '</div></div>'; }).join('');
+        let h = '';
+        if (r.erros.length) h += '<div class="aviso vermelho"><i class="fas fa-times-circle"></i><div>Corrija antes de gerar o arquivo:<ul class="lista-msg">' + r.erros.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
+        if (r.avisos.length) h += '<div class="aviso amarelo"><i class="fas fa-exclamation-triangle"></i><div>Atenção:<ul class="lista-msg">' + r.avisos.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
+        if (r.ok) h += '<div class="aviso verde"><i class="fas fa-check-circle"></i><div>Arquivo conferido: lançamentos fechados, balanço batendo e contas de resultado zeradas no encerramento. Baixe o .txt e abra no programa da Receita (PGE da ECD) para validar, assinar e transmitir.</div></div>';
+        document.getElementById('msgs').innerHTML = h;
+        document.getElementById('previa').textContent = r.texto.split('\r\n').slice(0, 60).join('\n') + (r.linhas > 60 ? '\n... (' + r.linhas + ' linhas no total)' : '');
+        document.getElementById('painelResultado').classList.remove('escondido');
+        document.getElementById('btnBaixar').classList.toggle('escondido', !r.ok);
+    }
+    function baixar() {
+        if (!ultimo || !ultimo.ok) return;
+        const cnpj = String((dadosEmp && dadosEmp.cnpj) || '').replace(/\D/g, '');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([ERPEcd.latin1(ultimo.texto)], { type: 'text/plain;charset=iso-8859-1' }));
+        a.download = 'ECD_' + cnpj + '_' + v('fAno') + '.txt'; a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    }
+
+    (async function () {
+        try { await descobrirContexto(); await carregarEmpresa(); }
+        catch (e) { toast('Erro ao abrir: ' + (e.message || e), 'error'); }
+    })();
+</script>
+<button class="ocultar-print" onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; box-shadow: 0 6px 18px rgba(37,99,235,.35); cursor: pointer; font-size: 20px;">
+    <i class="fas fa-question"></i>
+</button>
+</body>
+</html>
