@@ -251,7 +251,7 @@ module.exports = async function (req, res) {
       else if (qual === 'S-1005') {
         const cnae = soDig(b.cnae || emp.cnae_principal);
         if (cnae.length !== 7) return resp(res, 400, { ok: false, erro: 'Informe o CNAE (7 dígitos) da atividade preponderante.' });
-        evs = [{ tipo: 'S-1005', descricao: 'Estabelecimento (matriz)', ev: E.montarS1005({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, cnaePrep: cnae, fap: limpa(b.fap) || '1.0000' }) }];
+        evs = [{ tipo: 'S-1005', descricao: 'Estabelecimento (matriz)', ev: E.montarS1005({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, cnaePrep: cnae, fap: limpa(b.fap) || null }) }]; // FAP só quando o eSocial não tem o da empresa (ocorrência 1801); se já tem, recusa (1737)
       } else if (qual === 'S-1020') evs = [{ tipo: 'S-1020', descricao: 'Lotação tributária LOT01', ev: E.montarS1020({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, codLotacao: 'LOT01', tpLotacao: '01', fpas: limpa(b.fpas) || '515', codTercs: limpa(b.cod_tercs) || '0000' }) }];
       else if (qual === 'S-1010') evs = E.RUBRICAS_BASE.map(function (r, i) { return { tipo: 'S-1010', descricao: 'Rubrica ' + r.cod, ev: E.montarS1010({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: i + 1, iniValid: ini }, r) }; });
       else return resp(res, 400, { ok: false, erro: 'Escolha o evento: S-1000, S-1005, S-1010 ou S-1020.' });
