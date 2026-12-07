@@ -186,7 +186,9 @@
 <label style="font-size:13px;color:#475569">Competência</label> <input type="month" id="fpComp" style="padding:7px;border:1px solid #cbd5e1;border-radius:8px">
 <label style="font-size:13px;color:#475569;margin-left:10px">Data do pagamento</label> <input type="date" id="fpData" style="padding:7px;border:1px solid #cbd5e1;border-radius:8px"><br>
 <button id="btnPreviaFolha" style="margin-top:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar eventos da folha</button>
+<button id="btnPreviaResc" style="margin-top:10px;margin-left:8px;background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar S-2299 das rescisões do mês</button>
 <span id="msgFolha" style="margin-left:12px;color:#64748b"></span>
+<p style="color:#64748b;margin:8px 0 0;font-size:12px">O S-2299 (desligamento) sai das rescisões <b>efetivadas</b> na aba Rescisão da Folha/RH com data de desligamento na competência escolhida (não precisa da data do pagamento).</p>
 <div id="resFolha" style="display:none;margin-top:16px"></div>
 </div></main><script>
 
@@ -267,14 +269,14 @@ async function previa22(){
  }catch(e){m.textContent='Erro: '+e.message}
 }
 document.getElementById('btnPrevia22').onclick=previa22;
-async function previaFolha(){
+async function previaFolha(ev){ var resc=!!(ev&&ev.currentTarget&&ev.currentTarget.id==='btnPreviaResc');
  var m=document.getElementById('msgFolha');m.textContent='Gerando...';
  try{
   var s=await sb.auth.getSession();var tk=s&&s.data&&s.data.session&&s.data.session.access_token;
   if(!tk)throw new Error('Sessão expirada. Entre novamente.');
   var comp=document.getElementById('fpComp').value, dt=document.getElementById('fpData').value;
-  if(!comp||!dt)throw new Error('Informe a competência e a data do pagamento.');
-  var r=await fetch('/api/esocial',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify({acao:'previa_folha',cliente_id:window.clienteIdAtual(),competencia:comp,data_pagamento:dt})});
+  if(!comp||(!dt&&!resc))throw new Error(resc?'Informe a competência (mês dos desligamentos).':'Informe a competência e a data do pagamento.');
+  var r=await fetch('/api/esocial',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify({acao:resc?'previa_rescisoes':'previa_folha',cliente_id:window.clienteIdAtual(),competencia:comp,data_pagamento:dt})});
   var j=await r.json();
   if(!j||!j.ok)throw new Error((j&&(j.erro||j.error))||('Erro '+r.status));
   window.__xf=j;var h='';
@@ -286,6 +288,7 @@ async function previaFolha(){
  }catch(e){m.textContent='Erro: '+e.message}
 }
 document.getElementById('btnPreviaFolha').onclick=previaFolha;
+document.getElementById('btnPreviaResc').onclick=previaFolha;
 
 document.getElementById('btnPrevia').onclick=previa;
 document.getElementById('btnCopiar').onclick=function(){navigator.clipboard.writeText(document.getElementById('xml').value);document.getElementById('msg').textContent='XML copiado.'};

@@ -104,7 +104,9 @@ var RUBRICAS_BASE = [
   { cod: 'VTR001', dsc: 'Desconto de vale-transporte', nat: '9216', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' },
   { cod: 'SAU001', dsc: 'Desconto de plano de saude', nat: '9219', tp: 2, cp: '00', irrf: '67', fgts: '00', pis: '00' },
   { cod: 'ADT001', dsc: 'Desconto de adiantamento salarial', nat: '9200', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' },
-  { cod: 'OUD001', dsc: 'Outros descontos', nat: '9299', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' }
+  { cod: 'OUD001', dsc: 'Outros descontos', nat: '9299', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' },
+  // Tabela 03, natureza 6901: valor descontado de quem pediu demissao e nao cumpriu o aviso previo (CLT art. 487, par. 2).
+  { cod: 'AVD001', dsc: 'Desconto do aviso previo nao cumprido', nat: '6901', tp: 2, cp: '00', irrf: '09', fgts: '00', pis: '00' }
 ];
 
 function montarS1010(dados, r) {
@@ -323,7 +325,7 @@ function montarS1299(dados) {
 // Motivo de desligamento do ERP -> Tabela 19 do eSocial.
 var MOTIVO_DESLIG = { justa: '01', sem_justa: '02', termino: '06', pedido: '07', acordo: '33' };
 // Codigo da linha do termo de rescisao do ERP -> rubrica do S-1010 (descontos usam as rubricas de INSS/IRRF).
-var RUBRICA_RESC = { SAL: 'RESSAL', AVI: 'RESAVI', '13P': 'RES13P', '13A': 'RES13A', FVE: 'RESFVE', FVT: 'RESFVT', FPR: 'RESFPR', FPT: 'RESFPT', INS: 'INSS01', IN13: 'INSS13', IRS: 'IRRF01', IR13: 'IRRF13' };
+var RUBRICA_RESC = { SAL: 'RESSAL', AVI: 'RESAVI', '13P': 'RES13P', '13A': 'RES13A', FVE: 'RESFVE', FVT: 'RESFVT', FPR: 'RESFPR', FPT: 'RESFPT', INS: 'INSS01', IN13: 'INSS13', IRS: 'IRRF01', IR13: 'IRRF13', VT: 'VTR001', AVD: 'AVD001', OUT: 'OUD001' };
 
 // S-2299 - desligamento. dados: { cnpj, ambiente, seq, quando, cpf, matricula, motivo (do ERP) ou mtvDeslig (Tabela 19),
 //          dtDeslig, dtProjFimAPI (fim projetado do aviso indenizado, se houver), codLotacao, indSimples (1, 2 ou 3, se Simples),
@@ -427,4 +429,27 @@ function assinarEvento(xml, id, cred) {
   return sig.getSignedXml();
 }
 
-module.exports = { eventosDaFolha: eventosDaFolha, RUBRICA_FOLHA: RUBRICA_FOLHA, montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+// S-2299 a partir de uma rescisao efetivada no ERP (tabela folha_rescisoes).
+// resc: { id, cpf, nome, data_desligamento, motivo, aviso, dados: { res: { linhas, projecao } } }, colab: { matricula }
+function eventoDaRescisao(resc, colab, opc) {
+  opc = opc || {};
+  var res = (resc.dados && resc.dados.res) || {}, avisos = [];
+  var verbas = (res.linhas || []).map(function (l) {
+    var v = Number(l.prov) > 0 ? Number(l.prov) : Number(l.desc_v);
+    return { cod: l.cod, valor: Math.round(v * 100) / 100 };
+  }).filter(function (v) { return v.valor > 0; });
+  verbas.forEach(function (v) { if (!RUBRICA_RESC[v.cod]) avisos.push('Verba ' + v.cod + ' sem rubrica no eSocial: confira o S-1010.'); });
+  var dtProj = null, temAvi = verbas.some(function (v) { return v.cod === 'AVI'; });
+  if (temAvi && res.projecao) {
+    var m = String(res.projecao).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    dtProj = m ? m[3] + '-' + m[2] + '-' + m[1] : (/^\d{4}-\d{2}-\d{2}$/.test(res.projecao) ? res.projecao : null);
+  }
+  var mat = colab && colab.matricula;
+  if (!mat) avisos.push('Funcionario ' + (resc.nome || '') + ' sem matricula no cadastro: o S-2299 precisa da mesma matricula do S-2200.');
+  var ev = montarS2299({ cnpj: opc.cnpj, ambiente: opc.ambiente || 2, seq: opc.seq || 1, cpf: resc.cpf, matricula: mat || 'SEM-MATRICULA',
+    motivo: resc.motivo, dtDeslig: String(resc.data_desligamento).slice(0, 10), dtProjFimAPI: dtProj,
+    codLotacao: opc.codLotacao || 'LOT01', indSimples: opc.indSimples, verbas: verbas });
+  return { evento: ev, avisos: avisos };
+}
+
+module.exports = { eventoDaRescisao: eventoDaRescisao, eventosDaFolha: eventosDaFolha, RUBRICA_FOLHA: RUBRICA_FOLHA, montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
