@@ -168,7 +168,7 @@
 </div></div>
 <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px">
 <h3 style="margin:0 0 4px">S-1010 — Tabela de rubricas</h3>
-<p style="color:#64748b;margin:0 0 10px;font-size:13px">Rubricas básicas sugeridas (salário, INSS e IRRF). Conferir com a contabilidade antes de qualquer envio.</p>
+<p style="color:#64748b;margin:0 0 10px;font-size:13px">Tabela de rubricas do sistema (salário, horas extras, adicionais, DSR, salário-família, faltas, descontos, INSS, IRRF, pensão e rescisão), com naturezas e incidências da tabela oficial S-1.3.</p>
 <button id="btnPrevia10" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar prévia do S-1010</button>
 <span id="msg10" style="margin-left:12px;color:#64748b"></span>
 <div id="res10" style="display:none;margin-top:16px"></div>
@@ -179,6 +179,15 @@
 <button id="btnPrevia22" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar prévia dos eventos de trabalhadores e folha</button>
 <span id="msg22" style="margin-left:12px;color:#64748b"></span>
 <div id="res22" style="display:none;margin-top:16px"></div>
+</div>
+<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px">
+<h3 style="margin:0 0 4px">Folha do mês — S-1200, S-1210 e S-1299 com os dados reais</h3>
+<p style="color:#64748b;margin:0 0 10px;font-size:13px">Gera os eventos de remuneração, pagamento e fechamento a partir da folha <b>já calculada</b> em Folha/RH, com os valores e rubricas de cada funcionário. Nada é enviado ao governo.</p>
+<label style="font-size:13px;color:#475569">Competência</label> <input type="month" id="fpComp" style="padding:7px;border:1px solid #cbd5e1;border-radius:8px">
+<label style="font-size:13px;color:#475569;margin-left:10px">Data do pagamento</label> <input type="date" id="fpData" style="padding:7px;border:1px solid #cbd5e1;border-radius:8px"><br>
+<button id="btnPreviaFolha" style="margin-top:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer">Gerar eventos da folha</button>
+<span id="msgFolha" style="margin-left:12px;color:#64748b"></span>
+<div id="resFolha" style="display:none;margin-top:16px"></div>
 </div></main><script>
 
 const sb = window.supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co','sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
@@ -258,6 +267,25 @@ async function previa22(){
  }catch(e){m.textContent='Erro: '+e.message}
 }
 document.getElementById('btnPrevia22').onclick=previa22;
+async function previaFolha(){
+ var m=document.getElementById('msgFolha');m.textContent='Gerando...';
+ try{
+  var s=await sb.auth.getSession();var tk=s&&s.data&&s.data.session&&s.data.session.access_token;
+  if(!tk)throw new Error('Sessão expirada. Entre novamente.');
+  var comp=document.getElementById('fpComp').value, dt=document.getElementById('fpData').value;
+  if(!comp||!dt)throw new Error('Informe a competência e a data do pagamento.');
+  var r=await fetch('/api/esocial',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify({acao:'previa_folha',cliente_id:window.clienteIdAtual(),competencia:comp,data_pagamento:dt})});
+  var j=await r.json();
+  if(!j||!j.ok)throw new Error((j&&(j.erro||j.error))||('Erro '+r.status));
+  window.__xf=j;var h='';
+  if(j.avisos&&j.avisos.length)h+='<div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px;margin-bottom:12px;font-size:13px">'+j.avisos.map(esc).join('<br>')+'</div>';
+  j.eventos.forEach(function(e,i){h+='<div style="margin-bottom:12px"><b>'+esc(e.rubrica)+' — '+esc(e.descricao)+'</b><textarea readonly style="width:100%;height:120px;font-family:monospace;font-size:12px;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-top:4px">'+esc(e.xml)+'</textarea><button data-i="'+i+'" class="bxf" style="padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer">Baixar XML</button></div>'});
+  var d=document.getElementById('resFolha');d.innerHTML=h;d.style.display='block';
+  d.querySelectorAll('.bxf').forEach(function(b){b.onclick=function(){var e=window.__xf.eventos[b.getAttribute('data-i')];var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([e.xml],{type:'application/xml'}));a.download=e.rubrica+'_'+b.getAttribute('data-i')+'.xml';a.click()}});
+  m.textContent='Pronto: '+j.eventos.length+' eventos.';
+ }catch(e){m.textContent='Erro: '+e.message}
+}
+document.getElementById('btnPreviaFolha').onclick=previaFolha;
 
 document.getElementById('btnPrevia').onclick=previa;
 document.getElementById('btnCopiar').onclick=function(){navigator.clipboard.writeText(document.getElementById('xml').value);document.getElementById('msg').textContent='XML copiado.'};

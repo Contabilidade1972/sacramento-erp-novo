@@ -88,6 +88,25 @@ module.exports = async function (req, res) {
         { rubrica: 'S-1299', descricao: 'Fechamento da folha de 12/2026 - dados ficticios de teste', id: fe.id, xml: fe.xml },
         { rubrica: 'S-2299', descricao: 'Desligamento sem justa causa com aviso indenizado - dados ficticios de teste (incidencias das rubricas conforme a lei)', id: dl.id, xml: dl.xml } ] });
     }
+    if (acao === 'previa_folha') {
+      // Eventos S-1200, S-1210 e S-1299 com os dados REAIS da folha gravada (so previa: nada e enviado).
+      const comp = limpa(b.competencia), dtPg = limpa(b.data_pagamento);
+      if (!/^\d{4}-\d{2}$/.test(comp)) return resp(res, 400, { ok: false, erro: 'Informe a competência (mês da folha).' });
+      const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj', { service: true });
+      const emp = Array.isArray(rows) ? rows[0] : null;
+      if (!emp || !emp.cnpj) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
+      const cps = await B.sbFetch('/rest/v1/folha_competencias?cliente_id=eq.' + cid + '&competencia=eq.' + encodeURIComponent(comp) + '&select=id,status,calculada_em', { service: true });
+      const cp = Array.isArray(cps) ? cps[0] : null;
+      if (!cp || !cp.calculada_em) return resp(res, 404, { ok: false, erro: 'A folha de ' + comp + ' ainda não foi calculada.' });
+      const itens = await B.sbFetch('/rest/v1/folha_itens?competencia_id=eq.' + cp.id + '&cliente_id=eq.' + cid + '&select=colaborador_id,nome,cpf,liquido,detalhe', { service: true });
+      const ids = (itens || []).map(function (x) { return x.colaborador_id; }).filter(Boolean);
+      const cols = ids.length ? await B.sbFetch('/rest/v1/colaboradores_rh?cliente_id=eq.' + cid + '&id=in.(' + ids.join(',') + ')&select=id,matricula,categoria_esocial', { service: true }) : [];
+      const porId = {}; (cols || []).forEach(function (c) { porId[c.id] = c; });
+      const r = E.eventosDaFolha({ cnpj: emp.cnpj, ambiente: 2, competencia: comp, dataPagamento: dtPg, codLotacao: 'LOT01',
+        itens: (itens || []).map(function (x) { const c = porId[x.colaborador_id] || {}; return { colaborador_id: x.colaborador_id, nome: x.nome, cpf: x.cpf, liquido: x.liquido, detalhe: x.detalhe || [], matricula: c.matricula, codCateg: c.categoria_esocial }; }) });
+      if (cp.status !== 'fechada') r.avisos.unshift('A competência ' + comp + ' ainda não está fechada: os valores podem mudar.');
+      return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: r.eventos, avisos: r.avisos });
+    }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {
     return resp(res, 500, { ok: false, erro: String((e && e.message) || e).slice(0, 300) });
