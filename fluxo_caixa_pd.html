@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluxo de Caixa de P&D — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="erp-print.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --secondary: #1e3a8a;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text-main: #0f172a;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+        }
+
+        body:not(.usuario-master) .empresa-selector {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+
+        .site-header {
+            background: var(--secondary); color: #fff; padding: 14px 30px; display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 1000;
+        }
+        .site-brand { display: flex; align-items: center; gap: 12px; }
+        .brand-logo-box { width: 38px; height: 38px; background: linear-gradient(135deg, #3b82f6, #2563eb); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
+        .brand-info h1 { font-size: 15px; font-weight: 800; letter-spacing: -0.5px; }
+        .brand-info span { font-size: 9px; color: #93c5fd; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+
+        .site-nav-right { display: flex; align-items: center; gap: 14px; }
+        .empresa-selector { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 6px 12px; }
+        .empresa-selector select { border: none; background: transparent; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer; outline: none; }
+        .empresa-selector select option { color: #000; }
+        .user-box { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #fff; }
+        
+        .btn-header-acao { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; transition: 0.2s; }
+        .btn-header-acao:hover { background: rgba(255,255,255,0.2); }
+        .btn-sair { background: #dc2626; color: #fff; border: none; padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .btn-sair:hover { background: #b91c1c; }
+
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 24px; }
+
+        .page-toolbar { display: flex; justify-content: flex-start; align-items: center; margin-bottom: -10px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; transition: background 0.2s; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+
+        .page-title { font-size: 20px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 2px; }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-header { font-size: 15px; font-weight: 700; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 4px; display: block; text-transform: uppercase; }
+        .form-control { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 13px; font-family: inherit; margin-bottom: 12px; background: var(--bg); color: var(--text-main); outline: none; }
+        .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); background: #fff; }
+
+        .btn-primary { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        
+        .btn-secondary { background: var(--bg); color: var(--text-main); border: 1.5px solid var(--border); padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .btn-secondary:hover { background: var(--card); border-color: var(--primary); }
+
+        .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+
+        .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; display: inline-block; }
+        .b-passivo { background: #fee2e2; color: #991b1b; }
+        .b-receita { background: #dcfce7; color: #166534; }
+        .b-pl { background: #e0e7ff; color: #3730a3; }
+        .b-proprio { background: #fef9c3; color: #854d0e; }
+
+        .infocontrato { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; font-size: 13px; color: var(--text-main); margin-bottom: 16px; display: none; }
+        .infocontrato b { color: var(--secondary); }
+
+        .analitica-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .analitica-table th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); }
+        .analitica-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text-main); vertical-align: middle; }
+        .analitica-table tbody tr:hover { background: #f8fafc; }
+        .analitica-table tfoot td { background: #f1f5f9; padding: 12px 14px; font-weight: 800; border-top: 2px solid var(--border); color: var(--secondary); }
+
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 4000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 8px; color: #fff; font-size: 13px; font-weight: 500; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.08); display: flex; align-items: center; gap: 10px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .empty-state { font-size: 13px; color: var(--text-light); padding: 20px; text-align: center; }
+
+        footer { text-align: center; padding: 24px; font-size: 12px; color: var(--text-light); border-top: 1px solid var(--border); background: var(--card); margin-top: auto; }
+    
+        .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+        .kpi{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
+        .kpi small{font-size:10px;font-weight:700;color:var(--text-light);text-transform:uppercase;display:block;margin-bottom:6px}
+        .kpi b{font-size:19px;font-weight:800;color:var(--secondary)}
+        .kpi.pos b{color:#166534}.kpi.neg b{color:#b91c1c}
+        .t-ent{color:#166534;font-weight:700}.t-sai{color:#b91c1c;font-weight:700}
+        .b-ent{background:#dcfce7;color:#166534}.b-sai{background:#fee2e2;color:#991b1b}.b-prev{background:#fef9c3;color:#854d0e}
+        tr.prev td{background:#fffbeb;font-style:italic}
+        .btn-mini{border:1px solid var(--border);background:var(--bg);border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer;font-weight:600}
+        .btn-mini:hover{border-color:var(--primary)}
+        .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:3000;display:none;align-items:center;justify-content:center}
+        .modal-bg.on{display:flex}.modal-box{background:#fff;border-radius:14px;padding:24px;width:min(420px,92vw)}
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+
+<header class="site-header">
+    <div class="site-brand">
+        <div class="brand-logo-box"><i class="fas fa-cube"></i></div>
+        <div class="brand-info">
+            <h1>Sacramento ERP</h1>
+            <span>Portal Corporativo</span>
+        </div>
+    </div>
+    <div class="site-nav-right">
+        <div class="empresa-selector" id="boxSeletorEmpresa">
+            <i class="fas fa-building" style="color: #93c5fd;"></i>
+            <select id="selectEmpresa" onchange="window.trocarEmpresa()"></select>
+        </div>
+        <a href="index.html" class="btn-header-acao"><i class="fas fa-home"></i> Início</a>
+        <div class="user-box">
+            <i class="fas fa-user-circle" style="font-size: 16px; color: #93c5fd;"></i>
+            <span id="userName">Usuário</span>
+        </div>
+        <button class="btn-sair" type="button" onclick="window.sair()"><i class="fas fa-sign-out-alt"></i> Sair</button>
+    </div>
+</header>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_tecnologia_pd.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Tecnologia & P&D</a>
+    </div>
+    <div>
+        <div class="page-title"><i class="fas fa-water" style="color:var(--primary);"></i> Fluxo de Caixa de P&D</div>
+        <div class="page-subtitle">O que entrou, o que saiu (quando e como), o saldo da reserva e o que ainda está previsto para chegar, por projeto. Controle gerencial de P&D, separado da contabilidade.</div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header"><span><i class="fas fa-filter"></i> Filtros</span>
+            <button class="btn-secondary" type="button" onclick="limparFiltros()"><i class="fas fa-eraser"></i> Limpar filtros</button></div>
+        <div class="form-row">
+            <div><label>Busca (texto)</label><input id="fTexto" class="form-control" placeholder="Descrição, prestador, observação..." oninput="render()"></div>
+            <div><label>Projeto</label><select id="fProjeto" class="form-control" onchange="aoFiltrarProjeto()"><option value="">— Todos —</option></select></div>
+            <div><label>Contrato</label><select id="fContrato" class="form-control" onchange="render()"><option value="">— Todos —</option></select></div>
+            <div><label>Financiador</label><select id="fFinanciador" class="form-control" onchange="render()"><option value="">— Todos —</option></select></div>
+        </div>
+        <div class="form-row">
+            <div><label>Status do projeto</label><select id="fStatus" class="form-control" onchange="render()"><option value="">— Todos —</option><option>Ativo</option><option>Prorrogado</option><option>Suspenso</option><option>Encerrado</option></select></div>
+            <div><label>Tipo de lançamento</label><select id="fTipo" class="form-control" onchange="render()"><option value="">— Todos —</option><option value="ent">Entradas (recebidos)</option><option value="sai">Saídas (gastos)</option><option value="prev">Parcelas previstas</option></select></div>
+            <div><label>Rubrica</label><select id="fRubrica" class="form-control" onchange="render()"><option value="">— Todas —</option></select></div>
+            <div><label>Categoria do gasto</label><select id="fCategoria" class="form-control" onchange="render()"><option value="">— Todas —</option></select></div>
+        </div>
+        <div class="form-row">
+            <div><label>Data de</label><input id="fInicio" class="form-control" type="date" onchange="render()"></div>
+            <div><label>Data até</label><input id="fFim" class="form-control" type="date" onchange="render()"></div>
+        </div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+    <div id="avisoLiberar" class="infocontrato" style="display:none"></div>
+
+    <div class="panel">
+        <div class="panel-header"><span><i class="fas fa-stream"></i> Extrato do projeto</span>
+            <button class="btn-primary" style="background:var(--success);" type="button" onclick="imprimirFluxo()"><i class="fas fa-print"></i> Imprimir Fluxo de Caixa</button></div>
+        <div id="extrato" style="overflow-x:auto;">Carregando...</div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header"><span id="tituloPrev"><i class="fas fa-calendar-plus" style="color:var(--warning)"></i> Parcelas previstas (aportes futuros)</span></div>
+        <div class="page-subtitle" style="margin:-8px 0 14px">Cadastre aqui as datas e valores das parcelas que o financiador ainda vai liberar. Quando o dinheiro cair, use "Receber" para virar um aporte de verdade.</div>
+        <input type="hidden" id="p_id">
+        <div class="form-row">
+            <div><label>Projeto *</label><select id="p_projeto" class="form-control" onchange="aoEscolherProjetoPrev()"><option value="">— Selecione —</option></select></div>
+            <div><label>Contrato *</label><select id="p_contrato" class="form-control"><option value="">— Selecione —</option></select></div>
+            <div><label>Data prevista *</label><input id="p_data" class="form-control" type="date"></div>
+            <div><label>Valor previsto (R$) *</label><input id="p_valor" class="form-control" placeholder="Ex.: 50.000,00" onblur="formatarCampoMoeda(this)"></div>
+        </div>
+        <div><label>Observações</label><input id="p_obs" class="form-control" placeholder="Ex.: 2ª parcela, condicionada à aprovação do relatório parcial"></div>
+        <div style="display:flex;gap:10px;margin-bottom:16px">
+            <button class="btn-primary" id="btnPrev" onclick="salvarPrevista()"><i class="fas fa-save"></i> Salvar parcela prevista</button>
+            <button class="btn-secondary" id="btnPrevCancel" onclick="cancelarPrev()" style="display:none"><i class="fas fa-times"></i> Cancelar edição</button>
+        </div>
+        <div id="listaPrev" style="overflow-x:auto;"></div>
+    </div>
+</div>
+
+<div class="modal-bg" id="modalReceber"><div class="modal-box">
+    <div class="panel-header" style="border:none"><span><i class="fas fa-hand-holding-usd" style="color:var(--success)"></i> Registrar recebimento</span></div>
+    <input type="hidden" id="r_id">
+    <div id="r_info" class="page-subtitle" style="margin-bottom:12px"></div>
+    <label>Data em que o dinheiro entrou *</label><input id="r_data" class="form-control" type="date">
+    <label>Valor recebido (R$) *</label><input id="r_valor" class="form-control" onblur="formatarCampoMoeda(this)">
+    <div style="display:flex;gap:10px"><button class="btn-primary" onclick="confirmarReceber()"><i class="fas fa-check"></i> Confirmar</button>
+    <button class="btn-secondary" onclick="document.getElementById('modalReceber').classList.remove('on')">Cancelar</button></div>
+</div></div>
+<footer>
+    Sacramento ERP — Sistema de Gestão Empresarial de Alta Performance © 2026
+</footer>
+<script>
+var EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+var TABELAS_SEM_CLIENTE = ['clientes_contratantes','usuarios','usuarios_empresa','cliente_modulos','configuracoes_sistema','logs'];
+
+const sb = supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co','sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+var aportes=[],custos=[],contratos=[],projetos=[],rubricas=[],previstas=[];
+function esc(t){
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+}
+
+window.obterUsuario = function() {
+    try { return JSON.parse(localStorage.getItem('usuarioLogado') || 'null'); } catch(e) { return null; }
+};
+
+window.ehMaster = function() {
+    const u = window.obterUsuario();
+    if (!u || !u.email) return false;
+    return u.email.toLowerCase().trim() === EMAIL_MASTER.toLowerCase().trim();
+};
+
+window.clienteIdAtual = function() {
+    const u = window.obterUsuario();
+    if (!u) return null;
+    if (window.ehMaster()) {
+        try { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); } catch(e) {}
+        return u.cliente_id ? parseInt(u.cliente_id) : 1;
+    }
+    return u.cliente_id ? parseInt(u.cliente_id) : null;
+};
+
+window.sbFiltro = function(tabela){
+    let q = sb.from(tabela).select('*');
+    const cid = window.clienteIdAtual();
+    if (!TABELAS_SEM_CLIENTE.includes(tabela) && cid) {
+        q = q.eq('cliente_id', cid);
+    }
+    return q;
+};
+
+function toast(msg,type='success'){
+    var c=document.getElementById('toastContainer'),x=document.createElement('div');
+    if(!c){
+        c=document.createElement('div');c.id='toastContainer';
+        c.style.cssText='position:fixed;top:20px;right:20px;z-index:4000;display:flex;flex-direction:column;gap:8px';
+        document.body.appendChild(c);
+    }
+    x.className='toast '+type;
+    x.innerHTML='<i class="fas fa-info-circle"></i> '+esc(msg);
+    c.appendChild(x);
+    setTimeout(function(){x.remove();},3500);
+}
+
+function parseValorBR(v){
+    if(v===null||v===undefined)return 0;
+    var s=String(v).trim().replace(/[R\$\s]/g,'');
+    if(!s)return 0;
+    if(s.indexOf(',')>-1){s=s.replace(/\./g,'').replace(',','.');}
+    var n=parseFloat(s);
+    return isNaN(n)?0:n;
+}
+function formatarCampoMoeda(el){
+    if(el.value.trim()===''){el.value='';return;}
+    var n=parseValorBR(el.value);
+    el.value=n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function fmtBR(n){return (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function formatarData(d){if(!d)return '—';var p=String(d).substring(0,10).split('-');if(p.length===3)return p[2]+'/'+p[1]+'/'+p[0];return d;}
+
+function dataAporte(a){ return a.data_recebimento || a.data || ""; }
+window.trocarEmpresa = function() {
+    const select = document.getElementById('selectEmpresa');
+    if (!select) return;
+    localStorage.setItem('empresaSelecionada', String(select.value));
+    location.reload();
+};
+
+window.sair = function() {
+    if (confirm('Deseja realmente sair?')) {
+        localStorage.removeItem('usuarioLogado');
+        localStorage.removeItem('empresaSelecionada');
+        location.href = 'login.html';
+    }
+};
+
+
+var CATEGORIAS={pessoal:'Pessoal (RH)',material_consumo:'Material / Insumos',servicos_terceiros:'Serviços Terceiros',equipamentos:'Equipamentos',outros:'Outros Custos'};
+function rotCat(k){return CATEGORIAS[k]||CATEGORIAS.outros;}
+function dGasto(c){return c.data_gasto||c.data||'';}
+function hoje(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function projPorId(id){return projetos.find(function(p){return String(p.id)===String(id);});}
+function contPorId(id){return contratos.find(function(c){return String(c.id)===String(id);});}
+function rubPorId(id){return rubricas.find(function(r){return String(r.id)===String(id);});}
+function nomeProj(id){var p=projPorId(id);return p?((p.codigo?p.codigo+' · ':'')+p.nome):'—';}
+function rotContrato(c){return c?((c.numero_contrato||'sem nº')+' · '+(c.financiador||'—')):'—';}
+function rotRubrica(r){return r?((r.codigo?r.codigo+' · ':'')+r.nome):'';}
+function val(id){return document.getElementById(id).value;}
+function opts(sel,itens,first){sel.innerHTML='<option value="">'+first+'</option>'+itens.map(function(i){return '<option value="'+esc(i[0])+'">'+esc(i[1])+'</option>';}).join('');}
+
+async function carregar(){
+    var r;
+    r=await window.sbFiltro('projetos_pd'); projetos=r.data||[];
+    r=await window.sbFiltro('contratos_fomento'); contratos=r.data||[];
+    r=await window.sbFiltro('aportes_pd'); aportes=r.data||[];
+    r=await window.sbFiltro('custos_pd'); custos=r.data||[];
+    r=await window.sbFiltro('rubricas_pd'); rubricas=r.data||[];
+    r=await window.sbFiltro('aportes_previstos_pd'); previstas=r.data||[];
+    if(r.error) toast('Erro ao carregar parcelas previstas: '+r.error.message,'error');
+    montarSelects(); render();
+}
+
+function montarSelects(){
+    var pf=val('fProjeto'), cf=val('fContrato'), pp=val('p_projeto');
+    var pl=projetos.slice().sort(function(a,b){return (a.codigo||'').localeCompare(b.codigo||'');}).map(function(p){return [p.id,nomeProj(p.id)];});
+    opts(document.getElementById('fProjeto'),pl,'— Todos —'); opts(document.getElementById('p_projeto'),pl,'— Selecione —');
+    document.getElementById('fProjeto').value=pf; document.getElementById('p_projeto').value=pp;
+    montarContratosFiltro(); document.getElementById('fContrato').value=cf;
+    var fin={}; contratos.forEach(function(c){if(c.financiador)fin[c.financiador]=1;});
+    var ff=val('fFinanciador'); opts(document.getElementById('fFinanciador'),Object.keys(fin).sort().map(function(x){return [x,x];}),'— Todos —'); document.getElementById('fFinanciador').value=ff;
+    var fr=val('fRubrica'); opts(document.getElementById('fRubrica'),rubricas.slice().sort(function(a,b){return String(a.codigo||'').localeCompare(String(b.codigo||''),'pt',{numeric:true});}).map(function(r){return [r.id,rotRubrica(r)];}),'— Todas —'); document.getElementById('fRubrica').value=fr;
+    var fc=val('fCategoria'); opts(document.getElementById('fCategoria'),Object.keys(CATEGORIAS).map(function(k){return [k,CATEGORIAS[k]];}),'— Todas —'); document.getElementById('fCategoria').value=fc;
+}
+function montarContratosFiltro(){
+    var p=val('fProjeto');
+    var l=contratos.filter(function(c){return !p||String(c.projeto_id)===p;});
+    opts(document.getElementById('fContrato'),l.map(function(c){return [c.id,rotContrato(c)];}),'— Todos —');
+}
+function aoFiltrarProjeto(){montarContratosFiltro();render();}
+function aoEscolherProjetoPrev(){
+    var p=val('p_projeto');
+    var l=contratos.filter(function(c){return String(c.projeto_id)===p;});
+    opts(document.getElementById('p_contrato'),l.map(function(c){return [c.id,rotContrato(c)];}),'— Selecione —');
+    if(l.length===1) document.getElementById('p_contrato').value=l[0].id;
+}
+function limparFiltros(){['fTexto','fProjeto','fContrato','fFinanciador','fStatus','fTipo','fRubrica','fCategoria','fInicio','fFim'].forEach(function(i){document.getElementById(i).value='';});montarContratosFiltro();render();}
+
+// contrato de um gasto: o informado, ou o único contrato do projeto
+function contratoDoGasto(c){
+    if(c.contrato_id) return c.contrato_id;
+    var l=contratos.filter(function(x){return String(x.projeto_id)===String(c.projeto_id);});
+    return l.length===1?l[0].id:null;
+}
+
+var linhasAtuais=[], resumoAtual={};
+
+function montarLinhas(){
+    var fp=val('fProjeto'), fc=val('fContrato'), ffin=val('fFinanciador'), fs=val('fStatus'), fr=val('fRubrica'), fcat=val('fCategoria'),
+        ini=val('fInicio'), fim=val('fFim'), tx=val('fTexto').trim().toLowerCase();
+    function projOk(pid){
+        if(fp && String(pid)!==fp) return false;
+        var p=projPorId(pid);
+        if(fs && (!p || p.status!==fs)) return false;
+        return true;
+    }
+    function contOk(cid){
+        if(fc && String(cid)!==fc) return false;
+        if(ffin){var c=contPorId(cid); if(!c||c.financiador!==ffin) return false;}
+        return true;
+    }
+    function dataOk(d){ if(ini && (!d||d<ini)) return false; if(fim && (!d||d>fim)) return false; return true; }
+    var L=[];
+    aportes.forEach(function(a){
+        var d=dataAporte(a), c=contPorId(a.contrato_id);
+        if(!projOk(a.projeto_id)||!contOk(a.contrato_id)||!dataOk(d)) return;
+        if(fr||fcat) return;
+        var txt=(a.observacoes||'');
+        if(tx && (txt+' '+rotContrato(c)+' '+nomeProj(a.projeto_id)).toLowerCase().indexOf(tx)<0) return;
+        L.push({tipo:'ent',data:d,projeto:a.projeto_id,contrato:a.contrato_id,desc:'Aporte recebido'+(a.observacoes?' — '+a.observacoes:''),det:rotContrato(c),valor:parseFloat(a.valor)||0});
+    });
+    custos.forEach(function(c){
+        var d=dGasto(c), cid=contratoDoGasto(c);
+        if(!projOk(c.projeto_id)||!dataOk(d)) return;
+        if((fc||ffin) && !contOk(cid)) return;
+        if(fr && String(c.rubrica_id)!==fr) return;
+        if(fcat && c.categoria!==fcat) return;
+        var rb=rubPorId(c.rubrica_id);
+        var det=[rb?rotRubrica(rb):'', rotCat(c.categoria), c.prestador_nome||'', c.documento_fiscal?('Doc. '+c.documento_fiscal):''].filter(Boolean).join(' · ');
+        if(tx && ((c.descricao||'')+' '+det+' '+nomeProj(c.projeto_id)).toLowerCase().indexOf(tx)<0) return;
+        L.push({tipo:'sai',data:d,projeto:c.projeto_id,contrato:cid,desc:(c.descricao||'Gasto')+(c.fabricante?' (Fabricante: '+c.fabricante+')':''),det:det,valor:parseFloat(c.valor)||0});
+    });
+    previstas.forEach(function(p){
+        if(p.recebida) return;
+        if(!projOk(p.projeto_id)||!contOk(p.contrato_id)||!dataOk(p.data_prevista)) return;
+        if(fr||fcat) return;
+        if(tx && ((p.observacoes||'')+' '+rotContrato(contPorId(p.contrato_id))+' '+nomeProj(p.projeto_id)).toLowerCase().indexOf(tx)<0) return;
+        L.push({tipo:'prev',data:p.data_prevista,projeto:p.projeto_id,contrato:p.contrato_id,desc:'Parcela prevista'+(p.observacoes?' — '+p.observacoes:''),det:rotContrato(contPorId(p.contrato_id)),valor:parseFloat(p.valor)||0});
+    });
+    var ordem={ent:0,sai:1,prev:2};
+    L.sort(function(a,b){return (a.data||'9999').localeCompare(b.data||'9999')||ordem[a.tipo]-ordem[b.tipo];});
+    // saldo acumulado: realizado (entradas - saídas); previstas somam ao saldo projetado
+    var real=0, proj=0;
+    L.forEach(function(l){
+        if(l.tipo==='ent'){real+=l.valor;proj+=l.valor;}
+        else if(l.tipo==='sai'){real-=l.valor;proj-=l.valor;}
+        else {proj+=l.valor;}
+        l.saldo = l.tipo==='prev' ? proj : real;
+    });
+    return L;
+}
+
+function render(){
+    var L=montarLinhas();
+    var ent=0,sai=0,prev=0;
+    L.forEach(function(l){if(l.tipo==='ent')ent+=l.valor;else if(l.tipo==='sai')sai+=l.valor;else prev+=l.valor;});
+    var saldo=ent-sai;
+    // a liberar = contratado - recebido (contratos dentro dos filtros de projeto/contrato/financiador/status)
+    var fp=val('fProjeto'), fc=val('fContrato'), ffin=val('fFinanciador'), fs=val('fStatus');
+    var contr=0, rec=0, nContr=0;
+    contratos.forEach(function(c){
+        if(fp&&String(c.projeto_id)!==fp) return; if(fc&&String(c.id)!==fc) return; if(ffin&&c.financiador!==ffin) return;
+        var p=projPorId(c.projeto_id); if(fs&&(!p||p.status!==fs)) return;
+        nContr++; contr+=parseFloat(c.valor_total)||0;
+        aportes.forEach(function(a){ if(String(a.contrato_id)===String(c.id)) rec+=parseFloat(a.valor)||0; });
+    });
+    var aLiberar=Math.max(contr-rec,0);
+    var semData=Math.max(aLiberar-previstasPendentesTotal(),0);
+    resumoAtual={ent:ent,sai:sai,saldo:saldo,prev:prev,aLiberar:aLiberar,contr:contr,rec:rec,projetado:saldo+prev,semData:semData,nContr:nContr};
+    var tipo=val('fTipo');
+    linhasAtuais=tipo?L.filter(function(l){return l.tipo===tipo;}):L;
+
+    document.getElementById('cards').innerHTML=
+      kpi('Entradas recebidas','R$ '+fmtBR(ent),'pos')+kpi('Saídas (gastos)','R$ '+fmtBR(sai),'neg')+
+      kpi('Saldo da reserva','R$ '+fmtBR(saldo),saldo<0?'neg':'pos')+kpi('Parcelas previstas','R$ '+fmtBR(prev),'')+
+      kpi('Saldo projetado','R$ '+fmtBR(saldo+prev),(saldo+prev)<0?'neg':'')+kpi('A liberar do contrato','R$ '+fmtBR(aLiberar),'');
+    var av=document.getElementById('avisoLiberar');
+    if(nContr>0){
+        av.style.display='block';
+        av.innerHTML='Contratado: <b>R$ '+fmtBR(contr)+'</b> · Já recebido: <b>R$ '+fmtBR(rec)+'</b> · Falta liberar: <b>R$ '+fmtBR(aLiberar)+'</b>'+(semData>0.005?' · <span style="color:#b45309">sem data prevista cadastrada: <b>R$ '+fmtBR(semData)+'</b></span>':'');
+    } else av.style.display='none';
+
+    var h='<table class="analitica-table"><thead><tr><th>Data</th><th>Tipo</th><th>Projeto</th><th>Descrição</th><th>Detalhes</th><th style="text-align:right">Entrada</th><th style="text-align:right">Saída</th><th style="text-align:right">Saldo</th></tr></thead><tbody>';
+    if(!linhasAtuais.length) h+='<tr><td colspan="8" class="empty-state">Nenhum lançamento para os filtros escolhidos.</td></tr>';
+    linhasAtuais.forEach(function(l){
+        var b=l.tipo==='ent'?'<span class="badge b-ent">Entrada</span>':l.tipo==='sai'?'<span class="badge b-sai">Saída</span>':'<span class="badge b-prev">Prevista</span>';
+        h+='<tr class="'+(l.tipo==='prev'?'prev':'')+'"><td>'+formatarData(l.data)+'</td><td>'+b+'</td><td>'+esc(nomeProj(l.projeto))+'</td><td>'+esc(l.desc)+'</td><td>'+esc(l.det)+'</td>'+
+          '<td style="text-align:right" class="t-ent">'+((l.tipo==='ent'||l.tipo==='prev')?fmtBR(l.valor):'')+'</td><td style="text-align:right" class="t-sai">'+(l.tipo==='sai'?fmtBR(l.valor):'')+'</td>'+
+          '<td style="text-align:right;font-weight:700">'+fmtBR(l.saldo)+(l.tipo==='prev'?' <small>(proj.)</small>':'')+'</td></tr>';
+    });
+    h+='</tbody><tfoot><tr><td colspan="5">TOTAIS</td><td style="text-align:right">'+fmtBR(ent)+'</td><td style="text-align:right">'+fmtBR(sai)+'</td><td style="text-align:right">'+fmtBR(saldo)+'</td></tr></tfoot></table>';
+    document.getElementById('extrato').innerHTML=h;
+    renderPrev();
+}
+function kpi(t,v,c){return '<div class="kpi '+c+'"><small>'+t+'</small><b>'+v+'</b></div>';}
+function previstasPendentesTotal(){
+    var fp=val('fProjeto'), fc=val('fContrato'), ffin=val('fFinanciador'), fs=val('fStatus'), t=0;
+    previstas.forEach(function(p){
+        if(p.recebida) return;
+        if(fp&&String(p.projeto_id)!==fp) return; if(fc&&String(p.contrato_id)!==fc) return;
+        var c=contPorId(p.contrato_id); if(ffin&&(!c||c.financiador!==ffin)) return;
+        var pr=projPorId(p.projeto_id); if(fs&&(!pr||pr.status!==fs)) return;
+        t+=parseFloat(p.valor)||0;
+    });
+    return t;
+}
+
+function renderPrev(){
+    var l=previstas.slice().sort(function(a,b){return String(a.data_prevista).localeCompare(String(b.data_prevista));});
+    var h='<table class="analitica-table"><thead><tr><th>Data prevista</th><th>Projeto</th><th>Contrato</th><th style="text-align:right">Valor</th><th>Situação</th><th>Observações</th><th>Ações</th></tr></thead><tbody>';
+    if(!l.length) h+='<tr><td colspan="7" class="empty-state">Nenhuma parcela prevista cadastrada.</td></tr>';
+    l.forEach(function(p){
+        var atras=!p.recebida && p.data_prevista<hoje();
+        var sit=p.recebida?'<span class="badge b-ent">Recebida</span>':(atras?'<span class="badge b-sai">Atrasada</span>':'<span class="badge b-prev">Aguardando</span>');
+        h+='<tr><td>'+formatarData(p.data_prevista)+'</td><td>'+esc(nomeProj(p.projeto_id))+'</td><td>'+esc(rotContrato(contPorId(p.contrato_id)))+'</td><td style="text-align:right">'+fmtBR(p.valor)+'</td><td>'+sit+'</td><td>'+esc(p.observacoes||'')+'</td><td style="white-space:nowrap">'+
+          (p.recebida?'':'<button class="btn-mini" onclick="abrirReceber(\''+p.id+'\')"><i class="fas fa-check"></i> Receber</button> <button class="btn-mini" onclick="editarPrev(\''+p.id+'\')"><i class="fas fa-edit"></i></button> ')+
+          '<button class="btn-mini" onclick="excluirPrev(\''+p.id+'\')"><i class="fas fa-trash"></i></button></td></tr>';
+    });
+    document.getElementById('listaPrev').innerHTML=h+'</tbody></table>';
+}
+
+async function salvarPrevista(){
+    var proj=val('p_projeto'), con=val('p_contrato'), dt=val('p_data'), v=parseValorBR(val('p_valor')), id=val('p_id');
+    if(!proj||!con||!dt||!(v>0)){toast('Preencha projeto, contrato, data e valor.','error');return;}
+    var d={cliente_id:window.clienteIdAtual(),projeto_id:proj,contrato_id:con,data_prevista:dt,valor:v,observacoes:val('p_obs').trim()||null};
+    var r= id ? await sb.from('aportes_previstos_pd').update(d).eq('id',id).eq('cliente_id',d.cliente_id) : await sb.from('aportes_previstos_pd').insert([d]);
+    if(r.error){toast('Erro ao salvar: '+r.error.message,'error');return;}
+    toast('Parcela prevista salva!'); cancelarPrev(); await carregar();
+}
+function editarPrev(id){
+    var p=previstas.find(function(x){return x.id===id;}); if(!p) return;
+    document.getElementById('p_id').value=p.id; document.getElementById('p_projeto').value=p.projeto_id; aoEscolherProjetoPrev();
+    document.getElementById('p_contrato').value=p.contrato_id||''; document.getElementById('p_data').value=p.data_prevista;
+    document.getElementById('p_valor').value=fmtBR(p.valor); document.getElementById('p_obs').value=p.observacoes||'';
+    document.getElementById('btnPrevCancel').style.display='inline-flex'; document.getElementById('p_projeto').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function cancelarPrev(){['p_id','p_projeto','p_data','p_valor','p_obs'].forEach(function(i){document.getElementById(i).value='';});aoEscolherProjetoPrev();document.getElementById('btnPrevCancel').style.display='none';}
+async function excluirPrev(id){
+    if(!confirm('Excluir esta parcela prevista?'))return;
+    var r=await sb.from('aportes_previstos_pd').delete().eq('id',id).eq('cliente_id',window.clienteIdAtual());
+    if(r.error){toast('Erro ao excluir: '+r.error.message,'error');return;}
+    toast('Parcela excluída.'); await carregar();
+}
+function abrirReceber(id){
+    var p=previstas.find(function(x){return x.id===id;}); if(!p) return;
+    document.getElementById('r_id').value=id; document.getElementById('r_data').value=hoje();
+    document.getElementById('r_valor').value=fmtBR(p.valor);
+    document.getElementById('r_info').textContent=nomeProj(p.projeto_id)+' · prevista para '+formatarData(p.data_prevista);
+    document.getElementById('modalReceber').classList.add('on');
+}
+async function confirmarReceber(){
+    var id=val('r_id'), p=previstas.find(function(x){return x.id===id;}), dt=val('r_data'), v=parseValorBR(val('r_valor'));
+    if(!p||!dt||!(v>0)){toast('Informe data e valor.','error');return;}
+    var cid=window.clienteIdAtual();
+    var ins=await sb.from('aportes_pd').insert([{cliente_id:cid,contrato_id:p.contrato_id,projeto_id:p.projeto_id,valor:v,data_recebimento:dt,observacoes:(p.observacoes||'Parcela prevista recebida')}]);
+    if(ins.error){toast('Erro ao registrar aporte: '+ins.error.message,'error');return;}
+    var up=await sb.from('aportes_previstos_pd').update({recebida:true}).eq('id',id).eq('cliente_id',cid);
+    if(up.error){toast('Aporte criado, mas não consegui marcar a parcela como recebida: '+up.error.message,'error');}
+    document.getElementById('modalReceber').classList.remove('on');
+    toast('Recebimento registrado como aporte!'); await carregar();
+}
+
+function imprimirFluxo(){
+    if(!window.ERPPrint){toast('Módulo de impressão indisponível.','error');return;}
+    var f=[];
+    function add(rot,id){var e=document.getElementById(id); if(e.value) f.push([rot, e.tagName==='SELECT'?e.options[e.selectedIndex].text:e.value]);}
+    add('Projeto','fProjeto');add('Contrato','fContrato');add('Financiador','fFinanciador');add('Status do projeto','fStatus');add('Tipo','fTipo');add('Rubrica','fRubrica');add('Categoria','fCategoria');add('Busca','fTexto');
+    if(val('fInicio')) f.push(['De',formatarData(val('fInicio'))]); if(val('fFim')) f.push(['Até',formatarData(val('fFim'))]);
+    var R=resumoAtual;
+    ERPPrint.imprimir({
+        titulo:'Fluxo de Caixa de P&D', subtitulo:'Entradas, saídas, saldo da reserva e parcelas previstas por projeto',
+        codigo:'PD-FLX', orientacao:'landscape', filtros:f,
+        resumo:[['Entradas','R$ '+fmtBR(R.ent)],['Saídas','R$ '+fmtBR(R.sai)],['Saldo da reserva','R$ '+fmtBR(R.saldo)],['Parcelas previstas','R$ '+fmtBR(R.prev)],['Saldo projetado','R$ '+fmtBR(R.projetado)],['A liberar do contrato','R$ '+fmtBR(R.aLiberar)]],
+        colunas:[{t:'Data',w:1},{t:'Tipo',w:.9},{t:'Projeto',w:2.2},{t:'Descrição',w:3},{t:'Detalhes',w:2.6},{t:'Entrada (R$)',w:1.4,a:'right'},{t:'Saída (R$)',w:1.4,a:'right'},{t:'Saldo (R$)',w:1.5,a:'right'}],
+        linhas:linhasAtuais.map(function(l){return [formatarData(l.data), l.tipo==='ent'?'Entrada':l.tipo==='sai'?'Saída':'Prevista', nomeProj(l.projeto), l.desc, l.det, (l.tipo!=='sai')?fmtBR(l.valor):'', l.tipo==='sai'?fmtBR(l.valor):'', fmtBR(l.saldo)+(l.tipo==='prev'?' (proj.)':'')];}),
+        totais:['','','','','TOTAIS',{t:fmtBR(R.ent)},{t:fmtBR(R.sai)},{t:'R$ '+fmtBR(R.saldo),cls:'neg'}]
+    });
+}
+
+async function inicializarPagina(){
+    let u = window.obterUsuario();
+    if(!u || !u.email) { location.href = 'login.html'; return; }
+    if (window.ehMaster()) document.body.classList.add('usuario-master'); else document.body.classList.remove('usuario-master');
+    await carregar();
+}
+window.onload=inicializarPagina;
+</script>
+<button class="ocultar-print" onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
+    <i class="fas fa-question"></i>
+</button>
+<script src="erp-core.js"></script>
+</body>
+</html>

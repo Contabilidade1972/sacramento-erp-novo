@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exportação contábil — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-exportador-contabil.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: inherit; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao:disabled { background: #cbd5e1; box-shadow: none; cursor: not-allowed; }
+        .btn-acao.sucesso { background: var(--success); } .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; } .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao.perigo { background: var(--danger); box-shadow: none; }
+        .btn-mini { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .form-control:disabled { background: #f1f5f9; color: #64748b; }
+        .form-control.mini { height: 34px; padding: 0 10px; }
+        .dica { font-size: 11.5px; color: var(--text-light); margin-top: 8px; line-height: 1.5; }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 11px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 8px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .cod { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+        .abas { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
+        .aba { background: none; border: none; padding: 11px 18px; font-size: 13px; font-weight: 700; color: var(--text-light); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+        .aba:hover { color: var(--primary); }
+        .aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+        .barra-emp { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+        .barra-emp .f { min-width: 170px; flex: 1; }
+        .barra-emp .f.big { min-width: 260px; flex: 2; }
+        .opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+        .opcao { border: 1.5px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-main); margin: 0; font-size: 13px; }
+        .opcao input { margin-top: 3px; width: 16px; height: 16px; }
+        .opcao b { font-size: 13.5px; color: var(--secondary); }
+        .opcao span { display: block; font-size: 12px; color: var(--text-light); margin-top: 3px; line-height: 1.45; }
+        .origens { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+        .origens label { display: inline-flex; gap: 6px; align-items: center; text-transform: none; font-size: 12px; color: var(--text-main); letter-spacing: 0; margin: 0; font-weight: 600; }
+        .aviso { border-radius: 10px; padding: 11px 14px; font-size: 12.8px; line-height: 1.55; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+        .aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .aviso.amarelo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+        .aviso.vermelho { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .aviso.verde { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+        .lista-msg { margin: 6px 0 0 18px; font-weight: 500; font-size: 12.3px; }
+        .lista-msg li { margin-bottom: 3px; }
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+        .kpi .t { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: .5px; }
+        .kpi .v { font-size: 20px; font-weight: 800; color: var(--secondary); margin-top: 4px; }
+        pre.previa { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 14px; font-size: 11.5px; line-height: 1.5; max-height: 380px; overflow: auto; white-space: pre; }
+        .tag { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #eef2ff; color: var(--secondary); white-space: nowrap; }
+        .passos { margin-left: 20px; font-size: 13.5px; line-height: 1.7; }
+        .passos li { margin-bottom: 6px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 6000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .btn-voltar-fixo { position: fixed; left: 20px; bottom: 24px; z-index: 900; background: var(--secondary); color: #fff; border: none; border-radius: 999px; padding: 12px 20px; font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(30,58,138,.4); }
+        .escondido { display: none !important; }
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+<a href="modulo_contabil.html" class="btn-voltar-fixo no-print" title="Voltar ao Módulo Contábil"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_contabil.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+        <a href="fiscal_notas.html" class="btn-acao cinza"><i class="fas fa-file-invoice"></i> Notas Fiscais (XML)</a>
+        <a href="contabilidade.html" class="btn-acao cinza"><i class="fas fa-book"></i> Contabilidade</a>
+    </div>
+
+    <div>
+        <div class="page-title"><i class="fas fa-file-export" style="color:var(--primary);"></i> Exportação contábil</div>
+        <div class="page-subtitle">Gera o arquivo no leiaute com separador (versão <span id="versaoLeiaute"></span>) com notas, cadastros, baixas e lançamentos contábeis da empresa, conferido antes de entregar ao escritório para importar no sistema contábil do escritório.</div>
+    </div>
+
+    <div class="barra-emp">
+        <div class="f big"><label for="selEmpresa">Empresa</label><select id="selEmpresa" class="form-control" onchange="trocarEmpresa()"></select></div>
+        <div class="f"><label for="fIni">De</label><input type="date" id="fIni" class="form-control"></div>
+        <div class="f"><label for="fFim">Até</label><input type="date" id="fFim" class="form-control"></div>
+    </div>
+
+    <div class="abas">
+        <button class="aba ativa" data-aba="gerar" type="button" onclick="mudarAba('gerar')"><i class="fas fa-file-export"></i> Gerar arquivo</button>
+        <button class="aba" data-aba="depara" type="button" onclick="mudarAba('depara')"><i class="fas fa-right-left"></i> De-para</button>
+        <button class="aba" data-aba="ajuda" type="button" onclick="mudarAba('ajuda')"><i class="fas fa-circle-question"></i> Como funciona</button>
+    </div>
+
+    <!-- ================= GERAR ================= -->
+    <div id="painel-gerar">
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-list-check" style="color:var(--primary);"></i> O que vai no arquivo</span></div>
+            <div class="opcoes">
+                <label class="opcao"><input type="checkbox" id="oNotas" checked><div><b>Notas fiscais do período</b><span>NF-e de compra e venda, NFS-e prestadas e tomadas, com clientes, fornecedores e produtos. Notas canceladas vão marcadas como canceladas.</span></div></label>
+                <label class="opcao"><input type="checkbox" id="oBaixas" checked onchange="conferirOpcoes()"><div><b>Baixas (pagamentos e recebimentos)</b><span>Títulos pagos ou recebidos no período ligados a uma parcela de nota pelo mesmo CNPJ e valor (tolerância de centavos). O número da nota na descrição só desempata. O que não casar com segurança fica numa lista para revisar e não vai no arquivo.</span></div></label>
+                <label class="opcao"><input type="checkbox" id="oLotes" onchange="conferirOpcoes()"><div><b>Lançamentos contábeis do período</b><span>Lançamentos do Diário do Sacramento. Escolha a origem:</span>
+                    <div class="origens" onclick="event.stopPropagation()">
+                        <label><input type="checkbox" class="oOrig" value="manual" checked> Manuais</label>
+                        <label><input type="checkbox" class="oOrig" value="fin" onchange="conferirOpcoes()"> Financeiro</label>
+                        <label><input type="checkbox" class="oOrig" value="folha" checked> Folha</label>
+                        <label><input type="checkbox" class="oOrig" value="outros" checked> Outros</label>
+                        <label><input type="checkbox" class="oOrig" value="importado"> Vindos de importação (ECD ou planilha)</label>
+                    </div></div></label>
+                <label class="opcao"><input type="checkbox" id="oPlano"><div><b>Plano de contas</b><span>Só para empresa nova no sistema contábil do escritório. Conta sem de-para vai com o código reduzido do Sacramento.</span></div></label>
+                <label class="opcao"><input type="checkbox" id="oHist"><div><b>Históricos</b><span>Os históricos cadastrados no de-para, com a descrição informada.</span></div></label>
+            </div>
+            <div id="avisoOpcoes"></div>
+            <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn-acao" type="button" id="btnMontar" onclick="montar()"><i class="fas fa-gears"></i> Montar e conferir o arquivo</button>
+            </div>
+            <div class="dica">Montar o arquivo não grava nada no sistema. O botão de baixar só libera quando não há erro nem pendência de de-para.</div>
+        </div>
+
+        <div class="panel escondido" id="painelResultado">
+            <div class="panel-title"><span class="t"><i class="fas fa-clipboard-check" style="color:var(--primary);"></i> Resultado da conferência</span>
+                <button class="btn-acao sucesso" type="button" id="btnBaixar" onclick="baixar()" disabled><i class="fas fa-download"></i> Baixar arquivo .txt</button></div>
+            <div class="kpis" id="kpis"></div>
+            <div id="msgs"></div>
+            <div id="boxPendencias"></div>
+            <div id="boxTitulos"></div>
+            <label style="margin-top:14px;">Prévia do arquivo</label>
+            <pre class="previa" id="previa"></pre>
+            <div class="dica" id="dicaPrevia"></div>
+        </div>
+    </div>
+
+    <!-- ================= DE-PARA ================= -->
+    <div id="painel-depara" class="escondido">
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-right-left" style="color:var(--primary);"></i> De-para desta empresa</span>
+                <span style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="btn-acao cinza" type="button" onclick="aplicarSugestoes()" id="btnSugestoes"><i class="fas fa-wand-magic-sparkles"></i> Preencher sugestões</button>
+                    <button class="btn-acao sucesso" type="button" onclick="salvarDepara()" id="btnSalvarDp"><i class="fas fa-floppy-disk"></i> Salvar de-para</button>
+                </span></div>
+            <div id="avisoDepara"></div>
+            <div class="dica" style="margin:0 0 14px;">O sistema contábil do escritório usa os próprios códigos de contas, históricos, acumuladores, espécies e impostos. Aqui você diz qual código de lá corresponde a cada coisa do Sacramento. <b>Cada empresa tem o seu de-para.</b> Peça os códigos ao escritório.</div>
+            <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
+                <div style="min-width:240px;"><label for="fTipoDp">Mostrar</label><select id="fTipoDp" class="form-control" onchange="renderDepara()"></select></div>
+                <div style="flex:1; min-width:200px;"><label for="fBuscaDp">Buscar</label><input id="fBuscaDp" class="form-control" placeholder="Código, chave ou descrição" oninput="renderDepara()"></div>
+            </div>
+            <div class="table-wrap"><table class="tabela">
+                <thead><tr><th>Tipo</th><th>Chave no Sacramento</th><th>Descrição</th><th style="width:220px;">Código no sistema contábil</th><th></th></tr></thead>
+                <tbody id="tbDepara"></tbody>
+            </table></div>
+            <div id="boxNovoDp" style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:16px;">
+                <div style="min-width:200px;"><label for="nTipo">Tipo</label><select id="nTipo" class="form-control" onchange="dicaChave()"></select></div>
+                <div style="min-width:200px; flex:1;"><label for="nChave">Chave no Sacramento</label><input id="nChave" class="form-control"></div>
+                <div style="min-width:200px; flex:1;"><label for="nRotulo">Descrição</label><input id="nRotulo" class="form-control" maxlength="120"></div>
+                <div style="min-width:160px;"><label for="nCodigo">Código no sistema contábil</label><input id="nCodigo" class="form-control"></div>
+                <button class="btn-acao" type="button" onclick="adicionarDp()"><i class="fas fa-plus"></i> Adicionar</button>
+            </div>
+            <div class="dica" id="dicaChave"></div>
+        </div>
+    </div>
+
+    <!-- ================= AJUDA ================= -->
+    <div id="painel-ajuda" class="escondido">
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-circle-question" style="color:var(--primary);"></i> Passo a passo</span></div>
+            <ol class="passos">
+                <li>Escolha a <b>empresa</b> e o <b>período</b> no topo.</li>
+                <li>Na aba <b>De-para</b>, clique em <b>Preencher sugestões</b> e confira os códigos com o escritório. Informe os <b>acumuladores</b> e, se for mandar lançamentos, o <b>código reduzido de cada conta</b> no sistema contábil do escritório. Clique em <b>Salvar de-para</b>.</li>
+                <li>Na aba <b>Gerar arquivo</b>, marque o que vai no arquivo e clique em <b>Montar e conferir o arquivo</b>.</li>
+                <li>Se aparecer <b>pendência</b>, preencha o código ali mesmo e clique em <b>Salvar e montar de novo</b>. Se aparecer <b>erro</b>, corrija a origem (nota, lançamento ou cadastro).</li>
+                <li>Com tudo certo, clique em <b>Baixar arquivo .txt</b> e entregue ao escritório para importar no sistema contábil do escritório.</li>
+                <li>No sistema contábil do escritório, use a importação padrão no <b>leiaute com separador</b>, na empresa do mesmo CNPJ, importando só registros que ainda não existem. Confira os avisos e erros da prévia antes de gravar.</li>
+            </ol>
+            <div class="aviso azul" style="margin-top:16px;"><i class="fas fa-circle-info"></i><div>
+                <b>O que o escritório precisa ter configurado</b>
+                <ul class="lista-msg">
+                    <li>Acumuladores que geram parcelas nas notas, para as parcelas e as baixas entrarem.</li>
+                    <li>Para IBS/CBS: os impostos de IBS e CBS nos acumuladores. Os valores vão prontos no arquivo e não são recalculados.</li>
+                    <li>Lucro Real: cada produto precisa da vigência de PIS/COFINS (marque a opção no de-para) e o produto entra antes das notas.</li>
+                    <li>Com INSS retido, informe no de-para o tipo de serviço da EFD-Reinf e o código de recolhimento (ex.: 2631).</li>
+                    <li>Opcional: para cada nota já levar o lançamento contábil pronto (entra direto na contabilidade do escritório), informe nas configurações do de-para a conta débito e a conta crédito daquele tipo de nota (ex.: lanc_servico_debito e lanc_servico_credito).</li>
+                </ul></div></div>
+            <div class="aviso amarelo"><i class="fas fa-triangle-exclamation"></i><div>
+                <b>Cuidados</b>
+                <ul class="lista-msg">
+                    <li>No Lucro Presumido, a devolução de venda não abate PIS/COFINS pela importação: o escritório ajusta à mão.</li>
+                    <li>A nota referenciada da devolução vai só como informação; pode não ser gravada pelo sistema contábil.</li>
+                    <li>O título do financeiro é ligado à nota pelo CPF/CNPJ e pelo valor da parcela (tolerância de R$ 0,05). O número da nota na descrição do título só desempata quando há mais de uma nota possível. O que não casar com segurança aparece em "títulos para revisar" e fica fora do arquivo.</li>
+                    <li>NFS-e não tem parcelas no XML: as parcelas saem dos títulos a receber ligados a ela, quando a soma fecha com o valor da nota (bruto ou líquido das retenções).</li>
+                    <li>NFS-e com ISS ou INSS retido recebida pelo líquido: a parcela vai no arquivo, mas a baixa fica para o escritório lançar à mão.</li>
+                    <li>Se mandar as baixas, não mande os lançamentos do Financeiro: o pagamento ficaria em dobro na contabilidade.</li>
+                    <li>Lançamentos que vieram de importação (ECD ou planilha) já existem no escritório: por padrão não são reenviados.</li>
+                </ul></div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    const EXP = window.ERPExportacaoContabil;
+
+    let U = {}, ehMaster = false, meuId = 0, empresas = [], emp = 0, podeEditar = false;
+    let depara = [];               // [{ tipo, chave, rotulo, codigo }]
+    let deparaNoBanco = true;      // false = tabela ainda não instalada; fica só neste navegador
+    let contasErp = [];
+    let ultimo = null;             // resultado da última montagem
+
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function toast(msg, type) {
+        type = type || 'success';
+        const c = document.getElementById('toastContainer');
+        const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x);
+        setTimeout(function () { x.remove(); }, type === 'error' ? 8000 : 3500);
+    }
+    function soDig(s) { return String(s || '').replace(/\D/g, ''); }
+    function cnpjEmp() { const e = empresas.find(function (x) { return x.id === emp; }); return e ? soDig(e.cnpj) : ''; }
+    function isoDia(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    async function rpc(fn, args) { const r = await sb.rpc(fn, args); if (r.error) throw r.error; return r.data; }
+
+    function mudarAba(a) {
+        document.querySelectorAll('.aba').forEach(function (b) { b.classList.toggle('ativa', b.dataset.aba === a); });
+        ['gerar', 'depara', 'ajuda'].forEach(function (p) { document.getElementById('painel-' + p).classList.toggle('escondido', p !== a); });
+        if (a === 'depara') renderDepara();
+    }
+
+    // ---------- contexto (mesma regra da Contabilidade) ----------
+    async function descobrirContexto() {
+        try { U = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch (e) { U = {}; }
+        ehMaster = (U.email || '').toLowerCase().trim() === EMAIL_MASTER || (U.perfil || '').toLowerCase().includes('master');
+        let ativa = U.cliente_id ? parseInt(U.cliente_id) : 1;
+        if (ehMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) ativa = parseInt(sel); }
+        meuId = U.cliente_id_origem ? parseInt(U.cliente_id_origem) : ativa;
+        let ids = [];
+        if (ehMaster) {
+            const r = await sb.from('clientes_contratantes').select('id').order('id');
+            ids = ((r && r.data) || []).map(function (x) { return x.id; });
+            emp = ativa;
+        } else {
+            ids = [meuId];
+            const rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar').eq('contador_cliente_id', meuId);
+            ((rv && rv.data) || []).forEach(function (v) { if (String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar) ids.push(parseInt(v.empresa_cliente_id)); });
+            emp = meuId;
+        }
+        ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        const rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia, cnpj').in('id', ids);
+        const nomes = {};
+        ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = { nome: e.nome_fantasia || e.razao_social || ('Empresa ' + e.id), cnpj: e.cnpj || '' }; });
+        empresas = ids.map(function (id) { return { id: id, nome: (nomes[id] && nomes[id].nome) || ('Empresa ' + id), cnpj: (nomes[id] && nomes[id].cnpj) || '' }; });
+        if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.length) throw new Error('nenhuma empresa liberada para este usuário.');
+        if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
+        const sel = document.getElementById('selEmpresa');
+        sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + (e.id === meuId ? ' (minha empresa)' : '') + '</option>'; }).join('');
+        sel.value = String(emp);
+        if (empresas.length === 1) sel.disabled = true;
+    }
+    async function trocarEmpresa() {
+        emp = parseInt(document.getElementById('selEmpresa').value);
+        ultimo = null; document.getElementById('painelResultado').classList.add('escondido');
+        await carregarEmpresa();
+    }
+    async function carregarEmpresa() {
+        try { podeEditar = !!(await rpc('contab_pode', { p_cliente: emp })); } catch (e) { podeEditar = false; }
+        document.getElementById('btnSalvarDp').style.display = podeEditar ? '' : 'none';
+        document.getElementById('btnSugestoes').style.display = podeEditar ? '' : 'none';
+        document.getElementById('boxNovoDp').style.display = podeEditar ? 'flex' : 'none';
+        await carregarContasErp();
+        await carregarDepara();
+        renderDepara();
+    }
+    async function carregarContasErp() {
+        contasErp = [];
+        try {
+            for (let ini = 0; ini < 20000; ini += 1000) {
+                const r = await sb.from('contab_contas').select('id,codigo,reduzido,descricao,analitica,ativa,natureza,criado_em').eq('cliente_id', emp).order('codigo').range(ini, ini + 999);
+                if (r.error) throw r.error;
+                contasErp = contasErp.concat(r.data || []);
+                if (!r.data || r.data.length < 1000) break;
+            }
+        } catch (e) { toast('Não consegui ler o plano de contas: ' + (e.message || e), 'error'); }
+    }
+
+    // ---------- de-para (tabela exportacao_depara; sem ela, fica só neste navegador) ----------
+    function chaveLocal() { return 'exportacao_depara_' + emp; }
+    function tabelaAusente(err) { const m = String((err && (err.message || err.code)) || ''); return /42P01|PGRST205|does not exist|Could not find the table/i.test(m); }
+    async function carregarDepara() {
+        depara = []; deparaNoBanco = true;
+        const r = await sb.from('exportacao_depara').select('tipo,chave,rotulo,codigo').eq('cliente_id', emp);
+        if (r.error) {
+            if (tabelaAusente(r.error)) { deparaNoBanco = false; try { depara = JSON.parse(localStorage.getItem(chaveLocal()) || '[]'); } catch (e) { depara = []; } }
+            else toast('Erro ao ler o de-para: ' + r.error.message, 'error');
+        } else depara = r.data || [];
+        document.getElementById('avisoDepara').innerHTML = deparaNoBanco ? '' :
+            '<div class="aviso amarelo"><i class="fas fa-triangle-exclamation"></i><div>O cadastro de de-para ainda não foi instalado no banco. Por enquanto o de-para fica guardado <b>só neste navegador</b>.</div></div>';
+    }
+    function deparaObjeto() {
+        const o = { rotulos: {} };
+        depara.forEach(function (d) {
+            if (d.codigo === '' || d.codigo == null) return;
+            (o[d.tipo] = o[d.tipo] || {})[d.chave] = String(d.codigo).trim();
+            if (d.rotulo) o.rotulos[d.tipo + '|' + d.chave] = d.rotulo;
+        });
+        return o;
+    }
+    function definirDp(tipo, chave, codigo, rotulo) {
+        const x = depara.find(function (d) { return d.tipo === tipo && d.chave === chave; });
+        if (x) { x.codigo = codigo; if (rotulo) x.rotulo = rotulo; }
+        else depara.push({ tipo: tipo, chave: chave, codigo: codigo, rotulo: rotulo || '' });
+    }
+    async function salvarDepara() {
+        if (!podeEditar) { toast('Só a contabilidade vinculada (ou o administrador) altera o de-para.', 'error'); return; }
+        lerEdicoesDepara();
+        if (!deparaNoBanco) { localStorage.setItem(chaveLocal(), JSON.stringify(depara)); toast('De-para guardado neste navegador.'); return; }
+        const linhas = depara.map(function (d) { return { cliente_id: emp, tipo: d.tipo, chave: d.chave, rotulo: d.rotulo || null, codigo: String(d.codigo == null ? '' : d.codigo).trim(), atualizado_por: U.email || null }; });
+        const b = document.getElementById('btnSalvarDp'); b.disabled = true;
+        try {
+            for (let i = 0; i < linhas.length; i += 300) {
+                const r = await sb.from('exportacao_depara').upsert(linhas.slice(i, i + 300), { onConflict: 'cliente_id,tipo,chave' });
+                if (r.error) throw r.error;
+            }
+            toast('De-para salvo (' + linhas.length + ' itens).');
+        } catch (e) { toast('Erro ao salvar: ' + (e.message || e), 'error'); }
+        b.disabled = false;
+    }
+    async function excluirDp(tipo, chave) {
+        if (!podeEditar) return;
+        if (!confirm('Tirar "' + chave + '" do de-para?')) return;
+        depara = depara.filter(function (d) { return !(d.tipo === tipo && d.chave === chave); });
+        if (deparaNoBanco) {
+            const r = await sb.from('exportacao_depara').delete().eq('cliente_id', emp).eq('tipo', tipo).eq('chave', chave);
+            if (r.error) { toast('Erro: ' + r.error.message, 'error'); return; }
+        } else localStorage.setItem(chaveLocal(), JSON.stringify(depara));
+        renderDepara();
+    }
+    const DICAS_CHAVE = {
+        conta: 'Código da conta no Sacramento (ex.: 1.1.01.01.001).',
+        historico: 'Origem do lançamento: manual, fin (Financeiro), folha, rescisao. O código vai no campo histórico do lançamento.',
+        acumulador: 'entrada, saida, servico, servico_tomado ou devolucao — ou com o CFOP, ex.: entrada:1102, saida:5102 (o CFOP específico tem preferência).',
+        especie: 'nfe (NF-e modelo 55), nfse (NFS-e municipal), nfse_nacional (NFS-e Padrão Nacional).',
+        imposto: 'ICMS, IPI, ISS, ISS_RETIDO, PIS, COFINS, IRRF, CRF, INSS.',
+        filial: 'Use a chave "filial" com o código da filial no sistema contábil do escritório.',
+        config: 'Configurações: ' + Object.keys(EXP.ROTULOS_CONFIG).join(', ') + '.'
+    };
+    function dicaChave() { const t = document.getElementById('nTipo').value; document.getElementById('dicaChave').textContent = DICAS_CHAVE[t] || ''; }
+    function adicionarDp() {
+        const t = document.getElementById('nTipo').value, ch = document.getElementById('nChave').value.trim(), cod = document.getElementById('nCodigo').value.trim(), rot = document.getElementById('nRotulo').value.trim();
+        if (!ch) { toast('Informe a chave.', 'error'); return; }
+        lerEdicoesDepara();
+        definirDp(t, ch, cod, rot);
+        ['nChave', 'nCodigo', 'nRotulo'].forEach(function (id) { document.getElementById(id).value = ''; });
+        renderDepara();
+        toast('Incluído. Clique em "Salvar de-para" para gravar.', 'info');
+    }
+    function aplicarSugestoes() {
+        lerEdicoesDepara();
+        const atual = deparaObjeto(), cfg = atual.config || {};
+        const regime = cfg.regime || EXP.SUGESTOES.config.regime;
+        Object.keys(EXP.SUGESTOES.especie).forEach(function (k) { if (!(atual.especie && atual.especie[k])) definirDp('especie', k, EXP.SUGESTOES.especie[k], ''); });
+        Object.keys(EXP.SUGESTOES.imposto).forEach(function (k) {
+            if (atual.imposto && atual.imposto[k]) return;
+            definirDp('imposto', k, (regime === 'real' && EXP.SUGESTOES.imposto_real[k]) || EXP.SUGESTOES.imposto[k], '');
+        });
+        Object.keys(EXP.SUGESTOES.config).forEach(function (k) { if (!(k in cfg)) definirDp('config', k, EXP.SUGESTOES.config[k], EXP.ROTULOS_CONFIG[k] || ''); });
+        ['entrada|Compras', 'saida|Vendas', 'servico|Serviços prestados', 'servico_tomado|Serviços tomados', 'devolucao|Devolução de venda']
+            .forEach(function (s) { const p = s.split('|'); if (!(atual.acumulador && atual.acumulador[p[0]])) definirDp('acumulador', p[0], '', p[1]); });
+        renderDepara();
+        toast('Sugestões preenchidas. Confira com o escritório e clique em "Salvar de-para".', 'info');
+    }
+    function linhasDepara() {
+        // As contas analíticas do Sacramento aparecem sempre (com ou sem código do escritório).
+        const lista = depara.slice();
+        contasErp.filter(function (c) { return c.analitica && c.ativa !== false; }).forEach(function (c) {
+            if (!lista.some(function (d) { return d.tipo === 'conta' && d.chave === c.codigo; })) lista.push({ tipo: 'conta', chave: c.codigo, rotulo: c.descricao, codigo: '', _novo: true, _red: c.reduzido });
+        });
+        const ordem = Object.keys(EXP.TIPOS_DEPARA);
+        return lista.sort(function (a, b) { return (ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo)) || String(a.chave).localeCompare(String(b.chave), 'pt-BR', { numeric: true }); });
+    }
+    function renderDepara() {
+        const ft = document.getElementById('fTipoDp').value, q = document.getElementById('fBuscaDp').value.toLowerCase().trim();
+        const lista = linhasDepara().filter(function (d) {
+            if (ft && d.tipo !== ft) return false;
+            if (q && (d.chave + ' ' + (d.rotulo || '') + ' ' + (d.codigo || '')).toLowerCase().indexOf(q) < 0) return false;
+            return true;
+        });
+        const tb = document.getElementById('tbDepara');
+        if (!lista.length) { tb.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-light);">Nada no de-para ainda. Clique em <b>Preencher sugestões</b> para começar.</td></tr>'; return; }
+        tb.innerHTML = lista.map(function (d, i) {
+            const rot = d.tipo === 'config' ? (EXP.ROTULOS_CONFIG[d.chave] || d.rotulo || '') : (d.rotulo || '');
+            const ph = d.tipo === 'conta' && d._red ? 'reduzido do Sacramento: ' + d._red : '';
+            return '<tr><td><span class="tag">' + esc(d.tipo) + '</span></td><td class="cod">' + esc(d.chave) + '</td><td>' + esc(rot) + '</td>' +
+                '<td><input class="form-control mini dp-cod" data-tipo="' + esc(d.tipo) + '" data-chave="' + esc(d.chave) + '" data-rotulo="' + esc(d.rotulo || '') + '" value="' + esc(d.codigo == null ? '' : d.codigo) + '" placeholder="' + esc(ph) + '"' + (podeEditar ? '' : ' disabled') + '></td>' +
+                '<td style="text-align:right;">' + (podeEditar && !d._novo ? '<button class="btn-acao btn-mini perigo dp-del" type="button" title="Tirar do de-para" data-tipo="' + esc(d.tipo) + '" data-chave="' + esc(d.chave) + '"><i class="fas fa-trash"></i></button>' : '') + '</td></tr>';
+        }).join('');
+        tb.querySelectorAll('.dp-del').forEach(function (b) { b.onclick = function () { excluirDp(b.dataset.tipo, b.dataset.chave); }; });
+    }
+    // Leva para a lista o que foi digitado na tabela.
+    function lerEdicoesDepara() {
+        document.querySelectorAll('.dp-cod').forEach(function (el) {
+            const t = el.dataset.tipo, ch = el.dataset.chave, v = el.value.trim();
+            const x = depara.find(function (d) { return d.tipo === t && d.chave === ch; });
+            if (x) x.codigo = v; else if (v) depara.push({ tipo: t, chave: ch, codigo: v, rotulo: el.dataset.rotulo || '' });
+        });
+    }
+
+    // ---------- leitura dos dados do período (só leitura) ----------
+    async function lerTudo(tabela, cols, filtros, ordem) {
+        let out = [];
+        for (let ini = 0; ini < 200000; ini += 500) {
+            // Ordem fixa: sem ela, a leitura em páginas pode pular ou repetir linhas.
+            let q = filtros(sb.from(tabela).select(cols).eq('cliente_id', emp)).order(ordem || 'id');
+            if (ordem && ordem !== 'id') q = q.order('id');
+            const r = await q.range(ini, ini + 499);
+            if (r.error) throw r.error;
+            out = out.concat(r.data || []);
+            if (!r.data || r.data.length < 500) break;
+        }
+        return out;
+    }
+    function grupoOrigem(origem) {
+        const o = String(origem || 'manual');
+        if (o === 'manual') return 'manual';
+        if (/^fin:/.test(o)) return 'fin';
+        if (/^(folha|rescisao):/.test(o)) return 'folha';
+        if (/^(ecd|planilha):/.test(o)) return 'importado';
+        return 'outros';
+    }
+    function ehPago(st) { return /pago|recebido|quitado|liquidado/i.test(String(st || '')); }
+    function conferirOpcoes() {
+        const fin = Array.from(document.querySelectorAll('.oOrig')).some(function (c) { return c.value === 'fin' && c.checked; });
+        const dobro = document.getElementById('oBaixas').checked && document.getElementById('oLotes').checked && fin;
+        document.getElementById('avisoOpcoes').innerHTML = dobro ? '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-triangle-exclamation"></i><div>Você marcou <b>baixas</b> e <b>lançamentos do Financeiro</b>. O sistema contábil do escritório contabiliza as baixas sozinho; mandando as duas coisas, o pagamento pode ficar em dobro. Combine com o escritório qual das duas usar.</div></div>' : '';
+    }
+    // baixar = pago dentro do período (só esses viram baixa no arquivo; os outros só servem para ligar parcelas).
+    function tituloDe(t, tipo, baixar) {
+        const vo = t.valor_original != null && t.valor_original !== '' ? t.valor_original : t.valor;
+        return tipo === 'pagar'
+            ? { id: 'cp' + t.id, tipo: 'pagar', cnpj: t.cpf_cnpj_fornecedor, nome: t.fornecedor_nome, vencimento: t.vencimento, data_pagamento: t.data_pagamento, valor: vo, juros: t.juros, multa: t.multa, desconto: t.desconto, descricao: t.descricao || '', baixar: baixar }
+            : { id: 'cr' + t.id, tipo: 'receber', cnpj: t.cpf_cnpj_cliente, nome: t.cliente_nome, vencimento: t.vencimento, data_pagamento: baixar ? t.data_recebimento : null, valor: vo, juros: t.juros, multa: t.multa, desconto: t.desconto, descricao: t.descricao || '', baixar: baixar };
+    }
+
+    async function montar() {
+        const ini = document.getElementById('fIni').value, fim = document.getElementById('fFim').value;
+        if (!ini || !fim || ini > fim) { toast('Informe o período (De e Até).', 'error'); return; }
+        if (!cnpjEmp()) { toast('A empresa está sem CNPJ no cadastro. Complete em Dados da Empresa.', 'error'); return; }
+        const b = document.getElementById('btnMontar'); b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Lendo os dados...';
+        const avisosTela = [];
+        try {
+            lerEdicoesDepara();
+            const op = { notas: document.getElementById('oNotas').checked, baixas: document.getElementById('oBaixas').checked, lotes: document.getElementById('oLotes').checked,
+                plano: document.getElementById('oPlano').checked, historicos: document.getElementById('oHist').checked };
+            const origens = Array.from(document.querySelectorAll('.oOrig')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+            const entrada = { empresaCnpj: cnpjEmp(), depara: deparaObjeto(), ano: Number(ini.slice(0, 4)), opcoes: { plano: op.plano, historicos: op.historicos, cadastros: op.notas },
+                contas: contasErp, notas: [], lotes: [], titulos: [], parceiros: [], notasReferencia: [] };
+
+            if (op.notas || op.baixas) {
+                // Notas do período (exportadas) e dos 6 meses anteriores (só para achar a parcela das baixas).
+                const d0 = new Date(ini + 'T12:00:00'); d0.setMonth(d0.getMonth() - 6);
+                const iniRef = op.baixas ? isoDia(d0) : ini;
+                const notas = await lerTudo('fiscal_notas', 'id,modelo,direcao,numero,serie,data_emissao,situacao,xml',
+                    function (q) { return q.gte('data_emissao', iniRef).lte('data_emissao', fim + 'T23:59:59'); }, 'data_emissao');
+                notas.forEach(function (n) {
+                    const dia = String(n.data_emissao || '').slice(0, 10), noPeriodo = dia >= ini && dia <= fim;
+                    const cancelada = /cancel/i.test(n.situacao || '');
+                    if (noPeriodo && op.notas) {
+                        if (['nfe', 'nfse'].indexOf(n.modelo) < 0) { avisosTela.push('Nota ' + n.numero + ' (' + n.modelo + ') não é NF-e nem NFS-e: não exportada.'); return; }
+                        if (!n.xml) { avisosTela.push('Nota ' + n.numero + ' sem o XML guardado: reimporte o XML em Notas Fiscais.'); return; }
+                        if (!n.direcao) { avisosTela.push('Nota ' + n.numero + ' sem tipo (compra ou venda).'); return; }
+                        entrada.notas.push({ modelo: n.modelo, direcao: n.direcao, situacao: n.situacao, numero: n.numero, xml: n.xml });
+                    } else if (op.baixas && ['nfe', 'nfse'].indexOf(n.modelo) > -1 && n.xml && n.direcao && !cancelada) {
+                        // Nota de outro mês (ou não exportada agora): só para ligar os títulos pagos no período.
+                        entrada.notasReferencia.push({ modelo: n.modelo, direcao: n.direcao, situacao: n.situacao, numero: n.numero, xml: n.xml });
+                    }
+                });
+                // No cadastro de parceiros, "nome" é a razão social e "nome_fantasia" o nome curto (vira o apelido no arquivo).
+                entrada.parceiros = (await lerTudo('parceiros', 'cnpj_cpf,nome,nome_fantasia', function (q) { return q; }))
+                    .map(function (p) { return { cnpj_cpf: p.cnpj_cpf, nome_fantasia: p.nome_fantasia, razao_social: p.nome }; });
+            }
+            if (op.baixas) {
+                const pagar = await lerTudo('contas_pagar', '*', function (q) { return q.gte('data_pagamento', ini).lte('data_pagamento', fim); });
+                pagar.filter(function (t) { return ehPago(t.status); }).forEach(function (t) { entrada.titulos.push(tituloDe(t, 'pagar', true)); });
+            }
+            if (op.notas || op.baixas) {
+                // Títulos a receber: os recebidos no período (baixas) e os com vencimento desde 6 meses antes,
+                // em aberto ou não, porque as parcelas da NFS-e saem dos títulos ligados a ela.
+                const d1 = new Date(ini + 'T12:00:00'); d1.setMonth(d1.getMonth() - 6);
+                const porId = {};
+                if (op.baixas) (await lerTudo('contas_receber', '*', function (q) { return q.gte('data_recebimento', ini).lte('data_recebimento', fim); })).forEach(function (t) { porId[t.id] = t; });
+                (await lerTudo('contas_receber', '*', function (q) { return q.gte('vencimento', isoDia(d1)); })).forEach(function (t) { porId[t.id] = t; });
+                Object.keys(porId).forEach(function (k) {
+                    const t = porId[k], dr = String(t.data_recebimento || '').slice(0, 10);
+                    const baixar = op.baixas && ehPago(t.status) && dr >= ini && dr <= fim;
+                    if (!baixar && /cancel/i.test(String(t.status || ''))) return;
+                    entrada.titulos.push(tituloDe(t, 'receber', baixar));
+                });
+            }
+            entrada.titulos = entrada.titulos.filter(function (t) { return soDig(t.cnpj); });
+            if (op.lotes) {
+                const lotes = (await lerTudo('contab_lotes', 'id,numero,data,historico,origem', function (q) { return q.gte('data', ini).lte('data', fim); }, 'data'))
+                    .filter(function (l) { return origens.indexOf(grupoOrigem(l.origem)) > -1; });
+                const porLote = {};
+                for (let i = 0; i < lotes.length; i += 200) {
+                    const ids = lotes.slice(i, i + 200).map(function (l) { return l.id; });
+                    // O banco devolve no máximo 1.000 linhas por vez: lê em páginas para não perder partidas.
+                    for (let pg = 0; pg < 100000; pg += 1000) {
+                        const r = await sb.from('contab_partidas').select('id,lote_id,conta_id,tipo,valor,complemento').in('lote_id', ids).order('id').range(pg, pg + 999);
+                        if (r.error) throw r.error;
+                        (r.data || []).forEach(function (p) { (porLote[p.lote_id] = porLote[p.lote_id] || []).push(p); });
+                        if (!r.data || r.data.length < 1000) break;
+                    }
+                }
+                lotes.sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : (a.numero || 0) - (b.numero || 0); });
+                entrada.lotes = lotes.map(function (l) { return Object.assign({}, l, { partidas: porLote[l.id] || [] }); });
+            }
+            b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Conferindo...';
+            ultimo = EXP.montarExportacao(entrada);
+            ultimo.avisos = avisosTela.concat(ultimo.avisos);
+            ultimo.periodo = { ini: ini, fim: fim };
+            renderResultado();
+        } catch (e) { toast('Erro ao montar: ' + (e.message || e), 'error'); }
+        b.disabled = false; b.innerHTML = '<i class="fas fa-gears"></i> Montar e conferir o arquivo';
+    }
+
+    function listaMsg(itens, max) {
+        max = max || 60;
+        return '<ul class="lista-msg">' + itens.slice(0, max).map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + (itens.length > max ? '<li>… e mais ' + (itens.length - max) + '.</li>' : '') + '</ul>';
+    }
+    function renderResultado() {
+        const r = ultimo, v = r.validacao, s = r.resumo;
+        document.getElementById('painelResultado').classList.remove('escondido');
+        const k = [['Linhas', v.linhas], ['Notas de compra', s.notasEntrada], ['Notas de venda', s.notasSaida], ['NFS-e prestadas', s.servicos],
+            ['Clientes / fornec.', s.clientes + ' / ' + s.fornecedores], ['Produtos', s.produtos], ['Baixas', s.baixas], ['Títulos ligados', s.titulosLigados], ['Títulos a revisar', s.titulosPendentes], ['Lançamentos', s.lotes]];
+        document.getElementById('kpis').innerHTML = k.map(function (x) { return '<div class="kpi"><div class="t">' + x[0] + '</div><div class="v">' + x[1] + '</div></div>'; }).join('');
+        let h = '';
+        const erros = r.erros.concat(v.erros);
+        const vazio = !v.linhas || v.linhas <= 1;
+        if (r.ok && !vazio) h += '<div class="aviso verde"><i class="fas fa-circle-check"></i><div>Arquivo conferido: cada linha tem o número de campos do leiaute com separador (versão ' + esc(EXP.VERSAO_LEIAUTE) + '), os lançamentos fecham (débito = crédito) e as notas fecham com itens e parcelas. Pode baixar.</div></div>';
+        if (erros.length) h += '<div class="aviso vermelho"><i class="fas fa-circle-xmark"></i><div><b>' + erros.length + ' erro(s)</b> — o arquivo não pode ser entregue assim:' + listaMsg(erros) + '</div></div>';
+        if (r.avisos.length || v.avisos.length) h += '<div class="aviso amarelo"><i class="fas fa-triangle-exclamation"></i><div><b>Para conferir</b> (não impedem a entrega):' + listaMsg(r.avisos.concat(v.avisos), 40) + '</div></div>';
+        if (vazio) h += '<div class="aviso azul"><i class="fas fa-circle-info"></i><div>Não há nada para exportar neste período com as opções marcadas.</div></div>';
+        document.getElementById('msgs').innerHTML = h;
+        renderTitulos(r);
+        const pend = r.pendencias;
+        document.getElementById('boxPendencias').innerHTML = pend.length ?
+            '<div class="aviso vermelho"><i class="fas fa-right-left"></i><div style="flex:1;"><b>' + pend.length + ' pendência(s) de de-para.</b> Informe o código do sistema contábil do escritório para cada item:' +
+            '<div class="table-wrap" style="margin-top:10px; background:#fff;"><table class="tabela"><thead><tr><th>Tipo</th><th>Chave</th><th>O que é</th><th style="width:220px;">Código no sistema contábil</th></tr></thead><tbody>' +
+            pend.map(function (p) {
+                const red = p.tipo === 'conta' ? (contasErp.find(function (c) { return c.codigo === p.chave; }) || {}).reduzido : '';
+                return '<tr><td><span class="tag">' + esc(p.tipo) + '</span></td><td class="cod">' + esc(p.chave) + '</td><td>' + esc(p.rotulo) + '</td>' +
+                    '<td><input class="form-control mini pend-cod" data-tipo="' + esc(p.tipo) + '" data-chave="' + esc(p.chave) + '" data-rotulo="' + esc(p.rotulo) + '"' + (red ? ' placeholder="reduzido do Sacramento: ' + esc(red) + '"' : '') + (podeEditar ? '' : ' disabled') + '></td></tr>';
+            }).join('') + '</tbody></table></div>' +
+            (podeEditar ? '<div style="margin-top:10px;"><button class="btn-acao" type="button" onclick="salvarPendencias()"><i class="fas fa-floppy-disk"></i> Salvar e montar de novo</button></div>' : '<div class="dica">Só a contabilidade vinculada (ou o administrador) altera o de-para.</div>') +
+            '</div></div>' : '';
+        const ls = r.texto.split('\r\n');
+        document.getElementById('previa').textContent = ls.slice(0, 300).join('\n');
+        document.getElementById('dicaPrevia').textContent = ls.length > 301 ? 'Mostrando as 300 primeiras de ' + (ls.length - 1) + ' linhas.' : '';
+        document.getElementById('btnBaixar').disabled = !r.ok || vazio;
+    }
+    function moeda(v) { return v == null || v === '' ? '' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+    function dataBr(d) { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+    function descTitulo(t) { return (t.descricao || '—') + (t.nome ? ' · ' + t.nome : ''); }
+    // Mostra, antes de baixar, quais títulos casaram com qual nota e quais ficaram para revisar.
+    function renderTitulos(r) {
+        const vs = r.vinculos || [], ps = r.titulosPendentes || [];
+        let h = '';
+        if (vs.length) {
+            h += '<label style="margin-top:14px;">Títulos ligados às notas (' + vs.length + ')</label><div class="table-wrap"><table class="tabela"><thead><tr>' +
+                '<th>Título</th><th>CPF/CNPJ</th><th>Vencimento</th><th style="text-align:right;">Valor</th><th>Nota</th><th>Parcela</th><th style="text-align:right;">Diferença</th><th>Como casou</th><th>No arquivo</th></tr></thead><tbody>' +
+                vs.map(function (v) {
+                    const t = v.titulo;
+                    return '<tr><td>' + esc(descTitulo(t)) + '</td><td class="cod">' + esc(t.cnpj) + '</td><td>' + dataBr(t.vencimento) + '</td><td style="text-align:right;">' + moeda(t.valor) + '</td>' +
+                        '<td><b>' + esc(v.nota) + '</b><div class="dica" style="margin:0;">' + dataBr(v.notaData) + (v.notaNoArquivo ? '' : ' · nota de outro período') + '</div></td>' +
+                        '<td class="cod">' + esc(v.parcela) + '<div class="dica" style="margin:0;">' + moeda(v.valorParcela) + '</div></td>' +
+                        '<td style="text-align:right;">' + (v.diferenca ? moeda(v.diferenca) : '—') + '</td><td>' + esc(v.criterio) + '</td>' +
+                        '<td>' + (v.baixa ? '<span class="tag" style="background:#ecfdf5;color:#065f46;">Baixa</span>' : '') + ' <span class="dica" style="margin:0;">' + esc(v.situacao) + '</span></td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        if (ps.length) {
+            h += '<div class="aviso amarelo" style="margin-top:14px;"><i class="fas fa-magnifying-glass"></i><div style="flex:1;"><b>' + ps.length + ' título(s) para o escritório revisar.</b> Não casaram com segurança com uma nota e <b>não entram no arquivo</b>. ' +
+                'Para ligar, confira o CPF/CNPJ e o valor do título, ou escreva o número da nota na descrição do título quando houver mais de uma nota possível.' +
+                '<div class="table-wrap" style="margin-top:10px; background:#fff;"><table class="tabela"><thead><tr><th>Título</th><th>CPF/CNPJ</th><th>Vencimento</th><th style="text-align:right;">Valor</th><th>Notas possíveis</th><th>Motivo</th></tr></thead><tbody>' +
+                ps.map(function (p) {
+                    const t = p.titulo;
+                    return '<tr><td>' + esc(descTitulo(t)) + '</td><td class="cod">' + esc(t.cnpj) + '</td><td>' + dataBr(t.vencimento) + '</td><td style="text-align:right;">' + moeda(t.valor) + '</td>' +
+                        '<td>' + esc((p.candidatos || []).join(', ') || '—') + '</td><td>' + esc(p.motivo) + '</td></tr>';
+                }).join('') + '</tbody></table></div></div></div>';
+        }
+        document.getElementById('boxTitulos').innerHTML = h;
+    }
+    async function salvarPendencias() {
+        let n = 0;
+        document.querySelectorAll('.pend-cod').forEach(function (el) { const v = el.value.trim(); if (v) { definirDp(el.dataset.tipo, el.dataset.chave, v, el.dataset.rotulo); n++; } });
+        if (!n) { toast('Preencha ao menos um código.', 'error'); return; }
+        await salvarDepara();
+        await montar();
+    }
+    function baixar() {
+        if (!ultimo || !ultimo.ok) return;
+        const bytes = EXP.paraLatin1(ultimo.texto);
+        const blob = new Blob([bytes], { type: 'text/plain;charset=iso-8859-1' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'exportacao_contabil_' + cnpjEmp() + '_' + ultimo.periodo.ini.replace(/-/g, '') + '-' + ultimo.periodo.fim.replace(/-/g, '') + '.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        toast('Arquivo baixado. Entregue ao escritório para importar no sistema contábil do escritório.');
+    }
+
+    // ---------- início ----------
+    (async function iniciar() {
+        document.getElementById('versaoLeiaute').textContent = EXP.VERSAO_LEIAUTE;
+        const tipos = Object.keys(EXP.TIPOS_DEPARA);
+        const opts = tipos.map(function (t) { return '<option value="' + t + '">' + esc(EXP.TIPOS_DEPARA[t]) + '</option>'; }).join('');
+        document.getElementById('fTipoDp').innerHTML = '<option value="">Todos os tipos</option>' + opts;
+        document.getElementById('nTipo').innerHTML = opts;
+        dicaChave();
+        const h = new Date();
+        document.getElementById('fIni').value = isoDia(new Date(h.getFullYear(), h.getMonth() - 1, 1));
+        document.getElementById('fFim').value = isoDia(new Date(h.getFullYear(), h.getMonth(), 0));
+        conferirOpcoes();
+        try { await descobrirContexto(); await carregarEmpresa(); }
+        catch (e) { toast('Erro ao abrir: ' + (e.message || e), 'error'); }
+    })();
+</script>
+</body>
+</html>

@@ -98,7 +98,10 @@
 
         footer { text-align: center; padding: 24px; font-size: 12px; color: var(--text-light); border-top: 1px solid var(--border); background: var(--card); margin-top: auto; }
 
-    </style>
+            .chip { display:inline-flex; align-items:center; gap:6px; background:#eff6ff; color:#1e3a8a; border:1px solid #bfdbfe; border-radius:20px; padding:4px 10px; font-size:12px; font-weight:600; margin:0 6px 6px 0; }
+        .aviso-sem-doc { background:#fef3c7; color:#92400e; border-radius:12px; padding:2px 8px; font-size:10px; font-weight:700; margin-left:6px; text-transform:none; }
+        .nota-migracao { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:8px; padding:10px 14px; font-size:12px; margin-bottom:12px; display:none; }
+</style>
 </head>
 <body>
 <div class="toast-container" id="toastContainer"></div>
@@ -174,6 +177,19 @@
 
         <div class="form-row">
             <div>
+                <label>Rubrica do projeto <a href="#painelRubricas" onclick="abrirPainelRubricas()" style="text-transform:none; font-weight:600; margin-left:6px;">+ nova / gerenciar</a></label>
+                <select id="rubrica_id" class="form-control" onchange="aoEscolherRubrica()">
+                    <option value="">— Sem rubrica —</option>
+                </select>
+            </div>
+            <div>
+                <label>Fabricante (Opcional)</label>
+                <input id="fabricante" class="form-control" placeholder="Marca / fabricante do item, se aplicável">
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div>
                 <label>Valor do Gasto (R\$) *</label>
                 <input id="valor" class="form-control" placeholder="Ex.: 12.500,00" oninput="atualizarResumoDescontos()" onblur="formatarCampoMoeda(this); atualizarResumoDescontos()">
             </div>
@@ -189,8 +205,8 @@
                 <input id="documento_fiscal" class="form-control" placeholder="Automático em sequência ou NF-e 1234">
             </div>
             <div>
-                <label>CPF / CNPJ do Prestador * (Busca automática)</label>
-                <input id="prestador_cpf" class="form-control" placeholder="Digite o CPF ou CNPJ..." onblur="buscarPrestadorPorCpfCnpj(this.value)">
+                <label>CPF / CNPJ do Prestador (Opcional · busca automática) <span id="avisoSemDoc" class="aviso-sem-doc" style="display:none;">sem CPF/CNPJ</span></label>
+                <input id="prestador_cpf" class="form-control" placeholder="Digite o CPF ou CNPJ (opcional)..." onblur="buscarPrestadorPorCpfCnpj(this.value)" oninput="atualizarAvisoSemDoc()">
             </div>
         </div>
 
@@ -223,12 +239,12 @@
 
         <div class="form-row">
             <div>
-                <label>Nome Completo do Prestador</label>
-                <input id="prestador_nome" class="form-control" readonly style="background:var(--bg);" placeholder="Preenchido automaticamente do cadastro">
+                <label>Nome / Razão Social do Prestador ou Fornecedor</label>
+                <input id="prestador_nome" class="form-control" placeholder="Preenchido pelo cadastro, ou digite o nome">
             </div>
             <div>
                 <label>Endereço Completo do Prestador</label>
-                <input id="prestador_endereco" class="form-control" readonly style="background:var(--bg);" placeholder="Preenchido automaticamente do cadastro">
+                <input id="prestador_endereco" class="form-control" placeholder="Preenchido pelo cadastro (opcional)">
             </div>
         </div>
 
@@ -269,8 +285,42 @@
         </div>
 
         <div style="display:flex; gap:10px; margin-top:4px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;text-transform:none;margin:0 12px 0 0;cursor:pointer;" title="Útil para lançar vários gastos seguidos, como passagens por pessoa ou por bilhete"><input type="checkbox" id="manterCampos" style="width:auto;margin:0;"> Lançar outro em seguida (mantém projeto, rubrica, categoria e data)</label>
             <button class="btn-primary" id="btnSalvar" onclick="salvarCusto()"><i class="fas fa-save"></i> Registrar gasto</button>
             <button class="btn-secondary" id="btnCancelar" onclick="cancelarEdicao()" style="display:none;"><i class="fas fa-times"></i> Cancelar edição</button>
+        </div>
+    </div>
+
+    <div class="panel" id="painelRubricas">
+        <div class="panel-header">
+            <span><i class="fas fa-tags"></i> Rubricas do projeto</span>
+            <span style="font-size:12px; color:var(--text-light); font-weight:500;">Cada projeto/financiador tem sua lista. Selecione o projeto no formulário acima.</span>
+        </div>
+        <div class="nota-migracao" id="notaMigracao"><i class="fas fa-database"></i> A tabela de rubricas não está acessível. Verifique a migração (migracao_rubricas_pd.sql) no Supabase.</div>
+        <div id="listaRubricas" class="empty-state">Selecione um projeto para ver as rubricas.</div>
+        <div class="form-row" style="margin-top:12px;">
+            <div>
+                <label>Código</label>
+                <input id="rb_codigo" class="form-control" placeholder="Ex.: 007">
+            </div>
+            <div>
+                <label>Nome da rubrica</label>
+                <input id="rb_nome" class="form-control" placeholder="Ex.: Material de Consumo">
+            </div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <button class="btn-primary" type="button" onclick="adicionarRubrica()"><i class="fas fa-plus"></i> Adicionar rubrica</button>
+            <button class="btn-secondary" type="button" onclick="alternarImportarLista()"><i class="fas fa-file-import"></i> Importar lista de rubricas</button>
+            <select id="rb_copiar_de" class="form-control" style="width:auto; margin:0;"><option value="">Copiar rubricas de outro projeto…</option></select>
+            <button class="btn-secondary" type="button" onclick="copiarRubricasDe()"><i class="fas fa-copy"></i> Copiar</button>
+        </div>
+        <div id="areaImportarLista" style="display:none; margin-top:12px;">
+            <label>Cole a lista de rubricas (uma por linha, no formato: código nome). O código é opcional e pode ter números e letras, como 007 ou A12. Sem código, escreva só o nome.</label>
+            <textarea id="rb_lista" class="form-control" rows="6" placeholder="005 Diárias&#10;A12 Material de Consumo&#10;Passagens (sem código)"></textarea>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn-primary" type="button" onclick="importarListaRubricas()"><i class="fas fa-check"></i> Importar para o projeto selecionado</button>
+                <button class="btn-secondary" type="button" onclick="alternarImportarLista()">Cancelar</button>
+            </div>
         </div>
     </div>
 
@@ -296,6 +346,10 @@
                 </select>
             </div>
             <div>
+                <label>Rubrica</label>
+                <select id="filtroRubrica" class="form-control" onchange="renderCustos()"><option value="">— Todas —</option></select>
+            </div>
+            <div>
                 <label>Gasto a partir de</label>
                 <input id="filtroInicio" class="form-control" type="date" onchange="renderCustos()">
             </div>
@@ -305,6 +359,7 @@
             </div>
         </div>
         <div style="margin-bottom:12px;"><button class="btn-secondary" type="button" onclick="limparFiltros()"><i class="fas fa-eraser"></i> Limpar filtros</button></div>
+        <div id="totaisRubrica"></div>
         <div style="overflow-x:auto;">
             <table class="analitica-table">
                 <thead>
@@ -312,6 +367,7 @@
                         <th>Data</th>
                         <th>Projeto</th>
                         <th>Categoria</th>
+                        <th>Rubrica</th>
                         <th>Descrição</th>
                         <th>Prestador</th>
                         <th>Documento</th>
@@ -321,7 +377,7 @@
                     </tr>
                 </thead>
                 <tbody id="tbodyCustos">
-                    <tr><td colspan="9" class="empty-state">Carregando gastos...</td></tr>
+                    <tr><td colspan="10" class="empty-state">Carregando gastos...</td></tr>
                 </tbody>
                 <tfoot id="tfootCustos"></tfoot>
             </table>
@@ -345,6 +401,10 @@ let contratosCache = [];
 let parceirosCache = [];
 let arquivoAnexadoUrl = null;
 let arquivoAnexadoNome = null;
+let rubricasCache = [];
+let rubricasTodas = [];
+let rubricasDisponivel = true;
+let rubricaPendente = null;
 let nomeEmpresaAtual = '';
 let cnpjEmpresaAtual = '';
 
@@ -688,10 +748,12 @@ async function carregarProjetosSelect(){
         var fil = document.getElementById('filtroProjeto');
         sel.innerHTML = '<option value="">— Selecione o projeto —</option>';
         fil.innerHTML = '<option value="">— Todos os projetos —</option>';
+        document.getElementById('rb_copiar_de').innerHTML = '<option value="">Copiar rubricas de outro projeto…</option>';
         projetosCache.forEach(function(p){
             var rot = (p.codigo ? p.codigo + ' · ' : '') + p.nome;
             var o1 = document.createElement('option'); o1.value = p.id; o1.textContent = rot; sel.appendChild(o1);
             var o2 = document.createElement('option'); o2.value = p.id; o2.textContent = rot; fil.appendChild(o2);
+            var o3 = document.createElement('option'); o3.value = p.id; o3.textContent = rot; document.getElementById('rb_copiar_de').appendChild(o3);
         });
     }
 }
@@ -699,6 +761,16 @@ async function carregarProjetosSelect(){
 async function carregarContratosSelect(){
     var r = await sbFiltro('contratos_fomento');
     if(!r.error) contratosCache = r.data || [];
+}
+
+function aoEscolherRubrica(){
+    var sel=document.getElementById('rubrica_id'), pEl=document.getElementById('projeto_id');
+    if(pEl.value||!sel.value) return;
+    var x=rubricasTodas.find(function(r){return String(r.id)===String(sel.value);});
+    if(!x) return;
+    pEl.value=x.projeto_id;
+    rubricaPendente=String(x.id);
+    aoSelecionarProjeto();
 }
 
 function aoSelecionarProjeto(){
@@ -713,6 +785,139 @@ function aoSelecionarProjeto(){
         selContrato.appendChild(o);
     });
     if(projId && lista.length === 1) selContrato.value = lista[0].id;
+    carregarRubricas(projId);
+}
+
+// ===== RUBRICAS POR PROJETO =====
+function atualizarAvisoSemDoc(){
+    var v=soDigitos(document.getElementById('prestador_cpf').value);
+    document.getElementById('avisoSemDoc').style.display=v?'none':'inline-block';
+}
+
+function rotuloRubrica(x){ return (x.codigo?x.codigo+' · ':'')+x.nome; }
+function abrirPainelRubricas(){var el=document.getElementById('painelRubricas');if(el)el.scrollIntoView({behavior:'smooth'});}
+
+async function carregarRubricasTodas(){
+    var r=await sbFiltro('rubricas_pd');
+    if(r.error){ rubricasDisponivel=false; rubricasTodas=[]; document.getElementById('notaMigracao').style.display='block'; return; }
+    rubricasDisponivel=true; rubricasTodas=r.data||[];
+    document.getElementById('notaMigracao').style.display='none';
+    var f=document.getElementById('filtroRubrica'), atual=f.value;
+    f.innerHTML='<option value="">— Todas —</option>';
+    rubricasTodas.slice().sort(function(a,b){return rotuloRubrica(a).localeCompare(rotuloRubrica(b));}).forEach(function(x){
+        var pj=projetosCache.find(function(p){return String(p.id)===String(x.projeto_id);});
+        var o=document.createElement('option'); o.value=x.id; o.textContent=rotuloRubrica(x)+(pj?' ('+(pj.codigo||pj.nome)+')':''); f.appendChild(o);
+    });
+    f.value=atual;
+}
+
+async function carregarRubricas(projId){
+    var sel=document.getElementById('rubrica_id');
+    var atual=rubricaPendente||sel.value, pendUsada=!!rubricaPendente;
+    rubricaPendente=null;
+    sel.innerHTML='<option value="">— Sem rubrica —</option>';
+    rubricasCache=[];
+    if(!projId){
+        if(!rubricasTodas.length) await carregarRubricasTodas();
+        rubricasTodas.filter(function(x){return x.ativa!==false;})
+            .sort(function(a,b){return rotuloRubrica(a).localeCompare(rotuloRubrica(b));})
+            .forEach(function(x){
+                var pj=projetosCache.find(function(p){return String(p.id)===String(x.projeto_id);});
+                var o=document.createElement('option'); o.value=x.id; o.textContent=rotuloRubrica(x)+(pj?' ('+(pj.codigo||pj.nome)+')':''); sel.appendChild(o);
+            });
+        if(atual&&pendUsada)sel.value=atual;
+        renderRubricas();return;
+    }
+    await carregarRubricasTodas();
+    rubricasCache=rubricasTodas.filter(function(x){return String(x.projeto_id)===String(projId);})
+        .sort(function(a,b){return String(a.codigo||'').localeCompare(String(b.codigo||''));});
+    rubricasCache.filter(function(x){return x.ativa!==false;}).forEach(function(x){
+        var o=document.createElement('option'); o.value=x.id; o.textContent=rotuloRubrica(x); sel.appendChild(o);
+    });
+    if(atual)sel.value=atual;
+    renderRubricas();
+}
+
+function renderRubricas(){
+    var el=document.getElementById('listaRubricas');
+    if(!document.getElementById('projeto_id').value){el.className='empty-state';el.innerHTML='Selecione um projeto para ver as rubricas.';return;}
+    if(!rubricasDisponivel){el.className='empty-state';el.innerHTML='Rubricas indisponíveis.';return;}
+    if(!rubricasCache.length){el.className='empty-state';el.innerHTML='Nenhuma rubrica neste projeto. Adicione abaixo, cole uma lista ou copie de outro projeto.';return;}
+    el.className='';
+    el.innerHTML=rubricasCache.map(function(x){
+        var off=x.ativa===false;
+        return '<span class="chip" style="'+(off?'opacity:.5;text-decoration:line-through;':'')+'">'+esc(rotuloRubrica(x))+
+            ' <a href="#" data-rb="'+esc(x.id)+'" title="'+(off?'Reativar':'Inativar')+'" style="color:inherit;"><i class="fas '+(off?'fa-undo':'fa-ban')+'"></i></a></span>';
+    }).join('');
+    el.querySelectorAll('a[data-rb]').forEach(function(a){ a.onclick=function(ev){ev.preventDefault();alternarRubrica(a.getAttribute('data-rb'));}; });
+}
+
+async function adicionarRubrica(){
+    var projId=document.getElementById('projeto_id').value;
+    if(!projId){toast('Selecione o projeto antes de cadastrar rubricas.','error');return;}
+    var codigo=document.getElementById('rb_codigo').value.trim();
+    var nome=document.getElementById('rb_nome').value.trim();
+    if(!nome){toast('Informe o nome da rubrica.','error');return;}
+    if(rubricasCache.some(function(x){return x.nome.toLowerCase()===nome.toLowerCase()&&String(x.codigo||'')===codigo;})){toast('Rubrica já cadastrada neste projeto.','error');return;}
+    var r=await sb.from('rubricas_pd').insert([{cliente_id:clienteIdAtual(),projeto_id:projId,codigo:codigo||null,nome:nome,ativa:true}]);
+    if(r.error){toast('Erro ao salvar rubrica: '+r.error.message,'error');return;}
+    document.getElementById('rb_codigo').value='';document.getElementById('rb_nome').value='';
+    toast('Rubrica adicionada!');
+    await carregarRubricas(projId); renderCustos();
+}
+
+async function alternarRubrica(id){
+    var x=rubricasCache.find(function(r){return String(r.id)===String(id);});
+    if(!x)return;
+    var r=await sb.from('rubricas_pd').update({ativa:x.ativa===false}).eq('id',id).eq('cliente_id',clienteIdAtual());
+    if(r.error){toast('Erro: '+r.error.message,'error');return;}
+    await carregarRubricas(document.getElementById('projeto_id').value);
+}
+
+async function inserirRubricasLote(lista,projId){
+    var existentes=rubricasCache.map(function(x){return String(x.codigo||'')+'|'+x.nome.toLowerCase();});
+    var novas=lista.filter(function(i){return existentes.indexOf(String(i.codigo||'')+'|'+i.nome.toLowerCase())<0;})
+        .map(function(i){return {cliente_id:clienteIdAtual(),projeto_id:projId,codigo:i.codigo||null,nome:i.nome,ativa:true};});
+    if(!novas.length){toast('Nada novo a importar.','info');return;}
+    var r=await sb.from('rubricas_pd').insert(novas);
+    if(r.error){toast('Erro ao importar: '+r.error.message,'error');return;}
+    toast(novas.length+' rubrica(s) importada(s)!');
+    await carregarRubricas(projId); renderCustos();
+}
+
+function alternarImportarLista(){
+    var a=document.getElementById('areaImportarLista');
+    a.style.display=(a.style.display==='none')?'block':'none';
+    if(a.style.display==='block') document.getElementById('rb_lista').focus();
+}
+
+function importarListaRubricas(){
+    var projId=document.getElementById('projeto_id').value;
+    if(!projId){toast('Selecione o projeto antes de importar.','error');return;}
+    var linhas=document.getElementById('rb_lista').value.split(/\r?\n/);
+    var lista=[], vistos={};
+    linhas.forEach(function(l){
+        l=l.trim(); if(!l) return;
+        var m=/^([A-Za-z]{0,4}\d[A-Za-z0-9._\/]*)(?:\s*[-–—·;:)]+\s*|\s+)(.+)$/.exec(l);
+        var item=m?{codigo:m[1],nome:m[2].trim()}:{codigo:'',nome:l};
+        var k=item.codigo+'|'+item.nome.toLowerCase();
+        if(item.nome && !vistos[k]){vistos[k]=1;lista.push(item);}
+    });
+    if(!lista.length){toast('Cole pelo menos uma rubrica.','error');return;}
+    inserirRubricasLote(lista,projId).then(function(){
+        document.getElementById('rb_lista').value='';
+        document.getElementById('areaImportarLista').style.display='none';
+    });
+}
+
+function copiarRubricasDe(){
+    var projId=document.getElementById('projeto_id').value;
+    var origem=document.getElementById('rb_copiar_de').value;
+    if(!projId||!origem){toast('Selecione o projeto de destino (formulário) e o de origem.','error');return;}
+    if(String(projId)===String(origem)){toast('Origem e destino são o mesmo projeto.','error');return;}
+    var lista=rubricasTodas.filter(function(x){return String(x.projeto_id)===String(origem)&&x.ativa!==false;});
+    if(!lista.length){toast('O projeto de origem não tem rubricas.','info');return;}
+    inserirRubricasLote(lista.map(function(x){return {codigo:x.codigo,nome:x.nome};}),projId);
 }
 
 function atualizarNomeArquivo(input){
@@ -982,11 +1187,13 @@ function abrirRecibo(d){
 function obterFiltrados(){
     var fp=document.getElementById('filtroProjeto').value;
     var fc=document.getElementById('filtroCategoria').value;
+    var fr=document.getElementById('filtroRubrica').value;
     var fi=document.getElementById('filtroInicio').value;
     var ff=document.getElementById('filtroFim').value;
     return custosCache.filter(function(c){
         if(fp && String(c.projeto_id)!==String(fp)) return false;
         if(fc && c.categoria!==fc) return false;
+        if(fr && String(c.rubrica_id||'')!==String(fr)) return false;
         var d=dataGasto(c);
         if(fi && d<fi) return false;
         if(ff && d>ff) return false;
@@ -995,7 +1202,7 @@ function obterFiltrados(){
 }
 
 function limparFiltros(){
-    ['filtroProjeto','filtroCategoria','filtroInicio','filtroFim'].forEach(function(id){document.getElementById(id).value='';});
+    ['filtroProjeto','filtroCategoria','filtroRubrica','filtroInicio','filtroFim'].forEach(function(id){document.getElementById(id).value='';});
     renderCustos();
 }
 
@@ -1008,10 +1215,12 @@ function nomeProjeto(id){
 
 async function carregarCustos(){
     var tbody=document.getElementById('tbodyCustos');
-    if(!clienteIdAtual()){tbody.innerHTML='<tr><td colspan="9" class="empty-state">Empresa não identificada. Saia e entre novamente.</td></tr>';return;}
+    if(!clienteIdAtual()){tbody.innerHTML='<tr><td colspan="10" class="empty-state">Empresa não identificada. Saia e entre novamente.</td></tr>';return;}
     var r=await sbFiltro('custos_pd');
-    if(r.error){tbody.innerHTML='<tr><td colspan="9" class="empty-state">Erro: '+esc(r.error.message)+'</td></tr>';return;}
+    if(r.error){tbody.innerHTML='<tr><td colspan="10" class="empty-state">Erro: '+esc(r.error.message)+'</td></tr>';return;}
     custosCache=r.data||[];
+    await carregarRubricasTodas();
+    if(!document.getElementById('projeto_id').value) await carregarRubricas('');
     renderCustos();
 }
 
@@ -1019,12 +1228,17 @@ function renderCustos(){
     var tbody=document.getElementById('tbodyCustos');
     var tfoot=document.getElementById('tfootCustos');
     var lista=obterFiltrados();
-    if(!lista.length){tbody.innerHTML='<tr><td colspan="9" class="empty-state">Nenhum gasto encontrado.</td></tr>';tfoot.innerHTML='';return;}
+    if(!lista.length){tbody.innerHTML='<tr><td colspan="10" class="empty-state">Nenhum gasto encontrado.</td></tr>';tfoot.innerHTML='';document.getElementById('totaisRubrica').innerHTML='';return;}
 
-    var html='', soma=0;
+    var html='', soma=0, totRub={};
     lista.forEach(function(c){
         soma+=parseFloat(c.valor)||0;
         var catInfo = CATEGORIAS[c.categoria] || CATEGORIAS.outros;
+        var rb = rubricasTodas.find(function(x){return String(x.id)===String(c.rubrica_id);});
+        var rbTxt = rb ? esc(rotuloRubrica(rb)) : '<span style="color:var(--text-light)">—</span>';
+        var chave = rb ? rotuloRubrica(rb) : 'Sem rubrica';
+        totRub[chave] = (totRub[chave]||0) + (parseFloat(c.valor)||0);
+        var semDoc = (!c.prestador_cpf) ? '<span class="aviso-sem-doc">sem CPF/CNPJ</span>' : '';
         var comprovanteHTML = '<span style="color:var(--text-light)">—</span>';
         if(c.comprovante) {
             if(String(c.comprovante).startsWith('data:')) {
@@ -1039,7 +1253,8 @@ function renderCustos(){
             '<td>'+formatDataBR(dataGasto(c))+'</td>'+
             '<td>'+esc(nomeProjeto(c.projeto_id))+'</td>'+
             '<td><span class="badge '+catInfo.classe+'">'+esc(catInfo.rotulo)+'</span></td>'+
-            '<td><strong>'+esc(c.descricao||'—')+'</strong></td>'+
+            '<td>'+rbTxt+'</td>'+
+            '<td><strong>'+esc(c.descricao||'—')+'</strong>'+semDoc+(c.fabricante?'<div style="font-size:11px;color:var(--text-light);">Fabricante: '+esc(c.fabricante)+'</div>':'')+'</td>'+
             '<td>'+esc(c.prestador_nome||'—')+'</td>'+
             '<td>'+esc(docFiscal(c)||'—')+'</td>'+
             '<td style="text-align:right; font-weight:bold;">R$ '+fmtBR(c.valor)+'</td>'+
@@ -1052,7 +1267,9 @@ function renderCustos(){
         '</tr>';
     });
     tbody.innerHTML=html;
-    tfoot.innerHTML='<tr><td colspan="6" style="text-align:right; font-weight:800; text-transform:uppercase; padding:12px 14px;">Total dos gastos listados:</td><td style="text-align:right; font-weight:800; padding:12px 14px;">R$ '+fmtBR(soma)+'</td><td colspan="2"></td></tr>';
+    document.getElementById('totaisRubrica').innerHTML='<div style="margin-bottom:12px;"><div style="font-size:11px;font-weight:700;color:var(--text-light);text-transform:uppercase;margin-bottom:6px;">Total por rubrica (gastos listados)</div>'+
+        Object.keys(totRub).sort().map(function(k){return '<span class="chip">'+esc(k)+': R$ '+fmtBR(totRub[k])+'</span>';}).join('')+'</div>';
+    tfoot.innerHTML='<tr><td colspan="7" style="text-align:right; font-weight:800; text-transform:uppercase; padding:12px 14px;">Total dos gastos listados:</td><td style="text-align:right; font-weight:800; padding:12px 14px;">R$ '+fmtBR(soma)+'</td><td colspan="2"></td></tr>';
     tbody.querySelectorAll('button[data-acao]').forEach(function(b){
         b.onclick=function(){
             var id=b.getAttribute('data-id');
@@ -1079,10 +1296,13 @@ function executarImpressao(){
         porCat[k]=(porCat[k]||0)+v;
     });
     var resumo=[['Gastos listados',String(lista.length)],['Total','R$ '+fmtBR(total)]];
+    var fr=document.getElementById('filtroRubrica');
+    if(fr && fr.value) filtros.push(['Rubrica', fr.options[fr.selectedIndex].text]);
     Object.keys(porCat).forEach(function(k){ resumo.push([k,'R$ '+fmtBR(porCat[k])]); });
 
     var linhas=lista.map(function(c){
-        return [formatDataBR(dataGasto(c)), nomeProjeto(c.projeto_id), (CATEGORIAS[c.categoria]||CATEGORIAS.outros).rotulo, c.descricao||'—', c.prestador_nome||'—', docFiscal(c)||'—', {t:'R$ '+fmtBR(c.valor), cls:'neg'}];
+        var rb = rubricasTodas.find(function(x){return String(x.id)===String(c.rubrica_id);});
+        return [formatDataBR(dataGasto(c)), nomeProjeto(c.projeto_id), (CATEGORIAS[c.categoria]||CATEGORIAS.outros).rotulo, rb?rotuloRubrica(rb):'—', (c.descricao||'—')+(c.fabricante?' (Fabricante: '+c.fabricante+')':''), c.prestador_nome||(c.prestador_cpf?'CPF/CNPJ '+c.prestador_cpf:'—'), docFiscal(c)||'—', {t:'R$ '+fmtBR(c.valor), cls:'neg'}];
     });
 
     ERPPrint.imprimir({
@@ -1092,9 +1312,9 @@ function executarImpressao(){
         orientacao: 'landscape',
         filtros: filtros,
         resumo: resumo.slice(0,6),
-        colunas: [{t:'Data',w:1.1},{t:'Projeto',w:2.2},{t:'Categoria',w:1.6},{t:'Descrição',w:3.2},{t:'Prestador',w:2.2},{t:'Documento',w:1.3},{t:'Valor (R$)',w:1.5,a:'right'}],
+        colunas: [{t:'Data',w:1.1},{t:'Projeto',w:2},{t:'Categoria',w:1.5},{t:'Rubrica',w:1.8},{t:'Descrição',w:3},{t:'Prestador',w:2},{t:'Documento',w:1.2},{t:'Valor (R$)',w:1.4,a:'right'}],
         linhas: linhas,
-        totais: ['','','','','','TOTAL',{t:'R$ '+fmtBR(total), cls:'neg'}]
+        totais: ['','','','','','','TOTAL',{t:'R$ '+fmtBR(total), cls:'neg'}]
     });
 }
 
@@ -1104,7 +1324,9 @@ function editarCusto(id){
     if(!c)return;
     document.getElementById('edit_id').value=c.id;
     document.getElementById('projeto_id').value=c.projeto_id||'';
+    rubricaPendente=c.rubrica_id?String(c.rubrica_id):'';
     aoSelecionarProjeto();
+    document.getElementById('fabricante').value=c.fabricante||'';
     document.getElementById('contrato_id').value=c.contrato_id||'';
     document.getElementById('empresa_pagadora').value=c.empresa_pagadora||nomeEmpresaAtual;
     document.getElementById('categoria').value=c.categoria||'outros';
@@ -1114,6 +1336,7 @@ function editarCusto(id){
     document.getElementById('prestador_cpf').value=c.prestador_cpf||'';
     document.getElementById('prestador_nome').value=c.prestador_nome||'';
     document.getElementById('prestador_endereco').value=c.prestador_endereco||'';
+    atualizarAvisoSemDoc();
     document.getElementById('descricao').value=c.descricao||'';
     carregarDescontosSalvos(descontosDoCusto(c));
     document.getElementById('painelPreCadastro').style.display='none';
@@ -1135,6 +1358,8 @@ function cancelarEdicao(){
     document.getElementById('contrato_id').innerHTML='<option value="">— Sem contrato vinculado —</option>';
     document.getElementById('empresa_pagadora').value=nomeEmpresaAtual;
     document.getElementById('categoria').value='pessoal';
+    document.getElementById('fabricante').value='';
+    rubricasCache=[]; carregarRubricas('');
     document.getElementById('valor').value='';
     document.getElementById('data_gasto').value='';
     document.getElementById('documento_fiscal').value='';
@@ -1142,6 +1367,7 @@ function cancelarEdicao(){
     document.getElementById('prestador_nome').value='';
     document.getElementById('prestador_endereco').value='';
     document.getElementById('descricao').value='';
+    atualizarAvisoSemDoc();
     descontosAtuais=[]; renderDescontos();
     document.getElementById('painelPreCadastro').style.display='none';
     document.getElementById('inputArquivo').value='';
@@ -1164,7 +1390,6 @@ async function salvarCusto(){
     var contratoId=document.getElementById('contrato_id').value;
     var prestadorCpf = document.getElementById('prestador_cpf').value.trim();
     var prestadorNome = document.getElementById('prestador_nome').value.trim();
-    if(!prestadorCpf || !prestadorNome){toast('Informe o CPF/CNPJ e selecione/cadastre o prestador.','error');return;}
 
     var desc=document.getElementById('descricao').value.trim();
     if(!desc){toast('Informe a descrição do gasto.','error');return;}
@@ -1198,8 +1423,10 @@ async function salvarCusto(){
         valor: valor,
         data_gasto: data,
         documento_fiscal: doc,
-        prestador_cpf: prestadorCpf,
-        prestador_nome: prestadorNome,
+        rubrica_id: document.getElementById('rubrica_id').value || null,
+        fabricante: document.getElementById('fabricante').value.trim() || null,
+        prestador_cpf: prestadorCpf || null,
+        prestador_nome: prestadorNome || null,
         prestador_endereco: document.getElementById('prestador_endereco').value.trim()||null,
         comprovante: arquivoAnexadoUrl || null
     };
@@ -1211,7 +1438,21 @@ async function salvarCusto(){
         var msg = editId ? 'Gasto atualizado com sucesso!' : 'Gasto registrado com sucesso! R$ '+fmtBR(valor);
         if(r.removidas.length) toast(msg+' Atenção: estes campos não existem no banco e não foram gravados: '+r.removidas.join(', ')+'.','error');
         else toast(msg);
+        var manter = !editId && document.getElementById('manterCampos').checked ? {
+            projeto: projetoId, contrato: contratoId, rubrica: document.getElementById('rubrica_id').value,
+            categoria: document.getElementById('categoria').value, data: data, empresa: empresaPag } : null;
         cancelarEdicao();
+        if(manter){
+            document.getElementById('projeto_id').value = manter.projeto;
+            rubricaPendente = manter.rubrica || null;
+            aoSelecionarProjeto();
+            if(manter.contrato) document.getElementById('contrato_id').value = manter.contrato;
+            document.getElementById('categoria').value = manter.categoria;
+            document.getElementById('data_gasto').value = manter.data;
+            document.getElementById('empresa_pagadora').value = manter.empresa;
+            document.getElementById('manterCampos').checked = true;
+            document.getElementById('valor').focus();
+        }
         await carregarCustos();
     } finally { btn.disabled=false; }
 }

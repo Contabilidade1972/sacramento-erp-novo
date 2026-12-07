@@ -40,7 +40,7 @@
     'simples': ['das', 'pgdas', 'apuracao'], 'das': ['simples', 'pgdas', 'apuracao'],
     'pagamento': ['pagar', 'baixa'], 'baixa': ['pagamento', 'recebimento', 'liquidar'], 'recebimento': ['baixa', 'receber'],
     'contador': ['contabilidade', 'escritorio'], 'escritorio': ['contador', 'contabilidade'],
-    'dominio': ['ecd', 'migrar', 'migracao', 'importar'], 'migrar': ['importar', 'dominio'], 'sped': ['ecd', 'efd'],
+    'migrar': ['importar', 'ecd'], 'sped': ['ecd', 'efd'],
     'cliente': ['receber', 'parceiro'], 'fornecedor': ['pagar', 'parceiro'], 'socio': ['socios', 'lucro', 'prolabore'], 'prolabore': ['pro-labore', 'socio'],
     'transferir': ['transferencia'], 'caixa': ['fluxo', 'fechamento'], 'saldo': ['painel', 'caixa', 'extrato']
   };
