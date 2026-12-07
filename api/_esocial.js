@@ -88,7 +88,7 @@ var RUBRICAS_BASE = [
   { cod: 'IRRF01', dsc: 'Desconto IRRF', nat: '9203', tp: 2, cp: '00', irrf: '31', fgts: '00', pis: '00' },
   { cod: 'IRRF13', dsc: 'Desconto IRRF sobre o 13o', nat: '9203', tp: 2, cp: '00', irrf: '32', fgts: '00', pis: '00' },
   { cod: 'SALFAM', dsc: 'Salario-familia', nat: '1409', tp: 1, cp: '51', irrf: '79', fgts: '00', pis: '00' },
-  { cod: 'DSR001', dsc: 'DSR sobre horas extras, adicional noturno e comissoes', nat: '1002', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'DSR001', dsc: 'DSR sobre horas extras, adicional noturno e comissoes', nat: '1012', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
   { cod: 'PENS01', dsc: 'Desconto de pensao alimenticia', nat: '9213', tp: 2, cp: '00', irrf: '51', fgts: '00', pis: '00' }
 ];
 
