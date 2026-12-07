@@ -42,6 +42,10 @@
         'aportes_pd.html': 'tecnologia_pd', 'contratos_fomento.html': 'tecnologia_pd', 'fomento_contratos.html': 'tecnologia_pd',
         'faturamento_pd.html': 'tecnologia_pd', 'ativos_pd.html': 'tecnologia_pd', 'painel_saldos.html': 'tecnologia_pd',
         'relatorio_pd.html': 'tecnologia_pd',
+        'fluxo_caixa_pd.html': 'tecnologia_pd', 'relatorios_performance.html': 'tecnologia_pd', 'nfse_servicos.html': 'tecnologia_pd',
+        'fiscal_esocial.html': 'contabil_fiscal', 'fiscal_nfse_emissao.html': 'contabil_fiscal', 'integracao_receita.html': 'contabil_fiscal',
+        'importar_dados.html': 'contabil_fiscal', 'importar_planilhas.html': 'contabil_fiscal', 'documentos.html': 'contabil_fiscal',
+        'bancos_conexoes.html': 'financeiro', 'parametros_taxas.html': 'financeiro',
         'cte.html': 'transporte',
         'auditoria_sistema.html': 'auditoria', 'logs.html': 'auditoria'
     };
