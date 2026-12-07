@@ -62,12 +62,17 @@ function montarS1000(dados) {
 }
 
 
-// Rubricas basicas sugeridas (a confirmar com a contabilidade antes de qualquer envio).
-// natRubr = Tabela 03; tpRubr 1 provento, 2 desconto.
+// Rubricas basicas. natRubr = Tabela 03; tpRubr 1 provento, 2 desconto.
+// Incidencias pela lei e pelas tabelas do eSocial (codIncCP: 00 nao e base, 11 mensal, 12 13o;
+// codIncIRRF: 11 mensal, 12 13o, 79 outras isencoes; codIncFGTS: 00 nao e base, 11 mensal, 12 13o, 21 aviso previo indenizado):
+//  - saldo de salario e 13o: INSS, IRRF e FGTS (Lei 8.212/91 art. 28; Lei 8.036/90 art. 15);
+//  - aviso previo indenizado: sem INSS (STJ Tema 478, REsp 1.230.957), IRRF isento (indenizacao, Lei 7.713/88 art. 6o V),
+//    FGTS devido (Sumula 305 do TST);
+//  - ferias indenizadas com 1/3: sem INSS (Lei 8.212/91 art. 28, par. 9o, 'd'), IRRF isento (Sumula 386 do STJ), sem FGTS.
 // As de rescisao (RES...) usam as naturezas da Tabela 03 S-1.3: 6000 saldo de salario, 6002 13o proporcional,
 // 6003 aviso previo indenizado, 6006 ferias proporcionais e 6007 ferias vencidas (com o terco constitucional).
 var RUBRICAS_BASE = [
-  { cod: 'SAL001', dsc: 'Salario mensal', nat: '1000', tp: 1, cp: '01', irrf: '11', fgts: '11', pis: '11' },
+  { cod: 'SAL001', dsc: 'Salario mensal', nat: '1000', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
   { cod: 'RESSAL', dsc: 'Saldo de salario na rescisao', nat: '6000', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
   { cod: 'RESAVI', dsc: 'Aviso previo indenizado', nat: '6003', tp: 1, cp: '00', irrf: '79', fgts: '21', pis: '00' },
   { cod: 'RES13P', dsc: '13o salario proporcional na rescisao', nat: '6002', tp: 1, cp: '12', irrf: '12', fgts: '12', pis: '12' },
