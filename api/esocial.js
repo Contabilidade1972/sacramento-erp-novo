@@ -253,25 +253,84 @@ module.exports = async function (req, res) {
         if (cnae.length !== 7) return resp(res, 400, { ok: false, erro: 'Informe o CNAE (7 dígitos) da atividade preponderante.' });
         evs = [{ tipo: 'S-1005', descricao: 'Estabelecimento (matriz)', ev: E.montarS1005({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, cnaePrep: cnae, fap: limpa(b.fap) || null }) }]; // FAP só quando o eSocial não tem o da empresa (ocorrência 1801); se já tem, recusa (1737)
       } else if (qual === 'S-1020') evs = [{ tipo: 'S-1020', descricao: 'Lotação tributária LOT01', ev: E.montarS1020({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: 1, iniValid: ini, codLotacao: 'LOT01', tpLotacao: '01', fpas: limpa(b.fpas) || '515', codTercs: limpa(b.cod_tercs) || '0000' }) }];
-      else if (qual === 'S-1010') evs = E.RUBRICAS_BASE.map(function (r, i) { return { tipo: 'S-1010', descricao: 'Rubrica ' + r.cod, ev: E.montarS1010({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: i + 1, iniValid: ini }, r) }; });
-      else return resp(res, 400, { ok: false, erro: 'Escolha o evento: S-1000, S-1005, S-1010 ou S-1020.' });
+      else if (qual === 'S-1010') {
+        // só as rubricas que ainda não têm recibo no histórico desta empresa
+        const hist = await B.sbFetch('/rest/v1/esocial_envios?cliente_id=eq.' + cid + '&ambiente=eq.producao_restrita&select=eventos,retorno', { service: true });
+        const aceitas = {};
+        (hist || []).forEach(function (h) {
+          const okIds = {}; (((h.retorno || {}).eventos) || []).forEach(function (e) { if (e.nrRecibo) okIds[e.id] = true; });
+          (h.eventos || []).forEach(function (e) { const m = /^Rubrica (\S+)/.exec(e.descricao || ''); if (m && okIds[e.id]) aceitas[m[1]] = true; });
+        });
+        const faltam = E.RUBRICAS_BASE.filter(function (r) { return !aceitas[r.cod]; });
+        if (!faltam.length) return resp(res, 400, { ok: false, erro: 'Todas as rubricas já foram aceitas pelo eSocial nesta empresa.' });
+        evs = faltam.map(function (r, i) { return { tipo: 'S-1010', descricao: 'Rubrica ' + r.cod, ev: E.montarS1010({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, seq: i + 1, iniValid: ini }, r) }; });
+      }
+      else if (qual === 'S-1200' || qual === 'S-1299') {
+        // eventos periódicos do mês (grupo 3): remuneração + pagamentos, ou o fechamento
+        const comp = limpa(b.competencia), dtPg = limpa(b.data_pagamento);
+        if (!/^\d{4}-\d{2}$/.test(comp)) return resp(res, 400, { ok: false, erro: 'Informe a competência (mês) no quadro "Folha do mês".' });
+        if (qual === 'S-1299') {
+          const perPg = /^\d{4}-\d{2}-\d{2}$/.test(dtPg) ? dtPg.slice(0, 7) : comp;
+          evs = [{ tipo: 'S-1299', descricao: 'Fechamento de ' + comp, ev: E.montarS1299({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, perApur: comp, seq: 1, temRemun: true, temPgtos: perPg === comp }) }];
+          if (perPg !== comp) evs.push({ tipo: 'S-1299', descricao: 'Fechamento de ' + perPg + ' (pagamentos)', ev: E.montarS1299({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, perApur: perPg, seq: 2, temRemun: false, temPgtos: true }) });
+          // fechamentos de meses diferentes vão em lotes separados
+          if (evs.length > 1) { const r2 = []; for (const x of evs) r2.push(await enviarLote(3, [x])); return resp(res, 200, resumoLotes(r2)); }
+        } else {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dtPg)) return resp(res, 400, { ok: false, erro: 'Informe a data do pagamento no quadro "Folha do mês".' });
+          const avisos = []; let seq = 1;
+          const nomesMes = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+          const pls = await B.sbFetch('/rest/v1/pro_labore?cliente_id=eq.' + cid + '&competencia_iso=eq.' + comp + '&select=socio_id,nome,cpf,valor_bruto,inss,irrf,liquido', { service: true });
+          if (Array.isArray(pls) && pls.length) {
+            const socs = await B.sbFetch('/rest/v1/socios?cliente_id=eq.' + cid + '&select=id,cpf,data_nascimento', { service: true });
+            const nasc = {}; (socs || []).forEach(function (x) { nasc['id' + x.id] = x.data_nascimento; nasc['cpf' + soDig(x.cpf)] = x.data_nascimento; });
+            const r = E.eventosProLabore({ cnpj: soDig(emp.cnpj), ambiente: 2, quando: quando, competencia: comp, dataPagamento: dtPg, seqInicial: seq,
+              itens: pls.map(function (x) { return { cpf: x.cpf, nome: x.nome, dtNascto: nasc['id' + x.socio_id] || nasc['cpf' + soDig(x.cpf)], bruto: x.valor_bruto, inss: x.inss, irrf: x.irrf, liquido: x.liquido }; }) });
+            r.avisos.forEach(function (a) { avisos.push(a); }); seq += r.eventos.length;
+            r.eventos.forEach(function (x) { evs.push({ tipo: x.rubrica, descricao: x.descricao, ev: { id: x.id, xml: x.xml } }); });
+          }
+          const cps = await B.sbFetch('/rest/v1/folha_competencias?cliente_id=eq.' + cid + '&competencia=eq.' + encodeURIComponent(comp) + '&select=id,calculada_em', { service: true });
+          const cp = Array.isArray(cps) ? cps[0] : null;
+          if (cp && cp.calculada_em) {
+            const itens = await B.sbFetch('/rest/v1/folha_itens?competencia_id=eq.' + cp.id + '&cliente_id=eq.' + cid + '&select=colaborador_id,nome,cpf,liquido,detalhe', { service: true });
+            const ids = (itens || []).map(function (x) { return x.colaborador_id; }).filter(Boolean);
+            const cols = ids.length ? await B.sbFetch('/rest/v1/colaboradores_rh?cliente_id=eq.' + cid + '&id=in.(' + ids.join(',') + ')&select=id,matricula,categoria_esocial', { service: true }) : [];
+            const porId = {}; (cols || []).forEach(function (c) { porId[c.id] = c; });
+            const r = E.eventosDaFolha({ cnpj: soDig(emp.cnpj), ambiente: 2, competencia: comp, dataPagamento: dtPg, codLotacao: 'LOT01',
+              itens: (itens || []).map(function (x) { const c = porId[x.colaborador_id] || {}; return { colaborador_id: x.colaborador_id, nome: x.nome, cpf: x.cpf, liquido: x.liquido, detalhe: x.detalhe || [], matricula: c.matricula, codCateg: c.categoria_esocial }; }) });
+            r.avisos.forEach(function (a) { avisos.push(a); });
+            r.eventos.filter(function (x) { return x.rubrica !== 'S-1299'; }).forEach(function (x) { evs.push({ tipo: x.rubrica, descricao: x.descricao, ev: { id: x.id, xml: x.xml } }); });
+          }
+          if (!evs.length) return resp(res, 400, { ok: false, erro: 'Nada para enviar em ' + comp + ': registre o pró-labore (Folha/RH > Pró-labore) ou calcule a folha do mês.' + (avisos.length ? ' ' + avisos.join(' ') : '') });
+          const res2 = []; for (let i = 0; i < evs.length; i += 50) res2.push(await enviarLote(3, evs.slice(i, i + 50)));
+          const out = resumoLotes(res2); out.avisos = avisos; return resp(res, 200, out);
+        }
+      }
+      else return resp(res, 400, { ok: false, erro: 'Escolha o evento.' });
 
-      let lote;
-      try {
-        lote = E.montarLoteEnvio({ grupo: 1, cnpjEmpregador: soDig(emp.cnpj), cnpjTransmissor: cred.cnpjCert,
-          eventos: evs.map(function (x) { return { id: x.ev.id, xml: E.assinarEvento(x.ev.xml, x.ev.id, cred) }; }) });
-      } catch (e) { return resp(res, 400, { ok: false, erro: msgSegura(e) }); }
-      let r;
-      try { r = await E.postSoap(url.envio, E.ACAO_ENVIO, lote.soap, cred); }
-      catch (e) { return resp(res, 502, { ok: false, erro: 'Não consegui falar com o eSocial: ' + msgSegura(e) }); }
-      const ret = E.lerRetornoEnvio(r.texto);
-      const reg = await B.sbFetch('/rest/v1/esocial_envios', { method: 'POST', service: true, prefer: 'return=representation', body: {
-        cliente_id: cid, ambiente: 'producao_restrita', grupo: 1, protocolo: ret.protocolo, status: ret.ok ? 'enviado' : 'erro',
-        cd_resposta: ret.cdResposta, desc_resposta: ret.descResposta, retorno: ret, criado_por: quem,
-        eventos: evs.map(function (x) { return { tipo: x.tipo, id: x.ev.id, descricao: x.descricao }; }) } });
-      const envio = Array.isArray(reg) ? reg[0] : reg;
-      return resp(res, 200, { ok: ret.ok, envio_id: envio && envio.id, protocolo: ret.protocolo, retorno: ret, http: r.status,
-        erro: ret.ok ? null : ('O eSocial recusou o lote: ' + (ret.descResposta || ('HTTP ' + r.status))) });
+      async function enviarLote(grupo, lista) {
+        let lote;
+        try {
+          lote = E.montarLoteEnvio({ grupo: grupo, cnpjEmpregador: soDig(emp.cnpj), cnpjTransmissor: cred.cnpjCert,
+            eventos: lista.map(function (x) { return { id: x.ev.id, xml: E.assinarEvento(x.ev.xml, x.ev.id, cred) }; }) });
+        } catch (e) { return { ok: false, erro: msgSegura(e) }; }
+        let r;
+        try { r = await E.postSoap(url.envio, E.ACAO_ENVIO, lote.soap, cred); }
+        catch (e) { return { ok: false, erro: 'Não consegui falar com o eSocial: ' + msgSegura(e) }; }
+        const ret = E.lerRetornoEnvio(r.texto);
+        const reg = await B.sbFetch('/rest/v1/esocial_envios', { method: 'POST', service: true, prefer: 'return=representation', body: {
+          cliente_id: cid, ambiente: 'producao_restrita', grupo: grupo, protocolo: ret.protocolo, status: ret.ok ? 'enviado' : 'erro',
+          cd_resposta: ret.cdResposta, desc_resposta: ret.descResposta, retorno: ret, criado_por: quem,
+          eventos: lista.map(function (x) { return { tipo: x.tipo, id: x.ev.id, descricao: x.descricao }; }) } });
+        const envio = Array.isArray(reg) ? reg[0] : reg;
+        return { ok: ret.ok, envio_id: envio && envio.id, protocolo: ret.protocolo, retorno: ret, http: r.status,
+          erro: ret.ok ? null : ('O eSocial recusou o lote: ' + (ret.descResposta || ('HTTP ' + r.status))) };
+      }
+      function resumoLotes(lista) {
+        const ok = lista.every(function (x) { return x.ok; });
+        return { ok: ok, lotes: lista, protocolo: lista.map(function (x) { return x.protocolo; }).filter(Boolean).join(', '),
+          erro: ok ? null : lista.filter(function (x) { return !x.ok; }).map(function (x) { return x.erro; }).join(' | ') };
+      }
+      return resp(res, 200, await enviarLote(1, evs));
     }
     return resp(res, 400, { ok: false, erro: 'Ação desconhecida.' });
   } catch (e) {

@@ -179,3 +179,20 @@ test('S-1005 com FAP passa no XSD', opc, () => {
     assert.match(r.xml, /<dadosEstab><cnaePrep>7210000<\/cnaePrep><aliqGilrat><fap>1.0000<\/fap><\/aliqGilrat><\/dadosEstab>/);
     assert.throws(() => E.montarS1005({ cnpj: CNPJ, iniValid: '2025-07', cnaePrep: '7210000', fap: '3' }), /FAP/);
 });
+
+test('pró-labore de sócio: S-1200 (categoria 723, infoComplem, sem matrícula) e S-1210 passam no XSD', opc, () => {
+    const r = E.eventosProLabore({ cnpj: CNPJ, ambiente: 2, competencia: '2026-11', dataPagamento: '2026-12-05',
+        itens: [{ cpf: T.cpf, nome: 'SOCIO TESTE', dtNascto: '1980-05-10', bruto: 5000, inss: 550, irrf: 0, liquido: 4450 },
+                { cpf: '11144477735', nome: 'SEM NASCIMENTO', bruto: 1000, inss: 110, irrf: 0, liquido: 890 }] });
+    assert.equal(r.eventos.length, 2);
+    assert.ok(r.avisos.some((a) => /data de nascimento/.test(a)));
+    const s1200 = r.eventos[0], s1210 = r.eventos[1];
+    valida('evtRemun', s1200); valida('evtPgtos', s1210);
+    assert.match(s1200.xml, /<infoComplem><nmTrab>SOCIO TESTE<\/nmTrab><dtNascto>1980-05-10<\/dtNascto><\/infoComplem><\/ideTrabalhador>/);
+    assert.match(s1200.xml, /<codCateg>723<\/codCateg>/);
+    assert.ok(!/<matricula>/.test(s1200.xml));
+    assert.match(s1200.xml, /<codRubr>PROLAB<\/codRubr><ideTabRubr>TAB01<\/ideTabRubr><vrRubr>5000.00/);
+    assert.ok(!/<codRubr>IRRF01/.test(s1200.xml));
+    const pl = E.RUBRICAS_BASE.find((x) => x.cod === 'PROLAB');
+    assert.deepEqual([pl.nat, pl.cp, pl.irrf, pl.fgts], ['3508', '11', '11', '00']);
+});

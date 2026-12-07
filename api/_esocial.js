@@ -75,6 +75,8 @@ function montarS1000(dados) {
 // 6003 aviso previo indenizado, 6006 ferias proporcionais e 6007 ferias vencidas (com o terco constitucional).
 var RUBRICAS_BASE = [
   { cod: 'SAL001', dsc: 'Salario mensal', nat: '1000', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
+  // Tabela 03, natureza 3508: retiradas (pro-labore) de proprietarios ou socios. Contribuinte individual (categoria 723): INSS e IRRF mensais, sem FGTS.
+  { cod: 'PROLAB', dsc: 'Pro-labore de socio', nat: '3508', tp: 1, cp: '11', irrf: '11', fgts: '00', pis: '00' },
   { cod: 'RESSAL', dsc: 'Saldo de salario na rescisao', nat: '6000', tp: 1, cp: '11', irrf: '11', fgts: '11', pis: '11' },
   { cod: 'RESAVI', dsc: 'Aviso previo indenizado', nat: '6003', tp: 1, cp: '00', irrf: '79', fgts: '21', pis: '00' },
   { cod: 'RES13P', dsc: '13o salario proporcional na rescisao', nat: '6002', tp: 1, cp: '12', irrf: '12', fgts: '12', pis: '12' },
@@ -221,10 +223,16 @@ function montarS1200(dados) {
   var x = '<?xml version="1.0" encoding="UTF-8"?><eSocial xmlns="' + NS_S1200 + '"><evtRemun Id="' + id + '">';
   x += '<ideEvento>' + tag('indRetif', 1) + tag('indApuracao', 1) + tag('perApur', dados.perApur) + tag('tpAmb', amb) + tag('procEmi', 1) + tag('verProc', 'SacramentoERP-1.0') + '</ideEvento>';
   x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
-  x += '<ideTrabalhador>' + tag('cpfTrab', so(dados.cpf)) + '</ideTrabalhador>';
+  x += '<ideTrabalhador>' + tag('cpfTrab', so(dados.cpf));
+  // infoComplem: obrigatório quando o trabalhador não tem S-2200/S-2300 (ex.: sócio com pró-labore, categoria 723)
+  if (dados.infoComplem) {
+    if (!dados.infoComplem.nome || !/^\d{4}-\d{2}-\d{2}$/.test(dados.infoComplem.dtNascto || '')) throw new Error('Nome e data de nascimento sao obrigatorios para ' + so(dados.cpf) + ' (sem cadastro no eSocial).');
+    x += '<infoComplem>' + tag('nmTrab', String(dados.infoComplem.nome).slice(0, 70)) + tag('dtNascto', dados.infoComplem.dtNascto) + '</infoComplem>';
+  }
+  x += '</ideTrabalhador>';
   x += '<dmDev>' + tag('ideDmDev', dados.ideDmDev || 'DM001') + tag('codCateg', dados.codCateg || '101');
   x += '<infoPerApur><ideEstabLot>' + tag('tpInsc', 1) + tag('nrInsc', cnpj) + tag('codLotacao', dados.codLotacao || 'LOT01');
-  x += '<remunPerApur>' + tag('matricula', dados.matricula);
+  x += '<remunPerApur>' + (dados.matricula ? tag('matricula', dados.matricula) : '');
   (dados.itens || []).forEach(function (it) {
     x += '<itensRemun>' + tag('codRubr', it.cod) + tag('ideTabRubr', 'TAB01') + tag('vrRubr', Number(it.valor).toFixed(2)) + '</itensRemun>';
   });
@@ -410,6 +418,34 @@ function eventosDaFolha(folha) {
   return { eventos: eventos, avisos: avisos };
 }
 
+// Pró-labore dos sócios (categoria 723, sem S-2300): S-1200 + S-1210 por sócio. O S-1299 vai em lote separado (depois de processados).
+// p = { cnpj, ambiente, competencia 'AAAA-MM', dataPagamento 'AAAA-MM-DD', itens: [{ cpf, nome, dtNascto, bruto, inss, irrf, liquido }] }
+function eventosProLabore(p) {
+  var comp = p.competencia, dtPg = p.dataPagamento, perPg = String(dtPg || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(comp || '')) throw new Error('Competencia invalida.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dtPg || '')) throw new Error('Informe a data do pagamento do pro-labore.');
+  if (perPg < comp) throw new Error('O pagamento nao pode ser antes da competencia.');
+  var eventos = [], avisos = [], seq = p.seqInicial || 1;
+  (p.itens || []).forEach(function (it, i) {
+    var cpf = so(it.cpf);
+    if (cpf.length !== 11) { avisos.push((it.nome || 'Socio') + ': sem CPF valido, fica fora do eSocial.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(it.dtNascto || '')) { avisos.push((it.nome || cpf) + ': cadastre a data de nascimento em Socios (o eSocial exige).'); return; }
+    var dm = 'PL' + comp.replace('-', '') + String(i + 1).padStart(3, '0');
+    var itens = [{ cod: 'PROLAB', valor: Number(it.bruto) }];
+    if (Number(it.inss) > 0) itens.push({ cod: 'INSS01', valor: Number(it.inss) });
+    if (Number(it.irrf) > 0) itens.push({ cod: 'IRRF01', valor: Number(it.irrf) });
+    var r = montarS1200({ cnpj: p.cnpj, ambiente: p.ambiente, quando: p.quando, perApur: comp, seq: seq++, cpf: cpf, codCateg: '723', codLotacao: p.codLotacao || 'LOT01',
+      ideDmDev: dm, itens: itens, infoComplem: { nome: it.nome, dtNascto: it.dtNascto } });
+    eventos.push({ rubrica: 'S-1200', descricao: 'Pro-labore ' + comp + ' - ' + (it.nome || cpf), id: r.id, xml: r.xml });
+    if (Number(it.liquido) > 0) {
+      var pg = montarS1210({ cnpj: p.cnpj, ambiente: p.ambiente, quando: p.quando, perApur: perPg, seq: seq++, cpf: cpf,
+        pagamentos: [{ dtPgto: dtPg, tpPgto: 1, perRef: comp, ideDmDev: dm, vrLiq: Number(it.liquido) }] });
+      eventos.push({ rubrica: 'S-1210', descricao: 'Pagamento do pro-labore em ' + dtPg + ' - ' + (it.nome || cpf), id: pg.id, xml: pg.xml });
+    }
+  });
+  return { eventos: eventos, avisos: avisos };
+}
+
 function certBase64(certPem) { return String(certPem || '').replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, ''); }
 function assinarEvento(xml, id, cred) {
   var sig = new SignedXml({
@@ -555,4 +591,4 @@ function postSoap(url, acao, soap, cred) {
   });
 }
 
-module.exports = { WS: WS, montarLoteEnvio: montarLoteEnvio, montarConsultaLote: montarConsultaLote, lerRetornoEnvio: lerRetornoEnvio, lerRetornoConsulta: lerRetornoConsulta, postSoap: postSoap, grupoDoEvento: grupoDoEvento, ACAO_ENVIO: ACAO_ENVIO, ACAO_CONS: ACAO_CONS, eventoDaRescisao: eventoDaRescisao, eventosDaFolha: eventosDaFolha, RUBRICA_FOLHA: RUBRICA_FOLHA, montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
+module.exports = { eventosProLabore: eventosProLabore, WS: WS, montarLoteEnvio: montarLoteEnvio, montarConsultaLote: montarConsultaLote, lerRetornoEnvio: lerRetornoEnvio, lerRetornoConsulta: lerRetornoConsulta, postSoap: postSoap, grupoDoEvento: grupoDoEvento, ACAO_ENVIO: ACAO_ENVIO, ACAO_CONS: ACAO_CONS, eventoDaRescisao: eventoDaRescisao, eventosDaFolha: eventosDaFolha, RUBRICA_FOLHA: RUBRICA_FOLHA, montarS1210: montarS1210, montarS1299: montarS1299, montarS2299: montarS2299, MOTIVO_DESLIG: MOTIVO_DESLIG, RUBRICA_RESC: RUBRICA_RESC, montarS1005: montarS1005, montarS1020: montarS1020, montarS1000: montarS1000, montarS1010: montarS1010, montarS2200: montarS2200, montarS2300: montarS2300, montarS1200: montarS1200, jornadaVigente: jornadaVigente, TESTE_TRABALHADOR: TESTE_TRABALHADOR, RUBRICAS_BASE: RUBRICAS_BASE, assinarEvento: assinarEvento, idEvento: idEvento };
