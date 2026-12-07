@@ -32,10 +32,22 @@ async function baixarCofre(path) {
   return Buffer.from(await r.arrayBuffer());
 }
 // Abre o A1 do cofre com a senha digitada agora (a senha nunca é gravada) e confere se é da empresa.
+function aadSenha(certId, cid) { return 'cert-senha:' + certId + ':' + cid; }
+async function guardarSenha(cid, certId, senha, quem) {
+  await B.sbFetch('/rest/v1/certificados_senhas?on_conflict=certificado_id', { method: 'POST', service: true, prefer: 'resolution=merge-duplicates',
+    body: { certificado_id: certId, cliente_id: cid, senha_cifrada: B.cifrar(senha, aadSenha(certId, cid)), guardada_por: quem, guardada_em: new Date().toISOString() } });
+}
 async function abrirCertificado(cid, certificadoId, senha, cnpjEmpresa) {
   const certId = parseInt(certificadoId, 10);
   if (!certId) throw new Error('Escolha o certificado.');
-  if (!senha) throw new Error('Digite a senha do certificado.');
+  let guardada = false;
+  if (!senha) {
+    // sem senha digitada: usa a guardada (criptografada) deste certificado, se houver
+    const gs = await B.sbFetch('/rest/v1/certificados_senhas?certificado_id=eq.' + certId + '&cliente_id=eq.' + cid + '&select=senha_cifrada', { service: true });
+    const g = Array.isArray(gs) ? gs[0] : null;
+    if (!g) throw new Error('Digite a senha do certificado (ou guarde a senha dele uma vez).');
+    try { senha = B.decifrar(g.senha_cifrada, aadSenha(certId, cid)); guardada = true; } catch (e) { throw new Error('Não consegui abrir a senha guardada. Digite a senha de novo e guarde outra vez.'); }
+  }
   const cr = await B.sbFetch('/rest/v1/certificados_digitais?id=eq.' + certId + '&cliente_id=eq.' + cid + '&select=id,tipo,status,validade_fim,pfx_path', { service: true });
   const cert = Array.isArray(cr) ? cr[0] : null;
   if (!cert || !cert.pfx_path) throw new Error('Esse certificado não está guardado no cofre.');
@@ -43,10 +55,10 @@ async function abrirCertificado(cid, certificadoId, senha, cnpjEmpresa) {
   if (cert.validade_fim && new Date(cert.validade_fim + 'T23:59:59') < new Date()) throw new Error('Certificado vencido.');
   const pfx = await baixarCofre(cert.pfx_path);
   let aberto;
-  try { aberto = N.abrirPfx(pfx, senha); } catch (e) { throw new Error('Não consegui abrir o certificado. Confira a senha.'); }
+  try { aberto = N.abrirPfx(pfx, senha); } catch (e) { throw new Error(guardada ? 'A senha guardada não abre mais este certificado. Digite a senha e guarde de novo.' : 'Não consegui abrir o certificado. Confira a senha.'); }
   const cn = (aberto.cert.subject.getField('CN') || {}).value || ''; const m = cn.match(/:(\d{14})$/);
   if (!m || m[1].slice(0, 8) !== soDig(cnpjEmpresa).slice(0, 8)) throw new Error('O certificado não é desta empresa. Envio bloqueado por segurança.');
-  return { keyPem: aberto.keyPem, certPem: aberto.certPem, cnpjCert: m[1] };
+  return { keyPem: aberto.keyPem, certPem: aberto.certPem, cnpjCert: m[1], certId: certId, senhaGuardada: guardada, _senha: senha };
 }
 
 
@@ -160,6 +172,16 @@ module.exports = async function (req, res) {
       });
       return resp(res, 200, { ok: true, ambiente: 'producao_restrita', razao_social: emp.razao_social, eventos: eventos, avisos: avisos });
     }
+    if (acao === 'senhas_guardadas') {
+      const gs = await B.sbFetch('/rest/v1/certificados_senhas?cliente_id=eq.' + cid + '&select=certificado_id,guardada_por,guardada_em', { service: true });
+      return resp(res, 200, { ok: true, guardadas: Array.isArray(gs) ? gs : [] });
+    }
+    if (acao === 'esquecer_senha') {
+      const certId = parseInt(b.certificado_id, 10);
+      if (!certId) return resp(res, 400, { ok: false, erro: 'Escolha o certificado.' });
+      await B.sbFetch('/rest/v1/certificados_senhas?certificado_id=eq.' + certId + '&cliente_id=eq.' + cid, { method: 'DELETE', service: true });
+      return resp(res, 200, { ok: true });
+    }
     if (acao === 'enviar_restrita' || acao === 'consultar_restrita') {
       // Envio REAL ao ambiente de TESTES do eSocial (produção restrita: sem efeito legal). Produção fica para depois.
       const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura,cnae_principal', { service: true });
@@ -169,6 +191,9 @@ module.exports = async function (req, res) {
       try { cred = await abrirCertificado(cid, b.certificado_id, String(b.senha == null ? '' : b.senha), emp.cnpj); }
       catch (e) { return resp(res, 400, { ok: false, erro: msgSegura(e) }); }
       const quem = await B.emailDoToken(token);
+      // senha digitada + pedido de guardar: só grava depois de a senha abrir o certificado e ele ser desta empresa
+      if (b.guardar_senha === true && !cred.senhaGuardada) await guardarSenha(cid, cred.certId, cred._senha, quem);
+      delete cred._senha;
       const url = E.WS.producao_restrita;
 
       if (acao === 'consultar_restrita') {

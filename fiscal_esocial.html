@@ -193,10 +193,10 @@
 </div>
 <div style="background:#fff;border:2px solid #7c3aed;border-radius:12px;padding:16px;margin-bottom:16px">
 <h3 style="margin:0 0 4px"><i class="fas fa-paper-plane"></i> Enviar ao ambiente de testes do eSocial</h3>
-<p style="color:#64748b;margin:0 0 10px;font-size:13px">Transmite os eventos de tabela da empresa à <b>produção restrita</b>, o ambiente oficial de testes do governo (sem efeito legal), assinados com o certificado A1 do cofre. A senha do certificado é digitada na hora, vai só para esta transmissão e <b>não fica guardada</b>. Envie nesta ordem: S-1000, S-1005, S-1020 e S-1010.</p>
+<p style="color:#64748b;margin:0 0 10px;font-size:13px">Transmite os eventos de tabela da empresa à <b>produção restrita</b>, o ambiente oficial de testes do governo (sem efeito legal), assinados com o certificado A1 do cofre. A senha do certificado A1 é digitada uma vez: se marcar "Guardar a senha", ela fica <b>criptografada no servidor</b> (ninguém consegue lê-la pela tela ou pelo banco) e os próximos envios não pedem de novo, como nos sistemas contábeis. Pode apagá-la a qualquer momento em "Esquecer senha". Envie nesta ordem: S-1000, S-1005, S-1020 e S-1010.</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:13px;color:#475569">
 <label>Certificado A1<br><select id="tCert" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></select></label>
-<label>Senha do certificado<br><input type="password" id="tSenha" autocomplete="new-password" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></label>
+<label>Senha do certificado<br><input type="password" id="tSenha" autocomplete="new-password" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"><span id="tSenhaInfo" style="display:block;font-size:12px;margin-top:4px"></span><span style="display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px"><input type="checkbox" id="tGuardar" checked> Guardar a senha (criptografada) para não pedir de novo</span></label>
 <label>Evento<br><select id="tEvento" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"><option value="S-1000">S-1000 — Empregador</option><option value="S-1005">S-1005 — Estabelecimento</option><option value="S-1020">S-1020 — Lotação tributária</option><option value="S-1010">S-1010 — Rubricas (todas)</option></select></label>
 <label>Início da validade<br><input type="month" id="tIni" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:8px"></label>
 <label>FAP (S-1005)<br><input type="text" id="tFap" value="1,0000" maxlength="6" title="Fator Acidentário de Prevenção do ano, consultado no FAPWeb. 1,0000 quando a Previdência não calculou." style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px"></label>
@@ -310,6 +310,14 @@ document.getElementById('btnPreviaResc').onclick=previaFolha;
 var ENV={certs:[]};
 async function tokenAtual(){ var s=await sb.auth.getSession(); var tk=s&&s.data&&s.data.session&&s.data.session.access_token; if(!tk) throw new Error('Sessão expirada. Entre novamente.'); return tk; }
 async function apiEsocial(corpo){ var tk=await tokenAtual(); var r=await fetch('/api/esocial',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify(corpo)}); var j=null; try{ j=await r.json(); }catch(e){} if(!j) throw new Error('Erro '+r.status); return j; }
+ENV.guardadas={};
+async function atualizarSenhaInfo(){
+  try{ var j=await apiEsocial({acao:'senhas_guardadas',cliente_id:window.clienteIdAtual()}); ENV.guardadas={}; (j.guardadas||[]).forEach(function(g){ ENV.guardadas[g.certificado_id]=g; }); }catch(e){ ENV.guardadas={}; }
+  var id=document.getElementById('tCert').value, g=ENV.guardadas[id], el=document.getElementById('tSenhaInfo');
+  if(g){ el.innerHTML='<b style="color:#059669">✓ Senha guardada</b> em '+new Date(g.guardada_em).toLocaleDateString('pt-BR')+' — pode deixar em branco. <a href="#" id="lnkEsquecer" style="color:#dc2626">Esquecer senha</a>'; document.getElementById('tSenha').placeholder='(senha guardada)';
+    document.getElementById('lnkEsquecer').onclick=async function(ev){ ev.preventDefault(); if(!confirm('Apagar a senha guardada deste certificado? Os próximos envios vão pedir a senha.')) return; await apiEsocial({acao:'esquecer_senha',cliente_id:window.clienteIdAtual(),certificado_id:id}); await atualizarSenhaInfo(); }; }
+  else { el.innerHTML='<span style="color:#64748b">Senha não guardada.</span>'; document.getElementById('tSenha').placeholder=''; }
+}
 async function carregarEnvio(){
   var cid=window.clienteIdAtual();
   try{
@@ -319,6 +327,8 @@ async function carregarEnvio(){
   var sel=document.getElementById('tCert');
   sel.innerHTML=ENV.certs.length? ENV.certs.map(function(c){ return '<option value="'+c.id+'">'+esc((c.nome_titular||'Certificado A1')+' — válido até '+String(c.validade_fim||'').split('-').reverse().join('/'))+'</option>'; }).join('') : '<option value="">Nenhum A1 no cofre desta empresa</option>';
   try{ var re=await sb.from('clientes_contratantes').select('data_abertura,cnae_principal').eq('id',cid).single(); if(re.data){ if(re.data.data_abertura && !document.getElementById('tIni').value) document.getElementById('tIni').value=String(re.data.data_abertura).slice(0,7); if(re.data.cnae_principal && !document.getElementById('tCnae').value) document.getElementById('tCnae').value=String(re.data.cnae_principal).replace(/\D/g,''); } }catch(e){}
+  document.getElementById('tCert').onchange=atualizarSenhaInfo;
+  await atualizarSenhaInfo();
   await listarEnvios();
 }
 async function listarEnvios(){
@@ -338,18 +348,18 @@ async function enviarTeste(){
   var m=document.getElementById('msgEnvio'), btn=document.getElementById('btnEnviarTeste');
   var ev=document.getElementById('tEvento').value, senha=document.getElementById('tSenha').value;
   if(!document.getElementById('tCert').value){ m.textContent='Esta empresa não tem certificado A1 no cofre.'; return; }
-  if(!senha){ m.textContent='Digite a senha do certificado.'; return; }
+  if(!senha && !ENV.guardadas[document.getElementById('tCert').value]){ m.textContent='Digite a senha do certificado.'; return; }
   if(!confirm('Enviar '+ev+' ao AMBIENTE DE TESTES do eSocial (produção restrita, sem efeito legal)?')) return;
   btn.disabled=true; m.textContent='Enviando...';
   try{
-    var j=await apiEsocial({acao:'enviar_restrita',cliente_id:window.clienteIdAtual(),certificado_id:document.getElementById('tCert').value,senha:senha,evento:ev,ini_valid:document.getElementById('tIni').value,cnae:document.getElementById('tCnae').value,fap:document.getElementById('tFap').value,class_trib:document.getElementById('classTrib').value});
+    var j=await apiEsocial({acao:'enviar_restrita',cliente_id:window.clienteIdAtual(),certificado_id:document.getElementById('tCert').value,senha:senha,guardar_senha:document.getElementById('tGuardar').checked,evento:ev,ini_valid:document.getElementById('tIni').value,cnae:document.getElementById('tCnae').value,fap:document.getElementById('tFap').value,class_trib:document.getElementById('classTrib').value});
     m.textContent = j.ok ? 'Lote recebido pelo eSocial. Protocolo '+j.protocolo+'. Aguarde alguns segundos e clique em "Consultar resultado".' : ('Erro: '+(j.erro||'falha no envio'));
   }catch(e){ m.textContent='Erro: '+e.message; }
-  btn.disabled=false; await listarEnvios();
+  btn.disabled=false; document.getElementById('tSenha').value=''; await atualizarSenhaInfo(); await listarEnvios();
 }
 async function consultarEnvio(id){
   var m=document.getElementById('msgEnvio'), senha=document.getElementById('tSenha').value;
-  if(!senha){ m.textContent='Digite a senha do certificado para consultar.'; return; }
+  if(!senha && !ENV.guardadas[document.getElementById('tCert').value]){ m.textContent='Digite a senha do certificado para consultar.'; return; }
   m.textContent='Consultando...';
   try{ var j=await apiEsocial({acao:'consultar_restrita',cliente_id:window.clienteIdAtual(),certificado_id:document.getElementById('tCert').value,senha:senha,envio_id:id});
     m.textContent = !j.ok ? ('Erro: '+(j.erro||'falha')) : (j.status==='enviado' ? 'O eSocial ainda está processando. Tente de novo em instantes.' : (j.status==='processado' ? 'Processado com sucesso.' : 'Processado com erro: veja as ocorrências na lista.'));
