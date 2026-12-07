@@ -2175,6 +2175,17 @@ function calcular13(){
     ultimoDemo['13'] = { nome: nomeFuncF('f13'), ano: ano, linhas: linhas, total: total, fgts: fgts, rem: rem, avos: avos };
     toast('13º calculado (regras de '+P26.ano+'). Conferir com a contabilidade.','info');
 }
+function inicioFeriasVedado(iniISO){
+    var p=iniISO.split('-').map(Number);
+    for(var i=1;i<=2;i++){
+        var d=new Date(p[0],p[1]-1,p[2]+i), iso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+        var dia=d.getDate()+'/'+String(d.getMonth()+1).padStart(2,'0');
+        if(feriadosNacionais(d.getFullYear()).indexOf(iso)>=0) return dia+' é feriado nacional';
+        if(d.getDay()===0) return dia+' é domingo (repouso semanal)';
+        if(d.getDay()===6 && iso>='2026-12-17') return dia+' é sábado, 2º repouso semanal (EC 141/2026)';
+    }
+    return '';
+}
 function calcularFerias(){
     var ini=document.getElementById('fer_inicio').value;
     var dias=parseInt(document.getElementById('fer_dias').value,10)||0, ab=parseInt(document.getElementById('fer_abono').value,10)||0;
@@ -2188,6 +2199,10 @@ function calcularFerias(){
     if(dias<5||dias>30){ toast('Os dias de férias gozadas devem ficar entre 5 e 30.','error'); return; }
     if(ab<0||ab>10){ toast('O abono pecuniário permite vender no máximo 10 dias (1/3 de 30).','error'); return; }
     if(dias+ab>30){ toast('Dias gozados + dias vendidos não podem passar de 30.','error'); return; }
+    /* CLT art. 134, § 3º: é vedado o início das férias no período de dois dias que antecede feriado ou dia de repouso
+       semanal remunerado (domingo; a partir de 17/12/2026 também o sábado, 2º repouso da EC 141/2026). */
+    var bloqueio = inicioFeriasVedado(ini);
+    if(bloqueio){ toast('Início de férias proibido em '+ini.split('-').reverse().join('/')+': '+bloqueio+' (CLT art. 134, § 3º). Escolha outra data.','error'); return; }
     var rem=r2(sal+media), vd=rem/30;
     var ferias=r2(vd*dias), terco=r2(ferias/3), abono=r2(vd*ab), tercoAb=r2(abono/3);
     var trib=r2(ferias+terco);
