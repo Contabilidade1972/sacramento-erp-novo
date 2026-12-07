@@ -249,6 +249,10 @@
                         <option value="">Carregando...</option>
                     </select>
                 </div>
+                <div>
+                    <label><i class="fas fa-calendar-day" style="color:var(--primary)"></i> Vencimento do título *</label>
+                    <input type="date" id="modal_vencimento_receber" class="form-control">
+                </div>
             </div>
             <h4 style="font-size:12px; margin:16px 0 8px; color:var(--secondary); text-transform:uppercase;">3. Dados tributários e complementares (para o espelho)</h4>
             <div class="form-grid">
@@ -320,7 +324,7 @@
 
     <div class="aviso-fiscal">
         <i class="fas fa-circle-info" style="margin-top:2px;"></i>
-        <div>Esta tela gera a <strong>fatura comercial</strong> e a <strong>pré-nota</strong> (sem valor fiscal). A emissão oficial de NFS-e (Emissor Nacional) ou NF-e (SEFAZ) é feita no emissor oficial ou por provedor autorizado. A integração direta está em planejamento.</div>
+        <div>Esta tela gera a <strong>fatura comercial</strong> e a <strong>pré-nota</strong> (sem valor fiscal). A emissão oficial de NFS-e (Emissor Nacional) ou NF-e (SEFAZ) é feita no emissor oficial ou por provedor autorizado. A integração direta está em planejamento.<br>As faturas nascem em <a href="orcamentos.html"><strong>Orçamentos</strong></a>: cadastre o orçamento e clique em "Gerar Fatura".</div>
     </div>
 
     <div class="card">
@@ -607,6 +611,8 @@ window.abrirComplementoFiscal = function(id, valorBase) {
     document.getElementById('base_calculo_atual').value = valorBase;
     document.getElementById('display_base_calculo').innerText = `R$ ${Number(valorBase).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
     sugerirCFOP();
+    const elVenc = document.getElementById('modal_vencimento_receber');
+    if (elVenc) elVenc.value = (fAtual && fAtual.vencimento) ? String(fAtual.vencimento).slice(0,10) : new Date().toISOString().split('T')[0];
     document.getElementById('modalFiscal').style.display = 'flex';
 }
 
@@ -621,6 +627,8 @@ window.gerarPreNota = async function() {
     }
     let faturaAlvo = faturasCache.find(x => x.id == id);
     if (!faturaAlvo) { toast("Fatura não encontrada. Atualize a página.", "error"); return; }
+    const vencEscolhido = (document.getElementById('modal_vencimento_receber') || {}).value;
+    if (!vencEscolhido) { toast("Informe o vencimento do título.", "error"); return; }
     gerandoPreNota = true;
     const btn = document.getElementById('btnGerarPreNota');
     if (btn) btn.disabled = true;
@@ -643,7 +651,7 @@ window.gerarPreNota = async function() {
             cliente_nome: faturaAlvo.cliente_nome || 'Cliente',
             cpf_cnpj_cliente: faturaAlvo.cliente_cnpj || '',
             valor: Number(faturaAlvo.valor || 0),
-            vencimento: hoje,
+            vencimento: vencEscolhido || hoje,
             descricao: `Receita Ref. Fatura #${id} - ${baseDesc}`,
             centro_custo: faturaAlvo.centro_custo || 'Não informado',
             conta_contabil: contaContabil,
