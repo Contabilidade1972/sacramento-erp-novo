@@ -4,7 +4,7 @@
    - Só guarda os ícones do aplicativo.
    - Tudo o mais vai sempre direto para a internet (dados sempre atualizados).
    - Se a internet cair, mostra um aviso simples em vez de uma tela de erro. */
-const VERSAO = 'sacramento-erp-v1';
+const VERSAO = 'sacramento-erp-v2';
 const ARQUIVOS = ['/icon-192.png', '/icon-512_1.png', '/icon-maskable-512_1.png'];
 
 self.addEventListener('install', (e) => {
@@ -42,4 +42,21 @@ self.addEventListener('fetch', (e) => {
       ))
     );
   }
+});
+
+/* Notificações (avisos do Sacramento ERP). O conteúdo vem do servidor do sistema; nada fica guardado aqui. */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { titulo: 'Sacramento ERP', texto: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Sacramento ERP', {
+    body: d.texto || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || undefined, data: { url: d.url || '/index.html' }, lang: 'pt-BR'
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const alvo = new URL((e.notification.data && e.notification.data.url) || '/index.html', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
+    for (const c of lista) { if (c.url.startsWith(self.location.origin) && 'focus' in c) { c.navigate(alvo); return c.focus(); } }
+    return self.clients.openWindow(alvo);
+  }));
 });
