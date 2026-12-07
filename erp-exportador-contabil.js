@@ -1053,8 +1053,10 @@
     }
 
     // ---------- Ligação dos títulos do financeiro às notas ----------
-    // O título do ERP não tem ligação com a nota (só o texto "Descrição / Nota Fiscal / Contrato"). Regras:
-    //  1. liga pelo CPF/CNPJ e pelo valor da parcela, com tolerância de centavos;
+    // Regras:
+    //  0. se o título traz o número da nota (nota_numero) e, opcionalmente, a parcela (nota_parcela), liga por eles,
+    //     conferindo CPF/CNPJ e valor; se não bater, vira pendência (nunca cai na regra 1);
+    //  1. sem número da nota, liga pelo CPF/CNPJ e pelo valor da parcela, com tolerância de centavos;
     //  2. o número da nota na descrição só serve para desempatar;
     //  3. o que não casar com segurança vira pendência para o escritório revisar e nunca entra no arquivo.
     // titulos: [{ id, tipo: 'pagar'|'receber', cnpj, vencimento, data_pagamento, valor, juros, multa, desconto, descricao, baixar }]
@@ -1086,11 +1088,24 @@
         function ligar(x, n, slot, crit) { vinculos.push({ titulo: x.t, nota: n, slot: slot, criterio: crit }); }
         var ts = (titulos || []).map(function (t, i) {
             return { t: t, i: i, cnpj: soDig(t.cnpj), valor: arred(num(t.valor), 2), venc: iso(t.vencimento), dir: t.tipo === 'pagar' ? 'entrada' : 'saida',
-                baixar: t.baixar !== undefined ? !!t.baixar : !!t.data_pagamento };
+                baixar: t.baixar !== undefined ? !!t.baixar : !!t.data_pagamento,
+                notaNum: soDig(t.nota_numero).replace(/^0+/, ''), parcela: soDig(t.nota_parcela).replace(/^0+/, '') };
         });
         // Passo 1: notas possíveis pelo CPF/CNPJ e pelo valor; empate desfeito só pelo número citado na descrição.
         ts.forEach(function (x) {
             var mesmas = x.cnpj ? notas.filter(function (n) { return n.cnpj === x.cnpj && n.direcao === x.dir; }) : [];
+            if (x.notaNum) {
+                // Regra 0: o título diz qual é a nota.
+                var daNota = notas.filter(function (n) { return n.direcao === x.dir && soDig(n.numero).replace(/^0+/, '') === x.notaNum; });
+                if (x.cnpj) daNota = daNota.filter(function (n) { return n.cnpj === x.cnpj; });
+                if (!daNota.length) { if (x.baixar) pendente(x, 'A nota ' + x.notaNum + ' informada no título não está no período consultado' + (x.cnpj ? ' para este CPF/CNPJ' : '') + '.', mesmas); return; }
+                if (daNota.length > 1) { pendente(x, 'Há mais de uma nota com o número ' + x.notaNum + (x.cnpj ? '' : '; informe o CPF/CNPJ no título') + '.', daNota); return; }
+                if (!cabeValor(daNota[0], x.valor)) { if (x.baixar) pendente(x, 'O valor do título não bate com nenhuma parcela da ' + rotuloNota(daNota[0]) + ' informada nele.', daNota); return; }
+                x.crit = 'Nota informada no título' + (x.parcela ? ' (parcela ' + x.parcela + ')' : '');
+                var kn = chaveNota(daNota[0]);
+                (grupos[kn] = grupos[kn] || { n: daNota[0], xs: [] }).xs.push(x);
+                return;
+            }
             if (!mesmas.length) { if (x.baixar) pendente(x, 'Nenhuma nota deste CPF/CNPJ no período consultado.'); return; }
             var cand = mesmas.filter(function (n) { return cabeValor(n, x.valor); });
             if (!cand.length) { if (x.baixar) pendente(x, 'O valor não bate com nenhuma parcela das notas deste CPF/CNPJ.', mesmas); return; }
@@ -1144,6 +1159,11 @@
             function compat(x) { return livres.filter(function (j) { return perto(x.valor, n.dups[j].valor); }); }
             function escolha(x) {
                 var c = compat(x);
+                if (x.parcela) {
+                    // Parcela informada no título: só ela serve.
+                    var pi = c.filter(function (j) { return soDig(n.dups[j].parcela).replace(/^0+/, '') === x.parcela; });
+                    return pi.length === 1 ? pi[0] : -1;
+                }
                 if (c.length === 1) return c[0];
                 var ex = c.filter(function (j) { return n.dups[j].vencimento === x.venc; });
                 return ex.length === 1 ? ex[0] : -1;
