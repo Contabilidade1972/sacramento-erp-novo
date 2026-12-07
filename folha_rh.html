@@ -1683,10 +1683,13 @@ function calcularRescisao(c, p){
   /* 13º: avos até o desligamento e, à parte, os avos ganhos com a projeção do aviso prévio indenizado
      (rubrica própria no eSocial, natureza 6001: INSS e IRRF de 13º e FGTS do aviso - STJ Tema 1170).
      Se a projeção passa para o ano seguinte, os avos do ano novo também entram como 13º do aviso. */
-  var avos13Des = (motivo==='justa') ? 0 : rAvos13(adm, des), avos13Aviso = 0;
+  var avos13Des = (motivo==='justa') ? 0 : rAvos13(adm, des), avos13Aviso = 0, avos13AnoSeguinte = 0;
   if(motivo!=='justa' && avisoIndenizado){
     if(proj.getFullYear()===des.getFullYear()) avos13Aviso = Math.max(0, rAvos13(adm, proj) - avos13Des);
-    else avos13Aviso = Math.max(0, rAvos13(adm, new Date(des.getFullYear(),11,31)) - avos13Des) + rAvos13(new Date(proj.getFullYear(),0,1), proj);
+    else {
+      avos13AnoSeguinte = rAvos13(new Date(proj.getFullYear(),0,1), proj);
+      avos13Aviso = Math.max(0, rAvos13(adm, new Date(des.getFullYear(),11,31)) - avos13Des) + avos13AnoSeguinte;
+    }
   }
   var avosD = avos13Des + avos13Aviso;
   var v13Aviso = r2(rem/12*avos13Aviso);
@@ -1700,7 +1703,14 @@ function calcularRescisao(c, p){
 
   // tributos
   var inssS = inssProgressivo(saldo), irS = irrfMensal(saldo, inssS, dep);
-  var inss13 = inssProgressivo(v13), ir13 = v13>0 ? irrfMensal(v13, inss13, dep) : {irrf:0, simplificado:false, reducao:0};
+  /* INSS e IRRF do 13º são apurados por ano: se o aviso projetado entra no ano seguinte, os avos daquele ano
+     têm cálculo próprio (13º de outro exercício). Usa a tabela vigente; confira quando sair a do ano novo. */
+  var v13Seg = r2(rem/12*avos13AnoSeguinte), v13Ano = r2(v13 - v13Seg);
+  var irNada = {irrf:0, simplificado:false, reducao:0};
+  var inss13a = inssProgressivo(v13Ano), ir13a = v13Ano>0 ? irrfMensal(v13Ano, inss13a, dep) : irNada;
+  var inss13b = v13Seg>0 ? inssProgressivo(v13Seg) : 0, ir13b = v13Seg>0 ? irrfMensal(v13Seg, inss13b, dep) : irNada;
+  var inss13 = r2(inss13a + inss13b), ir13 = { irrf: r2(ir13a.irrf + ir13b.irrf), simplificado: !!(ir13a.simplificado || ir13b.simplificado), reducao: r2((ir13a.reducao||0) + (ir13b.reducao||0)) };
+  if(v13Seg>0) avisos.push('O aviso prévio projetado entra em '+proj.getFullYear()+': '+avos13AnoSeguinte+'/12 de 13º são daquele ano e tiveram INSS e IRRF calculados à parte, com a tabela atual. Confira quando sair a tabela de '+proj.getFullYear()+'.');
   var vt = (c.vt && saldo>0) ? r2(saldo*0.06) : 0;
   var outros = r2(Number(p.outros_desc||0));
 
@@ -1744,7 +1754,7 @@ function calcularRescisao(c, p){
   var pagarAte = rMais(des, 10);
   return {
     anos:anos, avisoDiasPrev:avisoDiasPrev, avisoDiasPagos:avisoDiasPagos, projecao: rFmt(proj),
-    diasSaldo:diasSaldo, saldo:saldo, avisoValor:avisoValor, avosD:avosD, avos13Aviso:avos13Aviso, v13:v13, v13Aviso:v13Aviso, avosF:avosF, fProp:fProp, fPropTerco:fPropTerco,
+    diasSaldo:diasSaldo, saldo:saldo, avisoValor:avisoValor, avosD:avosD, avos13Aviso:avos13Aviso, avos13AnoSeguinte:avos13AnoSeguinte, v13AnoSeguinte:v13Seg, v13:v13, v13Aviso:v13Aviso, avosF:avosF, fProp:fProp, fPropTerco:fPropTerco,
     perV:perV, fVenc:fVenc, fVencTerco:fVencTerco, avisoDesc:avisoDesc,
     inssS:inssS, irS:irS.irrf, inss13:inss13, ir13:ir13.irrf, vt:vt, outros:outros,
     proventos:prov, inss:inss, irrf:irrf, descontos:desc, liquido:liq,
