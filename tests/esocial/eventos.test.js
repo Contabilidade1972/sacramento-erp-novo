@@ -80,6 +80,7 @@ test('incidências das rubricas seguem a lei (INSS/IRRF/FGTS)', () => {
     assert.equal(inc('IRRF13'), '00/32/00');
     assert.equal(inc('SALFAM'), '51/79/00');   // salário-família
     assert.equal(inc('DSR001'), '11/11/11');   // DSR: mesma incidência do salário
+    assert.equal(r.DSR001.nat, '1012');         // a natureza 1002 terminou em 30/04/2024; vigente é 1012 (DSR e feriado)
     assert.equal(inc('PENS01'), '00/51/00');   // pensão alimentícia: dedução do IRRF
 });
 
