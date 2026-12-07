@@ -109,7 +109,7 @@
 
     <div class="card">
         <div class="card-header">
-            <h3><i class="fas fa-file-invoice-dollar"></i> Novo Orçamento / Proposta Comercial</h3>
+            <h3 id="tituloFormOrc"><i class="fas fa-file-invoice-dollar"></i> Novo Orçamento / Proposta Comercial</h3>
         </div>
         <div class="form-grid">
             <div>
@@ -135,8 +135,10 @@
                 <input type="text" id="orc_descricao" class="form-control" placeholder="Ex: Prestação de serviços...">
             </div>
         </div>
-        <div style="margin-top: 10px;">
-            <button class="btn-acao" onclick="salvarOrcamento()"><i class="fas fa-save"></i> Salvar Orçamento Comercial</button>
+        <input type="hidden" id="orc_id_edicao" value="">
+        <div style="margin-top: 10px; display:flex; gap:8px;">
+            <button class="btn-acao" id="btnSalvarOrc" onclick="salvarOrcamento()"><i class="fas fa-save"></i> Salvar Orçamento Comercial</button>
+            <button class="btn-acao" id="btnCancelarEdicaoOrc" onclick="limparFormOrcamento()" style="display:none; background:#64748b;"><i class="fas fa-times"></i> Cancelar edição</button>
         </div>
     </div>
 
@@ -279,19 +281,23 @@ function renderTabela() {
 
         let btnAcaoEsteira = !isConv 
             ? `<button class="btn-acao" style="padding:4px 10px; font-size:11px; background:var(--success);" onclick="converterOrcamento(${o.id})"><i class="fas fa-file-invoice"></i> Gerar Fatura</button>`
-            : `<span style="font-size:11px; color:var(--success); font-weight:700;"><i class="fas fa-check-circle"></i> Faturado</span>`;
+            : `<a href="faturas.html" style="font-size:11px; color:var(--success); font-weight:700; text-decoration:none;" title="Abrir Faturas"><i class="fas fa-check-circle"></i> Fatura criada</a>`;
+        let btnEditar = !isConv
+            ? `<button class="btn-icon" onclick="editarOrcamento(${o.id})" title="Editar"><i class="fas fa-pen"></i></button>`
+            : '';
 
         tbody.innerHTML += `
             <tr>
-                <td><strong>${o.cliente_nome || 'Cliente'}</strong><br><small style="color:var(--text-light);">${o.cliente_doc || ''}</small></td>
+                <td><strong>${o.cliente_nome || 'Cliente'}</strong><br><small style="color:var(--text-light);">${o.cliente_cnpj || o.cliente_doc || ''}</small></td>
                 <td>${o.descricao || '—'}</td>
-                <td><strong>${formatBRL(o.valor)}</strong></td>
+                <td><strong>${formatBRL(valorOrc(o))}</strong></td>
                 <td>${dtVenc}</td>
                 <td><span class="badge ${badgeClass}">${badgeText}</span></td>
                 <td>${dataCriacao}</td>
                 <td>${dataAlt}</td>
                 <td style="text-align:right; display:flex; gap:6px; justify-content:flex-end; align-items:center;">
                     ${btnAcaoEsteira}
+                    ${btnEditar}
                     <button class="btn-icon" onclick="excluirOrcamento(${o.id})" title="Excluir" style="color:var(--danger);"><i class="fas fa-trash"></i></button>
                 </td>
             </tr>
@@ -299,44 +305,111 @@ function renderTabela() {
     });
 }
 
-async function salvarOrcamento() {
-    const cliente_doc = document.getElementById('orc_cliente_doc').value.trim();
-    const cliente_nome = document.getElementById('orc_cliente_nome').value.trim();
-    const valor = parseFloat(document.getElementById('orc_valor').value);
-    const vencimento = document.getElementById('orc_vencimento').value;
-    const descricao = document.getElementById('orc_descricao').value.trim();
-    const cliente_id = clienteIdAtual();
-
-    if(!cliente_nome || isNaN(valor) || !vencimento) {
-        alert("Preencha os campos obrigatórios.");
-        return;
-    }
-
-    const { error } = await sb.from('orcamentos').insert([{
-        cliente_id, cliente_doc, cliente_nome, valor, vencimento, descricao, status: 'Pendente', updated_at: new Date().toISOString()
-    }]);
-
-    if(error) {
-        alert("Erro ao salvar: " + error.message);
-        return;
-    }
-
-    alert("Orçamento salvo com sucesso!");
-    document.getElementById('orc_cliente_doc').value = '';
-    document.getElementById('orc_cliente_nome').value = '';
-    document.getElementById('orc_valor').value = '';
-    document.getElementById('orc_vencimento').value = '';
-    document.getElementById('orc_descricao').value = '';
-    carregarOrcamentos();
+function valorOrc(o) {
+    const v = (o.valor_total !== undefined && o.valor_total !== null) ? o.valor_total : o.valor;
+    return Number(v || 0);
 }
 
+function limparFormOrcamento() {
+    ['orc_cliente_doc','orc_cliente_nome','orc_valor','orc_vencimento','orc_descricao','orc_id_edicao'].forEach(k => { const el = document.getElementById(k); if (el) el.value = ''; });
+    document.getElementById('tituloFormOrc').innerHTML = '<i class="fas fa-file-invoice-dollar"></i> Novo Orçamento / Proposta Comercial';
+    document.getElementById('btnSalvarOrc').innerHTML = '<i class="fas fa-save"></i> Salvar Orçamento Comercial';
+    document.getElementById('btnCancelarEdicaoOrc').style.display = 'none';
+}
+
+function editarOrcamento(id) {
+    const o = orcamentosCache.find(x => x.id == id);
+    if (!o) return;
+    document.getElementById('orc_id_edicao').value = o.id;
+    document.getElementById('orc_cliente_doc').value = o.cliente_cnpj || o.cliente_doc || '';
+    document.getElementById('orc_cliente_nome').value = o.cliente_nome || '';
+    document.getElementById('orc_valor').value = valorOrc(o) || '';
+    document.getElementById('orc_vencimento').value = o.vencimento || '';
+    document.getElementById('orc_descricao').value = o.descricao || '';
+    document.getElementById('tituloFormOrc').innerHTML = '<i class="fas fa-pen"></i> Editando orçamento nº ' + o.id;
+    document.getElementById('btnSalvarOrc').innerHTML = '<i class="fas fa-save"></i> Salvar alterações';
+    document.getElementById('btnCancelarEdicaoOrc').style.display = 'inline-flex';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+let salvandoOrc = false;
+async function salvarOrcamento() {
+    if (salvandoOrc) return;
+    const cliente_cnpj = document.getElementById('orc_cliente_doc').value.trim();
+    const cliente_nome = document.getElementById('orc_cliente_nome').value.trim();
+    const valor_total = parseFloat(String(document.getElementById('orc_valor').value).replace(',', '.'));
+    const vencimento = document.getElementById('orc_vencimento').value;
+    const descricao = document.getElementById('orc_descricao').value.trim();
+    const idEdicao = document.getElementById('orc_id_edicao').value;
+    const cliente_id = clienteIdAtual();
+
+    if (!cliente_nome || isNaN(valor_total) || valor_total <= 0 || !vencimento || !descricao) {
+        alert("Preencha os campos obrigatórios (cliente, valor maior que zero, vencimento e descrição).");
+        return;
+    }
+
+    salvandoOrc = true;
+    try {
+        const dados = { cliente_cnpj, cliente_nome, valor_total, vencimento, descricao, updated_at: new Date().toISOString() };
+        let res;
+        if (idEdicao) {
+            const atual = orcamentosCache.find(x => x.id == idEdicao);
+            if (atual && /convertid|faturad/i.test(atual.status || '')) { alert("Este orçamento já virou fatura e não pode mais ser alterado."); return; }
+            res = await sb.from('orcamentos').update(dados).eq('id', idEdicao).eq('cliente_id', cliente_id);
+        } else {
+            res = await sb.from('orcamentos').insert([Object.assign({ cliente_id, status: 'Pendente' }, dados)]);
+        }
+        // Bancos antigos usavam as colunas cliente_doc e valor: tenta de novo com esses nomes.
+        if (res.error && /cliente_cnpj|valor_total/.test(res.error.message || '')) {
+            const antigo = { cliente_doc: cliente_cnpj, cliente_nome, valor: valor_total, vencimento, descricao, updated_at: dados.updated_at };
+            res = idEdicao
+                ? await sb.from('orcamentos').update(antigo).eq('id', idEdicao).eq('cliente_id', cliente_id)
+                : await sb.from('orcamentos').insert([Object.assign({ cliente_id, status: 'Pendente' }, antigo)]);
+        }
+        if (res.error) { alert("Erro ao salvar: " + res.error.message); return; }
+        alert(idEdicao ? "Orçamento alterado com sucesso!" : "Orçamento salvo com sucesso!");
+        limparFormOrcamento();
+        carregarOrcamentos();
+    } finally {
+        salvandoOrc = false;
+    }
+}
+
+let convertendoOrc = false;
 async function converterOrcamento(id) {
-    if(!confirm("Deseja converter este orçamento em Fatura / Conta a Receber?")) return;
-    const cid = clienteIdAtual();
-    const { error } = await sb.from('orcamentos').update({ status: 'Convertido', updated_at: new Date().toISOString() }).eq('id', id).eq('cliente_id', cid);
-    if(error) { alert("Erro ao converter: " + error.message); return; }
-    alert("Orçamento convertido com sucesso!");
-    carregarOrcamentos();
+    if (convertendoOrc) return;
+    const o = orcamentosCache.find(x => x.id == id);
+    if (!o) { alert("Orçamento não encontrado. Atualize a página."); return; }
+    if (!confirm("Criar uma fatura a partir deste orçamento?\n\nA fatura aparece na tela Faturas como Pendente. Lá você gera a pré-nota e lança a receita no Contas a Receber.")) return;
+    convertendoOrc = true;
+    try {
+        const cid = clienteIdAtual();
+        // não duplica: se já existe fatura deste orçamento, só marca como convertido
+        const { data: existentes, error: errBusca } = await sb.from('faturas').select('id').eq('orcamento_id', id).eq('cliente_id', cid).limit(1);
+        if (errBusca) { alert("Erro ao conferir faturas: " + errBusca.message); return; }
+        let faturaId = existentes && existentes.length ? existentes[0].id : null;
+        if (!faturaId) {
+            const { data: nova, error: errFat } = await sb.from('faturas').insert([{
+                cliente_id: cid,
+                orcamento_id: id,
+                cliente_nome: o.cliente_nome || 'Cliente',
+                cliente_cnpj: o.cliente_cnpj || o.cliente_doc || '',
+                descricao: o.descricao || ('Orçamento nº ' + id),
+                valor: valorOrc(o),
+                vencimento: o.vencimento || null,
+                status: 'Pendente',
+                updated_at: new Date().toISOString()
+            }]).select('id');
+            if (errFat) { alert("Erro ao criar a fatura: " + errFat.message); return; }
+            faturaId = nova && nova[0] ? nova[0].id : null;
+        }
+        const { error } = await sb.from('orcamentos').update({ status: 'Convertido', updated_at: new Date().toISOString() }).eq('id', id).eq('cliente_id', cid);
+        if (error) { alert("A fatura foi criada, mas não consegui marcar o orçamento como convertido: " + error.message); }
+        else alert("Fatura" + (faturaId ? " nº " + faturaId : "") + " criada. Abra a tela Faturas para gerar a pré-nota e lançar no Contas a Receber.");
+        carregarOrcamentos();
+    } finally {
+        convertendoOrc = false;
+    }
 }
 
 async function excluirOrcamento(id) {

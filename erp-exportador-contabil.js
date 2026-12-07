@@ -509,7 +509,7 @@
     var TIPOS_DEPARA = {
         conta: 'Contas contábeis (código reduzido no sistema contábil)',
         historico: 'Históricos contábeis',
-        acumulador: 'Acumuladores (Escrita Fiscal)',
+        acumulador: 'Acumuladores (escrituração fiscal)',
         especie: 'Espécies de documento',
         imposto: 'Códigos de imposto',
         filial: 'Filial',

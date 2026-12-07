@@ -246,13 +246,13 @@
                 <label>Status</label>
                 <select id="cte_status" class="form-control" style="background:#fff;">
                     <option value="Rascunho">Rascunho</option>
-                    <option value="Autorizado">Autorizado</option>
+                    <option value="Autorizado">Autorizado (no emissor oficial)</option>
                     <option value="Cancelado">Cancelado</option>
                 </select>
             </div>
             <div>
-                <label>Protocolo SEFAZ</label>
-                <input type="text" id="cte_protocolo" class="form-control" placeholder="Nº Protocolo" style="background:#fff;">
+                <label>Protocolo SEFAZ <small style="font-weight:400; color:#64748b;">(copie do emissor oficial)</small></label>
+                <input type="text" id="cte_protocolo" class="form-control" placeholder="Nº do protocolo de autorização" style="background:#fff;" title="O Sacramento ERP não transmite o CT-e. Emita no emissor oficial e copie aqui o protocolo para controle.">
             </div>
         </div>
 
@@ -515,7 +515,7 @@
         
         <!-- MARCA D'ÁGUA LEGAL DE HOMOLOGAÇÃO / RASCUNHO -->
         <div id="marcaDaguaDacte" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:100; opacity:0.12; transform:rotate(-30deg); font-size:48px; font-weight:900; color:red; text-align:center; line-height:1.2;">
-            SEM VALOR FISCAL<br>AMBIENTE DE HOMOLOGAÇÃO / RASCUNHO
+            ESPELHO SEM VALOR FISCAL<br>VÁLIDO SÓ O CT-e DO EMISSOR OFICIAL
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #cbd5e1; padding-bottom:6px; margin-bottom:10px;" class="no-print">
@@ -1166,17 +1166,18 @@ function setValueSafe(id, val) {
 
 function visualizarCte(c) {
     let emp = dadosEmpresaAtual;
-    let nomeEmitente = emp.razao_social || emp.nome_fantasia || "FRANCAL AQUARELLA TRANSPORTE DE CARGAS LTDA";
-    let cnpjEmp = emp.cnpj || "02828456000170";
-    let ieEmp = emp.inscricao_estadual || "0037229610079";
-    let endEmp = `${emp.logradouro || 'R. 215'}, ${emp.numero || ''} - ${emp.bairro || 'TUNEL DE IBIRITE'} - ${emp.municipio || 'BELO HORIZONTE'} / ${emp.uf || 'MG'}`;
-    let rntrcEmp = c.rntrc || emp.rntrc || "52740433";
-    let foneEmp = emp.telefone || "3135682354";
+    let nomeEmitente = emp.razao_social || emp.nome_fantasia || "Empresa não cadastrada";
+    // Sem dados fixos de nenhuma empresa: o que faltar no cadastro aparece em branco.
+    let cnpjEmp = emp.cnpj || "";
+    let ieEmp = emp.inscricao_estadual || "";
+    let endEmp = [[emp.logradouro, emp.numero].filter(Boolean).join(', '), emp.bairro, [emp.municipio || emp.cidade, emp.uf].filter(Boolean).join(' / ')].filter(Boolean).join(' - ') || 'Endereço não cadastrado (Cadastros > Dados da Empresa)';
+    let rntrcEmp = c.rntrc || emp.rntrc || "";
+    let foneEmp = emp.telefone || "";
     let logoEmp = emp.logo_url || emp.app_logo_url || '';
 
-    let isAutorizado = (c.status || '').toLowerCase() === 'autorizado';
+    // O sistema não transmite CT-e à SEFAZ: o espelho sempre sai marcado como sem valor fiscal.
     let agua = document.getElementById('marcaDaguaDacte');
-    if(agua) agua.style.display = isAutorizado ? 'none' : 'flex';
+    if(agua) agua.style.display = 'flex';
 
     let logoBox = document.getElementById('dacteLogoBox');
     if(logoBox) {
