@@ -251,7 +251,10 @@ function montarS1005(dados) {
   x += '<ideEmpregador>' + tag('tpInsc', 1) + tag('nrInsc', cnpj.slice(0, 8)) + '</ideEmpregador>';
   x += '<infoEstab><inclusao>';
   x += '<ideEstab>' + tag('tpInsc', 1) + tag('nrInsc', cnpj) + tag('iniValid', dados.iniValid) + '</ideEstab>';
-  x += '<dadosEstab>' + tag('cnaePrep', cnae) + '</dadosEstab>';
+  // FAP do estabelecimento (Fator Acidentário de Prevenção, publicado no FAPWeb; 1.0000 quando a Previdência não calculou).
+  var fap = dados.fap == null || dados.fap === '' ? null : Number(String(dados.fap).replace(',', '.'));
+  if (fap != null && !(fap >= 0.5 && fap <= 2)) throw new Error('FAP deve estar entre 0,5000 e 2,0000.');
+  x += '<dadosEstab>' + tag('cnaePrep', cnae) + (fap != null ? '<aliqGilrat>' + tag('fap', fap.toFixed(4)) + '</aliqGilrat>' : '') + '</dadosEstab>';
   x += '</inclusao></infoEstab>';
   x += '</evtTabEstab></eSocial>';
   return { id: id, xml: x };

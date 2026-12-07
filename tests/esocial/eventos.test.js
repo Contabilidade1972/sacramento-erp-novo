@@ -172,3 +172,10 @@ test('assinatura do evento cobre o documento inteiro (Reference URI vazio, exigÃ
     v.loadSignature(assinatura);
     assert.equal(v.checkSignature(xml), true);
 });
+
+test('S-1005 com FAP passa no XSD', opc, () => {
+    const r = E.montarS1005({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', cnaePrep: '7210000', fap: '1,0000' });
+    valida('evtTabEstab', r);
+    assert.match(r.xml, /<dadosEstab><cnaePrep>7210000<\/cnaePrep><aliqGilrat><fap>1.0000<\/fap><\/aliqGilrat><\/dadosEstab>/);
+    assert.throws(() => E.montarS1005({ cnpj: CNPJ, iniValid: '2025-07', cnaePrep: '7210000', fap: '3' }), /FAP/);
+});
