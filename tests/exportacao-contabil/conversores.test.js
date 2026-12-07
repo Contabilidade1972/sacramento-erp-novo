@@ -77,10 +77,13 @@ function xmlNfseNacional(o) {
         </infDPS></DPS></infNFSe></NFSe>`;
 }
 
+// Escritório que já configurou IBS e CBS nos acumuladores (padrão é não enviar).
+const DEPARA_IVA_CFG = { ibs_cbs: 'S' };
 const DEPARA = {
     acumulador: { 'entrada:1102': 100, 'saida:5102': 200, servico: 300, servico_tomado: 179, 'devolucao:1202': 112 },
     config: { reinf_tipo_servico: '100000001', natureza_rendimento: '15003' }
 };
+const DEPARA_IVA = Object.assign({}, DEPARA, { config: Object.assign({}, DEPARA.config, DEPARA_IVA_CFG) });
 
 test('NF-e de compra e de venda geram teste-notas.txt (cadastros, notas, impostos, itens e parcelas)', () => {
     const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, parceiros: PARCEIROS,
@@ -102,7 +105,7 @@ test('Lucro Real: vigência 0115, crédito na compra (CST 50) e débito na venda
 });
 
 test('venda com IBS/CBS por item gera os campos 111–118 do 2030 como no teste da 9900', () => {
-    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, parceiros: PARCEIROS, opcoes: { cadastros: false },
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA_IVA, parceiros: PARCEIROS, opcoes: { cadastros: false },
         notas: [venda(2101, '2026-11-12', [], EMP, 0.65, 3, { base: '1175.25', pibs: '0.1000', vibs: '1.18', pcbs: '0.9000', vcbs: '10.58' })] });
     const esperado = linhas(ler('teste-ibscbs-9900.txt')).slice(4);   // 2000, 2020 x3, 2030
     assert.deepEqual(linhas(r.texto).slice(1), esperado);
@@ -258,7 +261,7 @@ test('IBS/CBS na compra (1030 campos 104–111) e na NFS-e prestada (3100/3110) 
     const gIva = '<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>1900.00</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>1.90</vIBSUF></gIBSUF>' +
         '<gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>1.90</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>17.10</vCBS></gCBS></gIBSCBS></IBSCBS>';
     const serv = { modelo: 'nfse', direcao: 'saida', xml: xmlNfseAbrasf({ numero: 3101, data: '2026-11-22', valor: 2000, prest: A_EMP, toma: A_CLI }).replace('</InfNfse>', gIva + '</InfNfse>') };
-    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, opcoes: { cadastros: false }, notas: [comp, serv] });
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA_IVA, opcoes: { cadastros: false }, notas: [comp, serv] });
     assert.deepEqual(r.pendencias, []);
     assert.deepEqual(r.validacao.erros, []);
     assert.equal(r.texto, ler('teste-ibscbs2-9900.txt'));
@@ -444,4 +447,30 @@ test('título pago sem nota do mesmo CNPJ fica pendente; título em aberto sem n
         { id: 'q', tipo: 'receber', cnpj: '12345678000195', valor: 10, vencimento: '2026-12-10' }] });
     assert.deepEqual(r.titulosPendentes.map((p) => p.titulo.id), ['p']);
     assert.deepEqual(baixas(r), []);
+});
+
+test('venda à vista (NF-e sem duplicatas): título recebido liga como parcela única, que entra no arquivo com a baixa', () => {
+    const notas = [venda(2050, '2026-11-12', [])];
+    const titulos = [{ id: 'r1', tipo: 'receber', cnpj: CLI, vencimento: '2026-11-12', data_pagamento: '2026-11-12', valor: 0, descricao: 'Venda à vista' }];
+    const pre = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, notas, opcoes: { cadastros: false } });
+    assert.equal(linhas(pre.texto).filter((l) => /^\|2500\|/.test(l)).length, 0, 'sem título ligado, a nota à vista não ganha parcela');
+    titulos[0].valor = 1500; // vNF da venda de teste (4 x 375,00)
+    const r = D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, notas, titulos, opcoes: { cadastros: false } });
+    assert.deepEqual(r.titulosPendentes, []);
+    assert.equal(r.vinculos.length, 1);
+    assert.match(r.vinculos[0].criterio, /parcela única/);
+    assert.equal(r.vinculos[0].baixa, true);
+    const ls = linhas(r.texto);
+    assert.equal(ls.filter((l) => /^\|2500\|/.test(l)).length, 1);
+    assert.equal(ls.filter((l) => /^\|5200\|/.test(l)).length, 1);
+    assert.deepEqual(r.validacao.erros, []);
+});
+
+test('IBS/CBS ficam fora do arquivo quando o escritório ainda não configurou (padrão)', () => {
+    const notas = [venda(2101, '2026-11-12', [], EMP, 0.65, 3, { base: '1175.25', pibs: '0.1000', vibs: '1.18', pcbs: '0.9000', vcbs: '10.58' })];
+    const com = linhas(D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA_IVA, parceiros: PARCEIROS, opcoes: { cadastros: false }, notas }).texto);
+    const sem = linhas(D.montarExportacao({ empresaCnpj: EMP, depara: DEPARA, parceiros: PARCEIROS, opcoes: { cadastros: false }, notas }).texto);
+    const iva = (ls) => ls.filter((l) => /^\|2030\|/.test(l)).map((l) => l.split('|').slice(111, 119).join('|'));
+    assert.ok(iva(com).some((x) => /1,18/.test(x)), 'com a opção S os valores vão');
+    assert.ok(iva(sem).every((x) => !/\d/.test(x)), 'sem a opção, os campos de IBS/CBS ficam vazios');
 });

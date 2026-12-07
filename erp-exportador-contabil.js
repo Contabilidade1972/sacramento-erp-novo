@@ -522,7 +522,7 @@
         imposto_real: { PIS: '17', COFINS: '19' },
         config: { regime: 'presumido', cfop_servico_tomado: '1933', grupo_produto: '1', grupo_produto_descricao: 'MERCADORIAS PARA REVENDA',
             tipo_item_sped: '0', fato_gerador: 'E', reinf_indicativo: '0', inss_recolhimento: '2631', vigencia_pis_cofins: 'N',
-            cst_pis_cofins_devolucao: '01', credito_pis_cofins: 'N', base_credito_pis_cofins: '01' }
+            cst_pis_cofins_devolucao: '01', credito_pis_cofins: 'N', base_credito_pis_cofins: '01', ibs_cbs: 'N' }
     };
     var ROTULOS_CONFIG = {
         regime: 'Regime de tributação no sistema contábil (presumido, real ou simples)',
@@ -536,6 +536,7 @@
         inss_recolhimento: 'Código de recolhimento do INSS retido (como no sistema contábil, ex.: 2631)',
         natureza_rendimento: 'Natureza de rendimento do IRRF/CRF retidos (EFD-Reinf, ex.: 15003)',
         vigencia_pis_cofins: 'Gerar vigência de PIS/COFINS do produto (0115): S ou N',
+        ibs_cbs: 'Enviar IBS/CBS das notas (S só quando o escritório já configurou IBS e CBS nos acumuladores)',
         cst_pis_cofins_devolucao: 'CST de PIS/COFINS na devolução de venda',
         credito_pis_cofins: 'Lucro Real: lançar crédito de PIS/COFINS nas compras (S ou N)',
         base_credito_pis_cofins: 'Base do crédito de PIS/COFINS nas compras (01 = bens para revenda)',
@@ -783,7 +784,7 @@
             }
             // IBS/CBS do item (o sistema contábil usa os valores do arquivo, não recalcula)
             var gIva = achar(imp, 'IBSCBS'), g = gIva && achar(gIva, 'gIBSCBS');
-            if (g) {
+            if (g && r.cfg('ibs_cbs') === 'S') {
                 var cls = tx(gIva, 'cClassTrib'), bIva = vx(g, 'vBC');
                 var pIbs = vx(achar(g, 'gIBSUF'), 'pIBSUF') + vx(achar(g, 'gIBSMun'), 'pIBSMun'), vIbs = vx(g, 'vIBS') || (vx(achar(g, 'gIBSUF'), 'vIBSUF') + vx(achar(g, 'gIBSMun'), 'vIBSMun'));
                 var gC = achar(g, 'gCBS'), pCbs = vx(gC, 'pCBS'), vCbs = vx(gC, 'vCBS');
@@ -852,7 +853,10 @@
             if (r.cfg('vigencia_pis_cofins') === 'S') p.filhos.push(vigenciaPisCofins(regime, inicioMes(pr.data), pr.aliquotaIcms, pr.cClassTrib));
             return p;
         });
-        return { nota: nota, participante: participante, produtos: prods, avisos: avisos, dups: dups, numero: numero, serie: serie,
+        // Venda/compra à vista (NF-e sem duplicatas): parcela única virtual, vencendo na emissão. Só vai para o arquivo
+        // se um título do financeiro for ligado a ela (regra confirmada pela contadora em 07/12/2026).
+        var avista = (!dups.length && !devolucao && vNF > 0) ? { vencimento: iso(dEmi), valor: arred(vNF, 2), titulo: numero + '-1', parcela: '1', aVista: true } : null;
+        return { nota: nota, participante: participante, produtos: prods, avisos: avisos, dups: dups, avista: avista, numero: numero, serie: serie,
             especie: especie, chave: chave, direcao: ctx.direcao, cnpj: partDoc, data: dEmi };
     }
 
@@ -963,7 +967,7 @@
             });
         }
         // IBS/CBS da NFS-e (guia IVA, notas sem itens): 3100/3110 na prestada, 1150/1151 na tomada.
-        var gIva = achar(doc, 'IBSCBS');
+        var gIva = r.cfg('ibs_cbs') === 'S' ? achar(doc, 'IBSCBS') : null;
         if (gIva) {
             var g = achar(gIva, 'gIBSCBS') || gIva, cls = tx(gIva, 'cClassTrib');
             var bIva = vx(g, 'vBC') || vx(gIva, 'vBC') || d.vServ;
@@ -1074,6 +1078,7 @@
     function planejaParcelas(n) { return !!(n.servico && n.direcao === 'saida' && !(n.dups && n.dups.length)); }
     function casarTitulos(titulos, notas, opcoes) {
         opcoes = opcoes || {};
+        (notas || []).forEach(function (n) { if (!n.servico && n.avista && !(n.dups && n.dups.length)) { n.dups = [n.avista]; n._avista = true; } });
         var tolC = Math.round((opcoes.tolerancia != null ? num(opcoes.tolerancia) : TOLERANCIA_TITULOS) * 100);
         function perto(a, b, vezes) { return Math.abs(Math.round(a * 100) - Math.round(b * 100)) <= tolC * (vezes || 1); }
         function cabeValor(n, v) {
@@ -1305,6 +1310,17 @@
             var n = v.nota, dp = n.dups[v.slot] || {}, t = v.titulo;
             var item = { titulo: t, nota: rotuloNota(n), notaData: n.data, notaNoArquivo: !!n.noArquivo, parcela: dp.titulo || '', valorParcela: dp.valor,
                 diferenca: dp.valor != null ? arred(num(t.valor) - dp.valor, 2) : 0, criterio: v.criterio, baixa: false, situacao: '' };
+            if (n._avista) {
+                if (n.noArquivo) {
+                    // Parcela única da nota à vista: entra no arquivo junto com a nota (uma vez só).
+                    if (!n._avistaNoArquivo) { n.nota.filhos.push({ reg: n.direcao === 'saida' ? '2500' : '1500', vencimento: dp.vencimento, valor: dp.valor, titulo: dp.titulo }); n._avistaNoArquivo = true; }
+                    item.criterio += '; nota à vista (parcela única)';
+                } else if (v.baixar) {
+                    item.situacao = 'Nota à vista de outro período: a parcela não foi para o escritório. Faça a baixa à mão.';
+                    casamento.pendentes.push({ titulo: t, candidatos: [rotuloNota(n)], motivo: 'Ligado à ' + rotuloNota(n) + ' (à vista, de outro período): a parcela única não está no arquivo. Faça a baixa à mão no escritório.' });
+                    return item;
+                }
+            }
             if (!v.baixar) { item.situacao = 'Ainda não pago no período: só liga a parcela.'; return item; }
             if (dp.valor == null) { item.situacao = 'Parcela não encontrada.'; return item; }
             if (Math.abs(Math.round(num(t.valor) * 100) - Math.round(dp.valor * 100)) > tolB) {
