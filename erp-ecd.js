@@ -46,6 +46,13 @@
             else if (Number(c.nivel) !== 1) erros.push('Conta ' + c.codigo + ' sem conta superior e com nível ' + c.nivel + '.');
             if (c.analitica && c._filhos && c._filhos.length) erros.push('Conta analítica ' + c.codigo + ' tem contas abaixo dela.');
         });
+        function raizDe(c) { var x = c, g = 0; while (x && x.pai_codigo && porCod[x.pai_codigo] && g < 30) { x = porCod[x.pai_codigo]; g++; } return x; }
+        function lado(g) { return g === 'ativo' ? 'A' : (g === 'passivo' || g === 'patrimonio_liquido') ? 'P' : RESULTADO[g] ? 'R' : ''; }
+        contas.forEach(function (c) {
+            var rz = raizDe(c);
+            if (rz && rz !== c && lado(rz.grupo) && lado(c.grupo) && lado(rz.grupo) !== lado(c.grupo))
+                erros.push('Conta ' + c.codigo + ' (' + c.grupo.replace('_', ' ') + ') está dentro do grupo ' + rz.codigo + ' (' + rz.grupo.replace('_', ' ') + '): mova a conta para o grupo certo no plano de contas.');
+        });
         contas.forEach(function (c) {
             if (!c.analitica && !c._filhos.length) avisos.push('Conta sintética ' + c.codigo + ' sem contas abaixo dela: fica no plano, sem saldo.');
             if (c.analitica && Number(c.nivel) < 2) erros.push('Conta analítica ' + c.codigo + ' no nível 1: a ECD exige ao menos um grupo acima.');
@@ -134,7 +141,7 @@
         var balIni = somaArvore(saldoAntes), balFim = somaArvore(saldoFinal), dreAtual = somaArvore(resAntesEnc), dreAnt = somaArvore(resAnoAnterior);
 
         var totA = 0, totP = 0;
-        contas.forEach(function (c) { if (!c.pai_codigo) { if (c.grupo === 'ativo') totA += balFim[c.codigo]; else if (c.grupo === 'passivo' || c.grupo === 'patrimonio_liquido') totP += balFim[c.codigo]; } });
+        contas.forEach(function (c) { if (c.analitica) { if (c.grupo === 'ativo') totA += saldoFinal[c.id] || 0; else if (c.grupo === 'passivo' || c.grupo === 'patrimonio_liquido') totP += saldoFinal[c.id] || 0; } });
         if (totA + totP !== 0) erros.push('O balanço não fecha: Ativo ' + num(totA) + ' x Passivo + PL ' + num(-totP) + '. Confira lançamentos sem contrapartida ou saldos iniciais.');
 
         if (!cfg.num_ord) erros.push('Informe o número de ordem do livro Diário.');
