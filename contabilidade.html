@@ -1023,6 +1023,7 @@
         if (!ini || !fim || ini > fim) { toast('Confira as datas do período.', 'error'); return; }
         try {
             finDados = await rpc('contab_fin_pendentes', { p_cliente: emp, p_ini: ini, p_fim: fim });
+            await finCarregarProvisoes();
             await finCarregarBancos();
             finRender();
         } catch (err) { toast('Erro ao ler o Financeiro: ' + (err.message || err), 'error'); }
@@ -1051,7 +1052,8 @@
     function finRenderMapas() {
         const todos = document.getElementById('finTodosVinc').checked;
         const mapas = (finDados.mapas || []);
-        const lista = mapas.map(function (m, i) { return { m: m, i: i }; }).filter(function (x) { return todos || !x.m.conta_id; });
+        const errado = function (m) { const pv = finPassivoDe(m); return !!(pv && m.conta_id && m.conta_id !== pv.id); };
+        const lista = mapas.map(function (m, i) { return { m: m, i: i }; }).filter(function (x) { return todos || !x.m.conta_id || errado(x.m); });
         const tb = document.getElementById('finTbMapas');
         if (!mapas.length) { tb.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:var(--text-light);">Nenhum banco ou categoria encontrado no Financeiro desta empresa.</td></tr>'; return; }
         if (!lista.length) { tb.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:var(--success); font-weight:700;"><i class="fas fa-circle-check"></i> Todos os bancos e categorias deste período já estão vinculados.</td></tr>'; return; }
@@ -1059,7 +1061,9 @@
             const m = x.m, ok = !!m.conta_id;
             const val = ok && mapaId[m.conta_id] ? rotuloConta(mapaId[m.conta_id]) : '';
             const bi = m.tipo === 'banco' ? finBancoInfo(m.chave) : null;
-            const aviso = finNaoEhEmpresa(bi) ? '<div class="dica" style="color:#b45309; font-weight:700;">Conta ' + (bi.classificacao_saldo === 'pessoal' ? 'particular (PF)' : 'de limite/cartão') + ': não é dinheiro da empresa. O botão Sugerir vínculos liga a uma conta de <u>passivo</u> (Adiantamentos de Sócios); a contabilidade pode trocar por Capital, se o aporte for aumento de capital.</div>' : '';
+            const pv = finPassivoDe(m), atual = ok ? mapaId[m.conta_id] : null;
+            const avisoPv = (pv && atual && atual.id !== pv.id) ? '<div class="dica" style="color:#b45309; font-weight:700;">Este pagamento quita um valor que já foi contabilizado como despesa (' + (pv.codigo === '2.1.3.01' ? 'Apuração do Simples' : 'Folha') + '). Vincule a ' + esc(rotuloConta(pv)) + ' para a despesa não entrar em dobro.</div>' : '';
+            const aviso = avisoPv + (finNaoEhEmpresa(bi) ? '<div class="dica" style="color:#b45309; font-weight:700;">Conta ' + (bi.classificacao_saldo === 'pessoal' ? 'particular (PF)' : 'de limite/cartão') + ': não é dinheiro da empresa. O botão Sugerir vínculos liga a uma conta de <u>passivo</u> (Adiantamentos de Sócios); a contabilidade pode trocar por Capital, se o aporte for aumento de capital.</div>' : '');
             return '<tr><td><span class="badge-st" style="background:' + (ok ? '#dcfce7;color:#166534' : '#fef3c7;color:#92400e') + ';">' + FIN_TIPOS[m.tipo] + '</span></td>' +
                 '<td><b>' + esc(m.rotulo || m.chave) + '</b>' + aviso + '</td><td class="num">' + (m.qtd || 0) + '</td>' +
                 '<td><input type="text" class="form-control" list="listaContas" value="' + esc(val) + '" placeholder="Digite o código, o nome ou escolha..." onchange="finSalvarMapa(' + x.i + ', this)"></td></tr>';
@@ -1091,6 +1095,33 @@
         ['servico|prestacao|consultoria|projeto', 'Receita de Prestação de Serviços'], ['mercadoria|revenda', 'Receita de Venda de Mercadorias'],
         ['produto|venda', 'Receita de Venda de Produtos'], ['financeir|rendimento|juros', 'Receitas Financeiras'], ['outras|diversas', 'Outras Receitas Operacionais']
     ];
+    /* Imposto e folha já contabilizados por competência (Apuração do Simples, Folha) ficam numa conta "a recolher/a pagar".
+       O pagamento no Financeiro tem de BAIXAR esse passivo, não lançar despesa de novo (senão a despesa entra em dobro).
+       [padrão no nome da categoria, código da conta de passivo, origem que precisa existir na contabilidade] */
+    const REGRAS_PASSIVO = [
+        ['\\bdas\\b|simples nacional', '2.1.3.01', 'das'],
+        ['inss patronal|patronal', '2.1.2.09', 'folha'], ['inss', '2.1.2.03', 'folha'], ['fgts', '2.1.2.04', 'folha'],
+        ['irrf', '2.1.2.05', 'folha'], ['salario|ordenado', '2.1.2.01', 'folha']
+    ];
+    let finProv = { das: false, folha: false };
+    async function finCarregarProvisoes() {
+        finProv = { das: false, folha: false };
+        try {
+            const a = await sb.from('contab_lotes').select('id').eq('cliente_id', emp).like('origem', 'fiscal:das:%').limit(1);
+            const b = await sb.from('contab_lotes').select('id').eq('cliente_id', emp).like('origem', 'folha:%').limit(1);
+            finProv.das = !!(a.data && a.data.length); finProv.folha = !!(b.data && b.data.length);
+        } catch (e) {}
+    }
+    function finPassivoDe(m) {
+        if (!m || m.tipo !== 'despesa') return null;
+        const nome = finSemCodigo(m.rotulo || m.chave);
+        for (const rg of REGRAS_PASSIVO) {
+            if (!finProv[rg[2]] || !new RegExp(rg[0]).test(nome)) continue;
+            const c = mapaCod[rg[1]];
+            return (c && c.analitica && c.ativa !== false) ? c : null;
+        }
+        return null;
+    }
     function finSemCodigo(t) { return finNorm(String(t || '').replace(/^[\d.\s]+[-–]\s*/, '')); }
     function finProximoCodigo(pai) {
         const pc = mapaCod[pai]; if (!pc || pc.analitica) return null;
@@ -1107,7 +1138,7 @@
     async function finSugerir() {
         const btn = document.getElementById('btnFinSugerir'); btn.disabled = true;
         const analit = function () { return contas.filter(function (c) { return c.analitica && c.ativa; }); };
-        let ligados = 0, criadas = 0, ignorados = 0, passivos = 0, semCadastro = 0;
+        let ligados = 0, criadas = 0, ignorados = 0, passivos = 0, semCadastro = 0, quitam = 0;
         try {
             const compart = {};
             (finDados.mapas || []).forEach(function (x) { if (x.tipo === 'banco' && x.conta_id) compart[x.conta_id] = (compart[x.conta_id] || 0) + 1; });
@@ -1135,7 +1166,9 @@
                 } else {
                     const gr = m.tipo === 'despesa' ? ['despesa', 'custo'] : ['receita'];
                     const cand = analit().filter(function (c) { return gr.indexOf(c.grupo) > -1; });
-                    alvo = cand.find(function (c) { return finNorm(c.descricao) === nome; });
+                    alvo = finPassivoDe(m);
+                    if (alvo) quitam++;
+                    if (!alvo) alvo = cand.find(function (c) { return finNorm(c.descricao) === nome; });
                     if (!alvo) {
                         const regras = m.tipo === 'despesa' ? REGRAS_DESP : REGRAS_REC;
                         for (const rg of regras) {
@@ -1148,6 +1181,7 @@
             }
         } finally { btn.disabled = false; }
         let msg = ligados + ' vínculo(s) sugerido(s)' + (criadas ? ' (' + criadas + ' conta(s) de banco criada(s) no plano)' : '') + '.';
+        if (quitam) msg += ' ' + quitam + ' pagamento(s) de imposto/folha já contabilizados foram ligados à conta "a recolher/a pagar" (sem despesa em dobro).';
         if (passivos) msg += ' ' + passivos + ' conta(s) particular(es)/limite foram ligadas a contas de PASSIVO (a contabilidade pode trocar por Capital, se for o caso).';
         if (semCadastro) msg += ' ' + semCadastro + ' nome(s) não cadastrado(s) em Contas Bancárias: vincule na mão.';
         if (ignorados) msg += ' ' + ignorados + ' sem correspondência: vincule na mão.';
