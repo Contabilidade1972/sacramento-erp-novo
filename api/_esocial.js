@@ -55,7 +55,7 @@ function montarS1000(dados) {
   x += tag('indConstr', dados.indConstr == null ? 0 : dados.indConstr);
   x += tag('indDesFolha', dados.indDesFolha == null ? 0 : dados.indDesFolha);
   if (dados.indPorte) x += tag('indPorte', 'S');
-  if (dados.indOptRegEletron != null) x += tag('indOptRegEletron', dados.indOptRegEletron);
+  // indOptRegEletron: não vai para empregador pessoa jurídica (o ambiente de testes recusou com a ocorrência 2, 07/12/2026).
   x += '</infoCadastro></inclusao></infoEmpregador>';
   x += '</evtInfoEmpregador></eSocial>';
   return { id: id, xml: x };

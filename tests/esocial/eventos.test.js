@@ -164,6 +164,7 @@ test('assinatura do evento cobre o documento inteiro (Reference URI vazio, exig√
     const s1 = E.montarS1000({ cnpj: CNPJ, ambiente: 2, iniValid: '2025-07', classTrib: '01', indOptRegEletron: 0 });
     const xml = E.assinarEvento(s1.xml, s1.id, cred);
     assert.match(xml, /<Reference URI="">/);
+    assert.ok(!/indOptRegEletron/.test(xml), 'empregador PJ n√£o informa indOptRegEletron');
     assert.match(xml, /<\/evtInfoEmpregador><Signature /);
     const doc = new DOMParser().parseFromString(xml, 'text/xml');
     const assinatura = doc.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'Signature')[0];
