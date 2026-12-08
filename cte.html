@@ -485,7 +485,12 @@
 
     <!-- LISTAGEM COM BOTÃO DE EDIÇÃO PARA RASCUNHOS -->
     <div class="panel">
-        <div class="panel-header"><span style="color:var(--primary);"><i class="fas fa-list"></i> CT-es Cadastrados</span></div>
+        <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;"><span style="color:var(--primary);"><i class="fas fa-list"></i> CT-es Cadastrados</span>
+            <span style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="filtroCte" class="form-control" style="width:260px; margin:0;" placeholder="Buscar nº, remetente, destinatário, placa..." oninput="desenharCtes()">
+                <select id="filtroStatusCte" class="form-control" style="width:160px; margin:0;" onchange="desenharCtes()"><option value="">Todos os status</option><option>Rascunho</option><option>Autorizado</option><option>Cancelado</option></select>
+                <button class="btn-acao sucesso" type="button" id="btnImprimirCtes" onclick="imprimirCtes()"><i class="fas fa-print"></i> Imprimir relatório</button>
+            </span></div>
         <div style="overflow-x: auto;">
             <table>
                 <thead>
@@ -691,7 +696,7 @@
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:15px;" class="no-print">
-            <button class="btn-acao" type="button" onclick="window.print()"><i class="fas fa-print"></i> Imprimir DACTE Oficial</button>
+            <button class="btn-acao" type="button" onclick="window.print()"><i class="fas fa-print"></i> Imprimir espelho do DACTE (sem valor fiscal)</button>
             <button class="btn-acao cinza" type="button" onclick="fecharModalVisualizar()">Fechar</button>
         </div>
     </div>
@@ -941,12 +946,67 @@ function limparFormulario() {
     document.getElementById('btnSalvarTexto').innerText = 'Salvar';
     document.querySelectorAll('input').forEach(i => { if(i.id !== 'edit_id' && i.id !== 'cte_serie') i.value = ''; });
     document.getElementById('cte_serie').value = '1';
+    document.getElementById('cte_data').value = hojeLocalCte();
     document.getElementById('val_frete').value = '0.00';
     document.getElementById('val_carga').value = '0.00';
     document.getElementById('peso_total').value = '0.0000';
     document.getElementById('class_tributaria').value = '90-Simples Nacional';
     atualizarProximoNumeroCte();
     fnToast("Formulário limpo!");
+}
+
+var cteCache = [];
+function dataBRcte(s) { s = String(s || '').substring(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '—'; }
+function hojeLocalCte() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function escCte(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function ctesFiltrados() {
+    var t = (document.getElementById('filtroCte') || {}).value || '', st = (document.getElementById('filtroStatusCte') || {}).value || '';
+    t = t.toLowerCase().trim();
+    return cteCache.filter(function (c) {
+        if (st && (c.status || 'Rascunho').toLowerCase() !== st.toLowerCase()) return false;
+        if (!t) return true;
+        return [c.numero, c.rem_nome, c.rem_cnpj, c.dest_nome, c.dest_cnpj, c.prod_predominante, c.veiculo_placa].join(' ').toLowerCase().indexOf(t) >= 0;
+    });
+}
+function desenharCtes() {
+    var tb = document.getElementById('tbodyCtes'); if (!tb) return;
+    if (!cteCache.length) { tb.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--text-light);">Nenhum CT-e registrado.</td></tr>'; return; }
+    var lista = ctesFiltrados();
+    if (!lista.length) { tb.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--text-light);">Nenhum CT-e com estes filtros.</td></tr>'; return; }
+    tb.innerHTML = lista.map(function (c) {
+        var isRascunho = (c.status || '').toLowerCase() === 'rascunho';
+        return '<tr>' +
+            '<td><strong>' + escCte(c.numero || '—') + '</strong></td>' +
+            '<td>' + escCte(c.serie || 1) + '</td>' +
+            '<td>' + dataBRcte(c.data_emissao) + '</td>' +
+            '<td>' + escCte(c.rem_nome || c.rem_cnpj || '—') + '</td>' +
+            '<td>' + escCte(c.dest_nome || c.dest_cnpj || '—') + '</td>' +
+            '<td>' + escCte(c.prod_predominante || '—') + '</td>' +
+            '<td><strong>R$ ' + parseFloat(c.valor_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</strong></td>' +
+            '<td><span class="badge ' + escCte((c.status || 'rascunho').toLowerCase()) + '">' + escCte(c.status || 'Rascunho') + '</span></td>' +
+            '<td style="text-align:center; white-space:nowrap;">' +
+                '<button class="btn-acao" type="button" style="padding:6px 10px; font-size:11px;" onclick="visualizarCte(cteCache.find(function(x){return x.id===' + c.id + '}))" title="Visualizar DACTE"><i class="fas fa-eye"></i></button> ' +
+                (isRascunho ? '<button class="btn-acao amarelo" type="button" style="padding:6px 10px; font-size:11px;" onclick="editarCte(cteCache.find(function(x){return x.id===' + c.id + '}))" title="Editar Rascunho"><i class="fas fa-pen"></i></button> ' : '') +
+                '<button class="btn-acao cinza" type="button" style="padding:6px 10px; font-size:11px;" onclick="excluirCte(' + c.id + ')" title="Excluir"><i class="fas fa-trash"></i></button>' +
+            '</td></tr>';
+    }).join('');
+}
+function imprimirCtes() {
+    var lista = ctesFiltrados();
+    if (!lista.length) { fnToast('Não há CT-e para imprimir com estes filtros.', 'error'); return; }
+    var num = function (v) { return parseFloat(v) || 0; }, fmt = function (v) { return num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var frete = lista.reduce(function (s, c) { return s + num(c.valor_frete); }, 0), carga = lista.reduce(function (s, c) { return s + num(c.valor_carga); }, 0);
+    var st = document.getElementById('filtroStatusCte').value;
+    ERPPrint.imprimir({
+        titulo: 'Relatório de CT-e (Conhecimentos de Transporte)', subtitulo: 'Fretes registrados', codigo: 'TRA-CTE', orientacao: 'landscape',
+        filtros: [['Status', st || 'Todos'], ['Busca', document.getElementById('filtroCte').value || 'Todos']],
+        resumo: [['CT-e', String(lista.length)], ['Total de fretes', 'R$ ' + fmt(frete)], ['Valor das cargas', 'R$ ' + fmt(carga)]],
+        colunas: [{ t: 'Nº', w: 0.7 }, { t: 'Data', w: 0.9 }, { t: 'Remetente', w: 2.4 }, { t: 'Destinatário', w: 2.4 }, { t: 'Produto', w: 1.6 }, { t: 'Placa', w: 0.9 }, { t: 'Status', w: 1 }, { t: 'Frete (R$)', w: 1.1, a: 'right' }],
+        linhas: lista.map(function (c) { return [String(c.numero || '—'), dataBRcte(c.data_emissao), c.rem_nome || c.rem_cnpj || '—', c.dest_nome || c.dest_cnpj || '—', c.prod_predominante || '—', c.veiculo_placa || '—', c.status || 'Rascunho', fmt(c.valor_frete)]; }),
+        totais: ['TOTAL', '', '', '', '', '', '', fmt(frete)],
+        observacao: 'Registro de controle. A emissão e a autorização do CT-e são feitas no emissor oficial (SEFAZ).',
+        assinaturas: ['Responsável pela operação']
+    });
 }
 
 async function carregarCtes(){
@@ -968,28 +1028,8 @@ async function carregarCtes(){
         return;
     }
 
-    if(tb) {
-        tb.innerHTML = data.map(c => {
-            let isRascunho = (c.status || '').toLowerCase() === 'rascunho';
-            return `
-                <tr>
-                    <td><strong>${c.numero || '—'}</strong></td>
-                    <td>${c.serie || 1}</td>
-                    <td>${c.data_emissao ? new Date(c.data_emissao).toLocaleDateString('pt-BR') : '—'}</td>
-                    <td>${c.rem_nome || c.rem_cnpj || '—'}</td>
-                    <td>${c.dest_nome || c.dest_cnpj || '—'}</td>
-                    <td>${c.prod_predominante || '—'}</td>
-                    <td><strong>R$ ${parseFloat(c.valor_frete || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</strong></td>
-                    <td><span class="badge ${(c.status||'rascunho').toLowerCase()}">${c.status || 'Rascunho'}</span></td>
-                    <td style="text-align:center; white-space:nowrap;">
-                        <button class="btn-acao" type="button" style="padding:6px 10px; font-size:11px;" onclick='visualizarCte(${JSON.stringify(c)})' title="Visualizar DACTE"><i class="fas fa-eye"></i></button>
-                        ${isRascunho ? `<button class="btn-acao amarelo" type="button" style="padding:6px 10px; font-size:11px;" onclick='editarCte(\${JSON.stringify(c)})' title="Editar Rascunho"><i class="fas fa-edit"></i></button>` : ''}
-                        <button class="btn-acao cinza" type="button" style="padding:6px 10px; font-size:11px;" onclick="excluirCte(${c.id})" title="Excluir"><i class="fas fa-trash"></i></button>
-                    </td>
-                </tr>
-            `;
-        }).join('');
-    }
+    cteCache = data;
+    desenharCtes();
 
     atualizarProximoNumeroCte();
 }
@@ -1089,7 +1129,7 @@ async function salvarCte(){
         cliente_id: cid,
         numero: numeroCte,
         serie: serieCte,
-        data_emissao: document.getElementById('cte_data').value || new Date().toISOString().split('T')[0],
+        data_emissao: document.getElementById('cte_data').value || hojeLocalCte(),
         modelo: document.getElementById('cte_modelo').value,
         tomador: document.getElementById('cte_tomador').value,
         tipo_servico: document.getElementById('cte_tipo').value,
@@ -1193,7 +1233,7 @@ function visualizarCte(c) {
     setValueSafe('dacteModeloPrn', c.modelo ? c.modelo.split(' - ')[0] : '57');
     setValueSafe('dacteSeriePrn', c.serie || 1);
     setValueSafe('dacteNumeroPrn', c.numero || '');
-    setValueSafe('dacteEmissaoPrn', c.data_emissao ? new Date(c.data_emissao).toLocaleDateString('pt-BR') : '—');
+    setValueSafe('dacteEmissaoPrn', dataBRcte(c.data_emissao));
     setValueSafe('dacteProtocoloPrn', c.protocolo_sefaz || 'Aguardando Sefaz');
     setValueSafe('dacteTipoPrn', c.tipo_servico || 'NORMAL');
 
@@ -1244,8 +1284,10 @@ function fecharModalVisualizar() {
 }
 
 async function excluirCte(id) {
-    if(!confirm("Deseja realmente excluir este CT-e?")) return;
-    var { error } = await sb.from('cte_documentos').delete().eq('id', id);
+    var alvo = cteCache.find(function (x) { return x.id === id; }) || {};
+    var aut = (alvo.status || '').toLowerCase() === 'autorizado';
+    if(!confirm(aut ? "Este CT-e está AUTORIZADO na SEFAZ. Excluir aqui apaga só o registro no sistema; o documento continua válido na SEFAZ (para anular, cancele no emissor oficial e mude o status para Cancelado).\n\nExcluir mesmo assim?" : "Deseja realmente excluir este CT-e?")) return;
+    var { error } = await sb.from('cte_documentos').delete().eq('id', id).eq('cliente_id', window.clienteIdAtual());
     if(error) { fnToast("Erro ao excluir", "error"); return; }
     fnToast("CT-e excluído com sucesso!");
     carregarCtes();
@@ -1282,6 +1324,7 @@ async function inicializarPagina(){
         document.body.classList.remove('usuario-master');
     }
 
+    if (!document.getElementById('cte_data').value) document.getElementById('cte_data').value = hojeLocalCte();
     await carregarCtes();
 }
 
@@ -1291,6 +1334,7 @@ window.onload = inicializarPagina;
 <button onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
     <i class="fas fa-question"></i>
 </button>
+    <script src="erp-print.js"></script>
     <script src="erp-core.js"></script>
 </body>
 </html>
