@@ -172,12 +172,12 @@
 
         <div style="font-size:12px; font-weight:800; color:var(--secondary); margin:4px 0 10px;">1. Quem recebeu o serviço (tomador)</div>
         <div class="form-row">
-            <div><label>CPF ou CNPJ *</label><input id="t_doc" class="form-control" placeholder="Somente números ou com pontuação" inputmode="numeric"></div>
+            <div><label>CPF ou CNPJ *</label><input id="t_doc" class="form-control" placeholder="Somente números ou com pontuação" inputmode="numeric" onblur="buscarTomador()"></div>
             <div><label>Nome / razão social *</label><input id="t_nome" class="form-control" maxlength="150"></div>
             <div><label>E-mail</label><input id="t_email" class="form-control" type="email" maxlength="120"></div>
         </div>
         <div class="form-row">
-            <div><label>CEP</label><input id="t_cep" class="form-control" placeholder="00000-000" maxlength="9"></div>
+            <div><label>CEP</label><input id="t_cep" class="form-control" placeholder="00000-000" maxlength="9" onblur="buscarCepTomador()"></div>
             <div><label>Logradouro</label><input id="t_logr" class="form-control" maxlength="120"></div>
             <div><label>Número</label><input id="t_num" class="form-control" maxlength="12"></div>
             <div><label>Complemento</label><input id="t_comp" class="form-control" maxlength="60"></div>
@@ -419,6 +419,37 @@ async function imprimirNota(id){
         var tent = 0, esp = setInterval(function(){ tent++; var ok = true; try { [].slice.call(w.document.images).forEach(function(i){ if (!i.complete) ok = false; }); } catch(e){} if (ok || tent > 20) { clearInterval(esp); try { w.focus(); w.print(); } catch(e){} } }, 250);
     } catch(e) { try { w.document.body.innerHTML = '<p style="font-family:Arial;padding:20px;color:#b91c1c;">' + esc(e.message) + '</p>'; } catch(x){} }
 }
+// Preenche o tomador: primeiro pelo cadastro de Clientes e Fornecedores, depois pela Receita Federal (CNPJ)
+async function buscarTomador(){
+    var doc = (document.getElementById('t_doc').value || '').replace(/\D/g, '');
+    if (doc.length !== 11 && doc.length !== 14) return;
+    var pv = function(id, v){ if (v && !document.getElementById(id).value) document.getElementById(id).value = v; };
+    try {
+        var r = await sb.from('parceiros').select('*').eq('cliente_id', window.clienteIdAtual());
+        var p = (r.data || []).find(function(x){ return String(x.cnpj_cpf || '').replace(/\D/g, '') === doc; });
+        if (p) { pv('t_nome', p.razao_social || p.nome); pv('t_email', p.email); pv('t_cep', p.cep); pv('t_logr', p.logradouro || p.endereco); pv('t_num', p.numero); pv('t_comp', p.complemento); pv('t_bairro', p.bairro); toast('Tomador encontrado no cadastro.'); return; }
+    } catch(e) {}
+    if (doc.length !== 14) return;
+    try {
+        var ctl = new AbortController(); var tm = setTimeout(function(){ ctl.abort(); }, 8000);
+        var res = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + doc, { signal: ctl.signal }); clearTimeout(tm);
+        if (!res.ok) return;
+        var j = await res.json();
+        pv('t_nome', j.razao_social); pv('t_email', j.email); pv('t_cep', j.cep ? String(j.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : ''); pv('t_logr', [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' ') || j.logradouro); pv('t_num', j.numero); pv('t_comp', j.complemento); pv('t_bairro', j.bairro);
+        toast('Dados do tomador preenchidos pela Receita Federal. Confira antes de emitir.');
+    } catch(e) {}
+}
+async function buscarCepTomador(){
+    var cep = (document.getElementById('t_cep').value || '').replace(/\D/g, '');
+    if (cep.length !== 8) return;
+    try {
+        var res = await fetch('https://viacep.com.br/ws/' + cep + '/json/'); if (!res.ok) return;
+        var j = await res.json(); if (j.erro) return;
+        var pv = function(id, v){ if (v && !document.getElementById(id).value) document.getElementById(id).value = v; };
+        pv('t_logr', j.logradouro); pv('t_bairro', j.bairro);
+    } catch(e) {}
+}
+
 async function carregarCertificados(){
     var sel = document.getElementById('selCert'), dica = document.getElementById('dicaCert');
     var cid = window.clienteIdAtual(), lista = [];
