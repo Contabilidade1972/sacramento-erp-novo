@@ -1,5 +1,5 @@
 // Biblioteca interna do Integra Contador (Serpro). Nao e uma rota: arquivos com _ no inicio nao viram endereco.
-// Somente LEITURA por enquanto: autenticacao + consultas liberadas no CATALOGO. Nada e enviado/transmitido a Receita.
+// Autenticacao + consultas do CATALOGO. O PGDAS-D (declarar/emitir) fica em /api/pgdasd, sempre com confirmacao de quem usa.
 const https = require('https');
 const { URL } = require('url');
 
