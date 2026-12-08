@@ -4,7 +4,7 @@ Meta: toda tela com vídeo-aula narrada (até 3 minutos), gravada na homologaç�
 Situação em 08/12/2026: 83 telas; 14 com vídeo; todas com artigo e na busca (conferido pelo teste `tests/ajuda/cobertura.test.js`).
 
 ## Onde ficam os vídeos
-Hoje os vídeos ficam dentro do próprio sistema (pasta `tutoriais/`, publicada pela Vercel). Com 80 aulas isso passaria de 600 MB e deixaria cada publicação lenta e pesada.
+Os vídeos ficavam dentro do próprio sistema (pasta `tutoriais/`, publicada pela Vercel). Com 80 aulas isso passaria de 600 MB e deixaria cada publicação lenta e pesada.
 O Supabase também não serve: o plano gratuito tem 1 GB de arquivos e 5 GB por mês de tráfego, e 50 pessoas assistindo 10 aulas (cerca de 8 MB cada) já gastariam quase todo esse limite, que é o mesmo do banco de dados.
 
 **Decisão: Cloudflare R2.** O plano gratuito tem 10 GB de armazenamento e tráfego gratuito, sem limite de quem assiste.
