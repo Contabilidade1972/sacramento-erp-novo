@@ -88,6 +88,8 @@
             .print-header h2 { font-size: 18px; color: #1e3a8a; font-weight: 800; text-transform: uppercase; }
             .print-header p { font-size: 11px; color: #64748b; margin-top: 4px; }
         }
+        .aviso-doc { position: fixed; top: 76px; right: 20px; z-index: 3000; max-width: 380px; padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.2); white-space: pre-line; background: #059669; }
+        .aviso-doc.erro { background: #dc2626; }
     </style>
 </head>
 <body>
@@ -197,6 +199,10 @@
     let cacheDocs = [];
     let xmlLido = null;
 
+    function avisar(msg, erro) {
+        const x = document.createElement('div'); x.className = 'aviso-doc' + (erro ? ' erro' : ''); x.textContent = msg;
+        document.body.appendChild(x); setTimeout(function () { x.remove(); }, 5000);
+    }
     function clienteIdAtual() {
         try { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); } catch(e) {}
         try { const u = JSON.parse(localStorage.getItem('usuarioLogado') || 'null'); if (u && u.cliente_id) return u.cliente_id; } catch(e) {}
@@ -209,7 +215,6 @@
 
     async function carregarDocumentos() {
         const cid = clienteIdAtual();
-        window.__listaDocs = lista;
         const tbody = document.getElementById('tbodyDocs');
         
         const { data, error } = await sb.from('documentos_recebidos').select('*').eq('cliente_id', cid).order('data_emissao', { ascending: false });
@@ -221,6 +226,7 @@
     }
 
     function renderizar(lista) {
+        window.__listaDocs = lista;
         const tbody = document.getElementById('tbodyDocs');
         if (!lista.length) { tbody.innerHTML = '<tr><td colspan="6" class="vazio">Nenhum documento encontrado.</td></tr>'; atualizarKpis([]); return; }
 
@@ -256,7 +262,7 @@
 
     function imprimirDocumentos() {
         const lista = window.__listaDocs || cacheDocs;
-        if (!lista.length) { alert('Nenhum documento para imprimir com estes filtros.'); return; }
+        if (!lista.length) { avisar('Nenhum documento para imprimir com estes filtros.', true); return; }
         const n = v => parseFloat(v) || 0, f = v => n(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const dbr = s => s ? String(s).substring(0, 10).split('-').reverse().join('/') : '—';
         const ini = document.getElementById('filtroDataInicio').value, fim = document.getElementById('filtroDataFim').value;
@@ -349,7 +355,7 @@
     async function excluirDoc(id) {
         if (!confirm('Deseja realmente excluir este documento?')) return;
         const { error } = await sb.from('documentos_recebidos').delete().eq('id', id);
-        if (error) { alert('Erro ao excluir: ' + error.message); return; }
+        if (error) { avisar('Erro ao excluir: ' + error.message, true); return; }
         carregarDocumentos();
     }
 
@@ -417,10 +423,10 @@
     async function salvarImportado() {
         if (salvandoXml) return;
         const cid = clienteIdAtual();
-        if (!cid || !xmlLido) { alert('Selecione um XML válido.'); return; }
+        if (!cid || !xmlLido) { avisar('Selecione um XML válido.', true); return; }
         const lancarFiscal = !!xmlLido.nota && document.getElementById('chkFiscal').checked;
         const dir = document.getElementById('dirFiscal').value;
-        if (lancarFiscal && !dir) { alert('Escolha se a nota é venda (saída) ou compra (entrada), ou desmarque "Lançar também em Fiscal".'); return; }
+        if (lancarFiscal && !dir) { avisar('Escolha se a nota é venda (saída) ou compra (entrada), ou desmarque "Lançar também em Fiscal".', true); return; }
         salvandoXml = true;
         const btn = document.getElementById('btnSalvarXml'); if (btn) btn.disabled = true;
         try {
@@ -438,7 +444,7 @@
                     data_emissao: xmlLido.data, valor_total: xmlLido.valor, emitente_nome: xmlLido.emitNome, emitente_cnpj: xmlLido.emitCnpj || null,
                     destinatario_nome: xmlLido.destNome || null, destinatario_cnpj: xmlLido.destCnpj || null, status: 'recebido'
                 }]);
-                if (error) { alert('Erro ao salvar o documento: ' + error.message); return; }
+                if (error) { avisar('Erro ao salvar o documento: ' + error.message, true); return; }
                 msgs.push('Documento salvo.');
             }
             // 2) Fiscal > Notas fiscais (a função do banco não repete nota)
@@ -449,7 +455,7 @@
                 else if (r.data && r.data.importadas) msgs.push('Nota lançada em Fiscal > Notas fiscais.');
                 else msgs.push('A nota já estava em Fiscal > Notas fiscais.');
             }
-            alert(msgs.join('\n'));
+            avisar(msgs.join('\n'));
             fecharImportar();
             carregarDocumentos();
         } finally {
