@@ -10,6 +10,7 @@
     <script src="auth-guard.js"></script>
     <script src="erp-core.js"></script>
     <script src="erp-xml-notas.js"></script>
+    <script src="erp-print.js"></script>
     <style>
         :root {
             --primary: #2563eb;
@@ -95,7 +96,7 @@
     <div class="page-toolbar">
         <div style="display:flex; gap:12px; margin-left: auto;">
             <button class="btn-acao" onclick="abrirImportar()"><i class="fas fa-upload"></i> Importar XML</button>
-            <button class="btn-acao sucesso" onclick="window.print()"><i class="fas fa-print"></i> Imprimir Relatório</button>
+            <button class="btn-acao sucesso" onclick="imprimirDocumentos()"><i class="fas fa-print"></i> Imprimir Relatório</button>
         </div>
     </div>
 
@@ -208,6 +209,7 @@
 
     async function carregarDocumentos() {
         const cid = clienteIdAtual();
+        window.__listaDocs = lista;
         const tbody = document.getElementById('tbodyDocs');
         
         const { data, error } = await sb.from('documentos_recebidos').select('*').eq('cliente_id', cid).order('data_emissao', { ascending: false });
@@ -250,6 +252,23 @@
         document.getElementById('kpiTotalDocs').innerText = totalDocs;
         document.getElementById('kpiValorTotal').innerText = formatBRL(valorGlobal);
         document.getElementById('kpiUltimaData').innerText = ultimaData;
+    }
+
+    function imprimirDocumentos() {
+        const lista = window.__listaDocs || cacheDocs;
+        if (!lista.length) { alert('Nenhum documento para imprimir com estes filtros.'); return; }
+        const n = v => parseFloat(v) || 0, f = v => n(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const dbr = s => s ? String(s).substring(0, 10).split('-').reverse().join('/') : '—';
+        const ini = document.getElementById('filtroDataInicio').value, fim = document.getElementById('filtroDataFim').value;
+        const tot = lista.reduce((s, d) => s + n(d.valor_total), 0);
+        ERPPrint.imprimir({
+            titulo: 'Documentos Fiscais Recebidos', subtitulo: 'Notas e conhecimentos de transporte importados (XML)', codigo: 'FIS-DOC', orientacao: 'landscape',
+            filtros: [['Emissão', (ini ? dbr(ini) : 'início') + ' a ' + (fim ? dbr(fim) : 'fim')], ['Pesquisa', document.getElementById('filtroTexto').value || 'Todos']],
+            resumo: [['Documentos', String(lista.length)], ['Valor total', 'R$ ' + f(tot)]],
+            colunas: [{ t: 'Tipo', w: 0.8 }, { t: 'Número', w: 1 }, { t: 'Emissão', w: 1 }, { t: 'Emitente', w: 4 }, { t: 'Valor (R$)', w: 1.2, a: 'right' }],
+            linhas: lista.map(d => [d.tipo || 'NF-e', d.numero || '—', dbr(d.data_emissao), d.emitente_nome || '—', f(d.valor_total)]),
+            totais: ['TOTAL', '', '', '', f(tot)]
+        });
     }
 
     function aplicarFiltros() {
