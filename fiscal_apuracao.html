@@ -10,6 +10,7 @@
     <script src="auth-guard.js"></script>
     <script src="erp-core.js"></script>
     <script src="erp-print.js"></script>
+    <script src="erp-simples.js"></script>
     <style>
         :root {
             --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
@@ -129,13 +130,15 @@
             <div class="ac" id="ajApC" style="display:none;">
                 <p>O Simples Nacional cobra um único boleto, o <b>DAS</b>, calculado assim:</p>
                 <ul>
-                    <li><b>1. Receita do mês:</b> soma das notas de <b>venda</b> importadas (mercadorias e serviços), sem as canceladas.</li>
+                    <li><b>1. Receita do mês:</b> soma das notas de <b>venda</b> importadas, sem as canceladas, separada por <b>atividade</b> (a mesma lista do PGDAS-D da Receita).</li>
                     <li><b>2. RBT12:</b> a receita bruta dos <b>12 meses anteriores</b> (até 12/2026). <b>A partir de 01/2027</b> (Resolução CGSN 190/2026) são os <b>12 meses antecedentes ao mês anterior</b>: o mês imediatamente anterior fica de fora. Ela define a faixa da tabela.</li>
                     <li><b>3. Alíquota efetiva</b> = (RBT12 × alíquota da faixa − parcela a deduzir) ÷ RBT12.</li>
-                    <li><b>4. DAS</b> = receita do mês × alíquota efetiva. Vence no dia 20 do mês seguinte.</li>
+                    <li><b>4. Partilha:</b> a lei divide a alíquota entre IRPJ, CSLL, Cofins, PIS, CPP, ICMS, IPI e ISS (em 2027 e 2028: CBS e IBS no lugar de PIS e Cofins). O ISS fica limitado a 5% da receita.</li>
+                    <li><b>5. Tributos que saem do DAS:</b> ICMS já pago por substituição tributária, PIS/Cofins monofásico, ISS retido pelo cliente e receitas de exportação. Marque isso em cada atividade.</li>
+                    <li><b>6. DAS</b> = soma dos tributos. Vence no dia 20 do mês seguinte.</li>
                 </ul>
                 <p><b>Atenção:</b> se a empresa já existia antes das notas importadas, informe em <b>Receita de meses anteriores não importados</b> o que faltou, senão o RBT12 fica baixo demais e o imposto sai menor que o devido.</p>
-                <p>Esta tela ainda <b>não</b> separa ICMS-ST, PIS/COFINS monofásico, ISS retido pelo cliente nem isenções. Se a empresa tem essas situações, confira o valor com o PGDAS-D oficial antes de pagar.</p>
+                <p>Com o <b>Integra Contador</b> configurado, o botão <b>Conferir com a Receita</b> pede à própria Receita o cálculo oficial (sem entregar nada) e mostra lado a lado com o do sistema. Depois, <b>Transmitir declaração</b> entrega o PGDAS-D e <b>Gerar DAS</b> baixa a guia.</p>
             </div>
         </div>
 
@@ -146,13 +149,36 @@
                 <div><label for="apDedM">Devoluções de mercadorias (R$)</label><input type="number" step="0.01" min="0" id="apDedM" class="form-control" value="0" oninput="calcular()"></div>
                 <div><label for="apDedS">Cancelamentos de serviços (R$)</label><input type="number" step="0.01" min="0" id="apDedS" class="form-control" value="0" oninput="calcular()"></div>
                 <div><label for="apCompl">Receita de meses anteriores não importados (R$)</label><input type="number" step="0.01" min="0" id="apCompl" class="form-control" value="0" oninput="calcular()"></div>
-                <div id="boxFolha" style="display:none;"><label for="apFolha">Folha de pagamento dos 12 meses (R$) — Fator R (FS12; a partir de 01/2027, os mesmos 12 meses do RBT12, sem o mês anterior)</label><input type="number" step="0.01" min="0" id="apFolha" class="form-control" value="0" oninput="calcular()"></div>
                 <div><label for="apRecibo">Nº do recibo da declaração (PGDAS-D)</label><input type="text" id="apRecibo" class="form-control" maxlength="40" autocomplete="off" oninput="calcular()" placeholder="Preencha depois de entregar"></div>
                 <div><label for="apDataDecl">Data da entrega da declaração</label><input type="date" id="apDataDecl" class="form-control" onchange="calcular()"></div>
-                <div class="span2"></div>
                 <div class="span4"><label for="apObs">Observação (opcional)</label><textarea id="apObs" class="form-control" maxlength="500" autocomplete="off"></textarea></div>
             </div>
             <div class="dica">A declaração (PGDAS-D) é entregue todo mês, <b>mesmo sem receita (declaração sem movimento)</b>. Depois de entregar no portal, registre aqui o número do recibo. Devoluções e cancelamentos são descontados da receita do mês. Se a empresa tem menos de 12 meses, informe a data de início no <b>Enquadramento</b> e o sistema usa a regra proporcional.</div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">
+                <span class="t"><i class="fas fa-layer-group" style="color:var(--primary);"></i> Receitas do mês por atividade</span>
+                <span class="acoes" id="acoesParc">
+                    <button class="btn-acao cinza" type="button" onclick="refazerPelasNotas()"><i class="fas fa-rotate"></i> Refazer pelas notas</button>
+                    <button class="btn-acao" type="button" onclick="addParcela()"><i class="fas fa-plus"></i> Adicionar atividade</button>
+                </span>
+            </div>
+            <div class="table-wrap"><table class="tabela">
+                <thead><tr><th style="min-width:340px;">Atividade (como no PGDAS-D)</th><th class="num" style="width:160px;">Receita (R$)</th><th style="width:150px;">ICMS por ST</th><th style="width:170px;">PIS/Cofins monofásico</th><th style="width:60px;"></th></tr></thead>
+                <tbody id="tbParc"></tbody>
+                <tfoot id="tfParc"></tfoot>
+            </table></div>
+            <div class="dica">O sistema sugere a atividade pela nota: CFOP 5405/6404 = revenda com ICMS já pago por <b>substituição tributária</b>; CFOP 7xxx = <b>exportação</b>; nota de serviço com <b>ISS retido</b> = atividade "ISS retido pelo tomador". Ajuste o que for preciso: produto com <b>PIS/Cofins monofásico</b> (combustíveis, medicamentos, cosméticos, autopeças, bebidas frias) precisa ser marcado aqui.</div>
+        </div>
+
+        <div class="panel" id="boxFolha12">
+            <div class="panel-title">
+                <span class="t"><i class="fas fa-users" style="color:var(--primary);"></i> Folha de salários dos 12 meses (FS12)</span>
+                <span class="acoes"><button class="btn-acao cinza" type="button" id="btnPuxarFolha" onclick="puxarFolha()"><i class="fas fa-download"></i> Puxar da folha do sistema</button></span>
+            </div>
+            <div class="form-grid" id="gridFolha"></div>
+            <div class="dica" id="dicaFolha">Salários, pró-labore, FGTS e INSS patronal pagos em cada mês (LC 123, art. 18, § 24). Serve para o <b>Fator R</b> e é <b>obrigatória na declaração a partir de 11/2026</b>, mesmo para quem não tem Fator R (informe 0 nos meses sem folha).</div>
         </div>
 
         <div id="avisosApur" style="display:flex; flex-direction:column; gap:8px;"></div>
@@ -173,11 +199,36 @@
                 </span>
             </div>
             <div class="table-wrap"><table class="tabela">
-                <thead><tr><th>Atividade / Anexo</th><th class="num">Receita</th><th class="num">RBT12</th><th>Faixa</th><th class="num">Alíq. nominal</th><th class="num">Parcela a deduzir</th><th class="num">Alíq. efetiva</th><th class="num">DAS</th></tr></thead>
+                <thead><tr><th>Atividade / Anexo</th><th class="num">Receita</th><th>Faixa</th><th class="num">Alíq. nominal</th><th class="num">Parcela a deduzir</th><th class="num">Alíq. efetiva</th><th>Fora do DAS</th><th class="num">DAS</th></tr></thead>
                 <tbody id="tbCalc"></tbody>
                 <tfoot id="tfCalc"></tfoot>
             </table></div>
             <div class="dica" id="notaFatorR"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-chart-pie" style="color:var(--primary);"></i> Composição do DAS por tributo</span><span class="sub" id="vigTxt"></span></div>
+            <div class="table-wrap"><table class="tabela">
+                <thead><tr><th>Tributo</th><th class="num">Valor (R$)</th><th class="num">% do DAS</th></tr></thead>
+                <tbody id="tbTrib"></tbody>
+            </table></div>
+        </div>
+
+        <div class="panel no-print" id="boxReceita">
+            <div class="panel-title">
+                <span class="t"><i class="fas fa-building-columns" style="color:var(--primary);"></i> Receita Federal — PGDAS-D pelo Integra Contador</span>
+                <span class="acoes">
+                    <button class="btn-acao cinza" type="button" id="btnConferir" onclick="conferirReceita()"><i class="fas fa-scale-balanced"></i> Conferir com a Receita</button>
+                    <button class="btn-acao sucesso" type="button" id="btnTransmitir" onclick="transmitirReceita()" disabled><i class="fas fa-paper-plane"></i> Transmitir declaração</button>
+                    <button class="btn-acao" type="button" id="btnGerarDas" onclick="gerarDasReceita()"><i class="fas fa-barcode"></i> Gerar DAS</button>
+                    <button class="btn-acao cinza" type="button" id="btnRecibo" onclick="buscarRecibo()"><i class="fas fa-file-pdf"></i> Recibo do mês</button>
+                </span>
+            </div>
+            <div id="resReceita"><div class="dica">1) <b>Conferir com a Receita</b>: a Receita calcula com os dados acima e <b>não entrega nada</b>. 2) Se estiver tudo certo, <b>Transmitir declaração</b>. 3) <b>Gerar DAS</b> baixa a guia. Cada operação é cobrada pelo Serpro do escritório (cerca de R$ 0,24 a R$ 0,40); o sistema pede confirmação antes.</div></div>
+            <div class="table-wrap" style="margin-top:10px;"><table class="tabela">
+                <thead><tr><th>Quando</th><th>Operação</th><th>Resultado</th><th></th></tr></thead>
+                <tbody id="tbEnvios"></tbody>
+            </table></div>
         </div>
 
         <div class="panel">
@@ -214,8 +265,7 @@
                     <select id="cfgServ" class="form-control">
                         <option value="III">Anexo III — Serviços em geral (contabilidade, TI, representação...)</option>
                         <option value="IV">Anexo IV — Construção, vigilância, limpeza, advocacia</option>
-                        <option value="V">Anexo V — Serviços intelectuais (ex.: engenharia, publicidade)</option>
-                        <option value="FR">Fator R — Anexo III ou V conforme a folha de pagamento</option>
+                        <option value="FR">Fator R — Anexo III ou V conforme a folha (inclui os serviços do Anexo V)</option>
                     </select></div>
                 <div><label for="cfgInicio">Início das atividades</label><input type="date" id="cfgInicio" class="form-control"></div>
                 <div style="grid-column: span 3;"><button class="btn-acao" type="button" id="btnCfg" onclick="salvarConfig()"><i class="fas fa-floppy-disk"></i> Salvar enquadramento</button></div>
@@ -229,15 +279,7 @@
     const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
     const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
 
-    // Tabelas do Simples Nacional (LC 123/2006, Anexos I a V): [limite da faixa (RBT12), alíquota nominal %, parcela a deduzir R$]
-    const TAB = {
-        I:   [[180000, 4.00, 0], [360000, 7.30, 5940], [720000, 9.50, 13860], [1800000, 10.70, 22500], [3600000, 14.30, 87300], [4800000, 19.00, 378000]],
-        II:  [[180000, 4.50, 0], [360000, 7.80, 5940], [720000, 10.00, 13860], [1800000, 11.20, 22500], [3600000, 14.70, 85500], [4800000, 30.00, 720000]],
-        III: [[180000, 6.00, 0], [360000, 11.20, 9360], [720000, 13.50, 17640], [1800000, 16.00, 35640], [3600000, 21.00, 125640], [4800000, 33.00, 648000]],
-        IV:  [[180000, 4.50, 0], [360000, 9.00, 8100], [720000, 10.20, 12420], [1800000, 14.00, 39780], [3600000, 22.00, 183780], [4800000, 33.00, 828000]],
-        V:   [[180000, 15.50, 0], [360000, 18.00, 4500], [720000, 19.50, 9900], [1800000, 20.50, 17100], [3600000, 23.00, 62100], [4800000, 30.50, 540000]]
-    };
-    const NOME_ANEXO = { I: 'Anexo I — Comércio', II: 'Anexo II — Indústria', III: 'Anexo III — Serviços', IV: 'Anexo IV — Serviços', V: 'Anexo V — Serviços' };
+    const NOME_ANEXO = { I: 'Anexo I — Comércio', II: 'Anexo II — Indústria', III: 'Anexo III — Serviços', IV: 'Anexo IV — Serviços', V: 'Anexo V — Serviços', FR: 'Fator R' };
 
     let U = {}, ehMaster = false, meuId = 0;
     let empresas = [], emp = 0, podeEditar = false;
@@ -333,12 +375,11 @@
         const r = await sb.from('fiscal_config').select('*').eq('cliente_id', emp).maybeSingle();
         cfg = (r && r.data) ? r.data : { anexo_mercadorias: 'I', anexo_servicos: 'III', inicio_atividade: null };
         document.getElementById('cfgMerc').value = cfg.anexo_mercadorias || 'I';
-        document.getElementById('cfgServ').value = cfg.anexo_servicos || 'III';
+        document.getElementById('cfgServ').value = cfg.anexo_servicos === 'V' ? 'FR' : (cfg.anexo_servicos || 'III');
         document.getElementById('cfgInicio').value = cfg.inicio_atividade ? String(cfg.inicio_atividade).slice(0, 10) : '';
-        document.getElementById('boxFolha').style.display = cfg.anexo_servicos === 'FR' ? '' : 'none';
     }
     async function carregarNotas() {
-        const cols = 'id,modelo,direcao,competencia,valor_total,valor_produtos,valor_servicos,situacao';
+        const cols = 'id,modelo,direcao,competencia,valor_total,valor_produtos,valor_servicos,situacao,cfop,iss_retido';
         let out = [];
         for (let ini = 0; ini < 100000; ini += 1000) {
             const r = await sb.from('fiscal_notas').select(cols).eq('cliente_id', emp).order('data_emissao', { ascending: false }).range(ini, ini + 999);
@@ -358,6 +399,7 @@
             const rl = await sb.from('contab_lotes').select('id, numero').in('id', ids);
             ((rl && rl.data) || []).forEach(function (l) { loteNum[l.id] = l.numero; });
         }
+        try { await carregarEnvios(); } catch (e) { envios = []; }
     }
     async function salvarConfig() {
         try {
@@ -369,13 +411,19 @@
     }
 
     // ---------- receita por mês (a partir das notas) ----------
+    let parcelas = [];          // receitas do mês por atividade (editáveis)
+    let folhas = {};            // { 'AAAA-MM': valor } folha de salários por mês (FS12)
+    let envios = [];            // registros do PGDAS-D na Receita (sem os PDFs)
+    let receitaUltima = null;   // último cálculo oficial da Receita para o mês na tela
+
     function receitaPorMes() {
         const m = {};
         notas.forEach(function (n) {
             if (n.direcao !== 'saida' || n.situacao === 'cancelada') return;
-            const x = m[n.competencia] = m[n.competencia] || { merc: 0, serv: 0 };
+            const x = m[n.competencia] = m[n.competencia] || { merc: 0, serv: 0, ext: 0 };
             x.merc += Number(n.valor_produtos || 0);
             x.serv += Number(n.valor_servicos || 0);
+            if (String(n.cfop || '').charAt(0) === '7') x.ext += Number(n.valor_produtos || 0) + Number(n.valor_servicos || 0);
         });
         return m;
     }
@@ -385,21 +433,6 @@
         return a + '-' + String(mm + 1).padStart(2, '0');
     }
     function difMeses(de, ate) { const a = de.split('-'), b = ate.split('-'); return (parseInt(b[0]) - parseInt(a[0])) * 12 + (parseInt(b[1]) - parseInt(a[1])); }
-
-    // ---------- cálculo ----------
-    function faixaDe(anexo, rbt) {
-        const t = TAB[anexo];
-        for (let i = 0; i < t.length; i++) if (rbt <= t[i][0]) return { n: i + 1, lim: t[i][0], aliq: t[i][1], pd: t[i][2] };
-        return null;
-    }
-    function aliqEfetiva(anexo, rbt) {
-        const f = faixaDe(anexo, rbt);
-        if (!f) return null;
-        let ef = f.aliq;
-        if (rbt > 0) ef = ((rbt * f.aliq / 100 - f.pd) / rbt) * 100;
-        ef = Math.round(ef * 10000) / 10000;
-        return { f: f, ef: ef };
-    }
     function vencimentoDas(comp) {         // dia 20 do mês seguinte; se cair no fim de semana, vai para segunda
         const p = somaMes(comp, 1).split('-');
         const d = new Date(parseInt(p[0]), parseInt(p[1]) - 1, 20);
@@ -407,131 +440,324 @@
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
     function numIn(id) { const v = parseFloat(document.getElementById(id).value); return isNaN(v) || v < 0 ? 0 : v; }
+    const ehMerc = function (id) { return id >= 1 && id <= 6; };
 
-    // Faz toda a conta e devolve um objeto com tudo (também usado para salvar e imprimir)
+    // ---------- receitas por atividade ----------
+    function parcelasDasNotas(comp) {
+        const agg = {}, cf = { anexo_mercadorias: cfg.anexo_mercadorias, anexo_servicos: cfg.anexo_servicos === 'V' ? 'FR' : cfg.anexo_servicos };
+        notas.forEach(function (n) {
+            if (n.direcao !== 'saida' || n.situacao === 'cancelada' || n.competencia !== comp) return;
+            ERPSimples.sugerirParcelas(n, cf).forEach(function (p) {
+                const k = p.atividade + '|' + (p.st ? 1 : 0) + '|' + (p.mono ? 1 : 0);
+                agg[k] = agg[k] || { atividade: p.atividade, valor: 0, st: p.st, mono: p.mono };
+                agg[k].valor = r2(agg[k].valor + p.valor);
+            });
+        });
+        return Object.keys(agg).map(function (k) { return agg[k]; }).sort(function (a, b) { return a.atividade - b.atividade; });
+    }
+    function refazerPelasNotas() { parcelas = parcelasDasNotas(document.getElementById('apMes').value); renderParcelas(); calcular(); }
+    function addParcela() { parcelas.push({ atividade: cfg.anexo_servicos === 'IV' ? 17 : (cfg.anexo_servicos === 'FR' || cfg.anexo_servicos === 'V' ? 11 : 14), valor: 0, st: false, mono: false }); renderParcelas(); }
+    function opcoesAtividade(sel) {
+        const grupos = [['Mercadorias', [1, 2, 3, 4, 5, 6]], ['Locação de bens móveis', [7, 8]], ['Serviços', [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]],
+            ['Serviços para o exterior', [28, 29, 30, 31, 32, 33]], ['Transporte intermunicipal e comunicação', [34, 35, 36, 37, 38, 39]], ['Atividades com IPI e ISS', [40, 41, 42, 43]]];
+        return grupos.map(function (g) { return '<optgroup label="' + g[0] + '">' + g[1].map(function (id) { return '<option value="' + id + '"' + (id === sel ? ' selected' : '') + '>' + id + ' — ' + esc(ERPSimples.ATIVIDADES[id].nome) + '</option>'; }).join('') + '</optgroup>'; }).join('');
+    }
+    function travado() { return !podeEditar || !!(apurAtual && apurAtual.status === 'fechada'); }
+    function renderParcelas() {
+        const dis = travado() ? ' disabled' : '';
+        document.getElementById('acoesParc').style.display = travado() ? 'none' : '';
+        document.getElementById('tbParc').innerHTML = parcelas.length ? parcelas.map(function (p, i) {
+            const a = ERPSimples.ATIVIDADES[p.atividade] || {};
+            return '<tr><td><select class="form-control" onchange="mudaParc(' + i + ',\'atividade\',this.value)"' + dis + '>' + opcoesAtividade(p.atividade) + '</select></td>' +
+                '<td><input type="number" step="0.01" min="0" class="form-control" style="text-align:right;" value="' + (p.valor || 0) + '" oninput="mudaParc(' + i + ',\'valor\',this.value)"' + dis + '></td>' +
+                '<td>' + (a.qual ? '<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox"' + (p.st ? ' checked' : '') + ' onchange="mudaParc(' + i + ',\'st\',this.checked)"' + dis + '> ICMS já pago</label>' : '<span class="sub">—</span>') + '</td>' +
+                '<td>' + (a.qual ? '<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox"' + (p.mono ? ' checked' : '') + ' onchange="mudaParc(' + i + ',\'mono\',this.checked)"' + dis + '> PIS/Cofins já pago</label>' : '<span class="sub">—</span>') + '</td>' +
+                '<td>' + (travado() ? '' : '<button class="btn-acao btn-mini perigo" type="button" title="Remover" onclick="remParc(' + i + ')"><i class="fas fa-trash"></i></button>') + '</td></tr>';
+        }).join('') : '<tr><td colspan="5" style="text-align:center; color:var(--text-light); padding:20px;">Sem receita no mês. Importe as notas de venda ou clique em <b>Adicionar atividade</b>.</td></tr>';
+        const tot = r2(parcelas.reduce(function (s, p) { return s + (Number(p.valor) || 0); }, 0));
+        document.getElementById('tfParc').innerHTML = '<tr><td>Total da receita do mês</td><td class="num">' + brl(tot) + '</td><td colspan="3"></td></tr>';
+    }
+    function mudaParc(i, campo, v) {
+        const p = parcelas[i]; if (!p) return;
+        if (campo === 'atividade') { p.atividade = parseInt(v, 10); if (!ERPSimples.ATIVIDADES[p.atividade].qual) { p.st = false; p.mono = false; } renderParcelas(); }
+        else if (campo === 'valor') p.valor = Math.max(0, parseFloat(v) || 0);
+        else p[campo] = !!v;
+        calcular();
+    }
+    function remParc(i) { parcelas.splice(i, 1); renderParcelas(); calcular(); }
+    // devoluções/cancelamentos saem das receitas, proporcionalmente
+    function aplicarDeducoes(lista, dedM, dedS) {
+        const out = lista.map(function (p) { return Object.assign({}, p, { valor: Number(p.valor) || 0 }); });
+        [[dedM, true], [dedS, false]].forEach(function (d) {
+            if (!(d[0] > 0)) return;
+            const alvo = out.filter(function (p) { return ehMerc(p.atividade) === d[1]; });
+            const tot = alvo.reduce(function (s, p) { return s + p.valor; }, 0);
+            if (tot <= 0) return;
+            alvo.forEach(function (p) { p.valor = Math.max(0, r2(p.valor - d[0] * p.valor / tot)); });
+        });
+        return out;
+    }
+
+    // ---------- folha de salários (FS12) ----------
+    function mesesFolha(comp) { const nova = comp >= '2027-01', desl = nova ? 1 : 0, m = []; for (let i = 12 + desl; i >= 1 + desl; i--) m.push(somaMes(comp, -i)); return m; }
+    function renderFolha() {
+        const comp = document.getElementById('apMes').value; if (!comp) return;
+        const dis = travado() ? ' disabled' : '';
+        document.getElementById('btnPuxarFolha').style.display = travado() ? 'none' : '';
+        document.getElementById('gridFolha').innerHTML = mesesFolha(comp).map(function (m) {
+            return '<div><label>' + mesBR(m) + '</label><input type="number" step="0.01" min="0" class="form-control" value="' + (folhas[m] || 0) + '" oninput="folhas[\'' + m + '\']=Math.max(0,parseFloat(this.value)||0); calcular();"' + dis + '></div>';
+        }).join('');
+    }
+    async function puxarFolha() {
+        const comp = document.getElementById('apMes').value, ms = mesesFolha(comp);
+        try {
+            const soma = {}; ms.forEach(function (m) { soma[m] = 0; });
+            const rc = await sb.from('folha_competencias').select('id, competencia').eq('cliente_id', emp).in('competencia', ms);
+            const ids = ((rc && rc.data) || []).map(function (c) { return c.id; }), compDe = {};
+            ((rc && rc.data) || []).forEach(function (c) { compDe[c.id] = c.competencia; });
+            if (ids.length) {
+                const ri = await sb.from('folha_itens').select('competencia_id, proventos, fgts').eq('cliente_id', emp).in('competencia_id', ids);
+                ((ri && ri.data) || []).forEach(function (x) { const m = compDe[x.competencia_id]; if (m) soma[m] += Number(x.proventos || 0) + Number(x.fgts || 0); });
+            }
+            const rp = await sb.from('pro_labore').select('competencia_iso, valor_bruto').eq('cliente_id', emp).in('competencia_iso', ms);
+            ((rp && rp.data) || []).forEach(function (x) { if (soma[x.competencia_iso] !== undefined) soma[x.competencia_iso] += Number(x.valor_bruto || 0); });
+            let achou = 0; ms.forEach(function (m) { folhas[m] = r2(soma[m]); if (soma[m] > 0) achou++; });
+            renderFolha(); calcular();
+            toast(achou ? 'Folha de ' + achou + ' mês(es) puxada (salários + FGTS + pró-labore). Some o INSS patronal pago à parte, se houver.' : 'Não há folha nem pró-labore registrados nesses meses.', achou ? 'success' : 'info');
+        } catch (err) { toast('Erro ao puxar a folha: ' + (err.message || err), 'error'); }
+    }
+
+    // ---------- cálculo ----------
     function fazerCalculo(comp, ent) {
         const rec = receitaPorMes(), avisos = [];
-        const mes = rec[comp] || { merc: 0, serv: 0 };
-        const baseM = Math.max(0, r2(mes.merc - ent.dedM)), baseS = Math.max(0, r2(mes.serv - ent.dedS));
-        const totalMes = r2(baseM + baseS);
+        const lista = aplicarDeducoes(parcelas, ent.dedM, ent.dedS);
+        const totalMes = r2(lista.reduce(function (s, p) { return s + p.valor; }, 0));
+        const mercMes = r2(lista.filter(function (p) { return ehMerc(p.atividade); }).reduce(function (s, p) { return s + p.valor; }, 0));
 
         // Meses que formam o RBT12:
         //  - até 12/2026: os 12 meses imediatamente anteriores ao mês de apuração;
-        //  - a partir de 01/2027 (Resolução CGSN 190/2026): os 12 meses antecedentes ao MÊS ANTERIOR
-        //    (o mês imediatamente anterior ao da apuração fica de fora). O mesmo vale para a folha (FS12).
+        //  - a partir de 01/2027 (LC 123, art. 18, § 1º, na redação da LC 214/2025; Resolução CGSN 190/2026): os 12 meses
+        //    antecedentes ao MÊS ANTERIOR (o mês imediatamente anterior fica de fora). O mesmo vale para a folha (FS12).
         const novaRegra = comp >= '2027-01';
         const desl = novaRegra ? 1 : 0;
         const janela = [];
-        for (let i = 12 + desl; i >= 1 + desl; i--) { const c = somaMes(comp, -i); const x = rec[c] || { merc: 0, serv: 0 }; janela.push({ mes: c, merc: r2(x.merc), serv: r2(x.serv), total: r2(x.merc + x.serv), tem: !!rec[c] }); }
+        for (let i = 12 + desl; i >= 1 + desl; i--) { const c = somaMes(comp, -i); const x = rec[c] || { merc: 0, serv: 0, ext: 0 }; janela.push({ mes: c, merc: r2(x.merc), serv: r2(x.serv), ext: r2(x.ext), total: r2(x.merc + x.serv), tem: !!rec[c] }); }
         const somaJanela = r2(janela.reduce(function (a, x) { return a + x.total; }, 0));
 
         let rbt12 = 0, regra = 'normal', mesesAtiv = 12;
         const ini = cfg.inicio_atividade ? String(cfg.inicio_atividade).slice(0, 7) : '';
-        const dAtiv = ini ? difMeses(ini, comp) : -1;              // meses completos de atividade antes de comp
-        const limiteNova = novaRegra ? 12 : 11;                    // regra nova vai até o 13º mês de atividade; a antiga até o 12º
+        const dAtiv = ini ? difMeses(ini, comp) : -1;
+        const limiteNova = novaRegra ? 12 : 11;
+        let fs12 = r2(janela.reduce(function (a, x) { return a + (Number(folhas[x.mes]) || 0); }, 0));
         if (ini && dAtiv >= 0 && dAtiv <= limiteNova) {
             if (dAtiv === 0 || (novaRegra && dAtiv === 1)) {
-                // 1º mês (e, pela regra nova, também o 2º): alíquotas da 1ª faixa. Pela regra antiga: receita do mês × 12.
                 regra = dAtiv === 0 ? 'primeiro' : 'segundo';
                 rbt12 = novaRegra ? 0 : r2(totalMes * 12);
                 if (ent.compl > 0) { avisos.push({ t: 'amarelo', m: 'No ' + (dAtiv === 0 ? 'primeiro' : 'segundo') + ' mês de atividade não se usa receita anterior: o valor digitado em "Receita de meses anteriores não importados" foi IGNORADO. Para usá-lo, apague o início das atividades no Enquadramento.' }); ent = Object.assign({}, ent, { compl: 0 }); }
+                if (!novaRegra) fs12 = r2((Number(folhas[comp]) || 0) * 12);
             } else {
-                // do 2º ao 12º mês (regra até 2026) ou do 3º ao 13º mês (regra de 2027): média dos meses de atividade da janela × 12
                 mesesAtiv = novaRegra ? dAtiv - 1 : dAtiv;
-                const soma = janela.filter(function (x) { return difMeses(ini, x.mes) >= 0; }).reduce(function (a, x) { return a + x.total; }, 0) + ent.compl;
+                const dentro = janela.filter(function (x) { return difMeses(ini, x.mes) >= 0; });
+                const soma = dentro.reduce(function (a, x) { return a + x.total; }, 0) + ent.compl;
                 rbt12 = r2(soma / mesesAtiv * 12); regra = 'proporcional';
+                fs12 = r2(dentro.reduce(function (a, x) { return a + (Number(folhas[x.mes]) || 0); }, 0) / mesesAtiv * 12);
             }
         } else {
             rbt12 = r2(somaJanela + ent.compl);
             const comNotas = janela.filter(function (x) { return x.tem; }).length;
-            if (comNotas < 12 && ent.compl === 0 && (somaJanela > 0 || totalMes > 0)) avisos.push({ t: 'amarelo', m: 'Há notas de venda em apenas ' + comNotas + ' dos 12 meses anteriores. Se a empresa já existia nos outros meses, informe a receita deles em "Receita de meses anteriores não importados"; senão o RBT12 fica baixo e o DAS sai menor que o devido. Se a empresa é nova, informe o início das atividades no Enquadramento.' });
+            if (comNotas < 12 && ent.compl === 0 && (somaJanela > 0 || totalMes > 0)) avisos.push({ t: 'amarelo', m: 'Há notas de venda em apenas ' + comNotas + ' dos 12 meses anteriores. Se a empresa já existia nos outros meses, informe a receita deles em "Receita de meses anteriores não importados"; senão o RBT12 fica baixo demais e o imposto sai menor que o devido.' });
         }
-        if (novaRegra) avisos.push({ t: 'azul', m: 'Regra de 2027 (Resolução CGSN 190/2026): o RBT12 e a folha do Fator R (FS12) usam os 12 meses antecedentes ao mês anterior' + (regra === 'normal' ? ', de ' + mesBR(janela[0].mes) + ' a ' + mesBR(janela[11].mes) : '') + '. O mês imediatamente anterior a ' + mesBR(comp) + ' fica fora da conta.' });
+        if (novaRegra) avisos.push({ t: 'azul', m: 'Regra de 2027 (LC 214/2025 e Resolução CGSN 190/2026): o RBT12 e a folha do Fator R usam os 12 meses antecedentes ao mês anterior' + (regra === 'normal' ? ', de ' + mesBR(janela[0].mes) + ' a ' + mesBR(janela[11].mes) : '') + '. A partilha passa a ter CBS e IBS no lugar de PIS e Cofins.' });
         if (regra === 'primeiro' && !novaRegra) avisos.push({ t: 'azul', m: 'Primeiro mês de atividade: o RBT12 é a receita do próprio mês × 12 (regra do Simples para empresas novas).' });
         if (regra === 'primeiro' && novaRegra) avisos.push({ t: 'azul', m: 'Primeiro mês de atividade (regra de 2027): aplica-se a 1ª faixa da tabela do anexo.' });
         if (regra === 'segundo') avisos.push({ t: 'azul', m: 'Segundo mês de atividade (regra de 2027): aplica-se a 1ª faixa da tabela do anexo.' });
-        if (regra === 'proporcional') avisos.push({ t: 'azul', m: 'Empresa nova: RBT12 = média dos ' + mesesAtiv + ' mês(es) de atividade ' + (novaRegra ? '(antecedentes ao mês anterior) ' : '') + '× 12 (regra proporcional).' });
+        if (regra === 'proporcional') avisos.push({ t: 'azul', m: 'Empresa nova: RBT12 = média dos ' + mesesAtiv + ' mês(es) de atividade ' + (novaRegra ? '(antecedentes ao mês anterior) ' : '') + '× 12 (regra proporcional). A folha (FS12) segue a mesma regra.' });
         if (ini && difMeses(ini, comp) < 0) avisos.push({ t: 'amarelo', m: 'O mês escolhido é anterior ao início das atividades informado no Enquadramento.' });
-        if (totalMes === 0) avisos.push({ t: 'azul', m: 'Sem receita de vendas em ' + mesBR(comp) + ': o DAS é zero e o mês fica SEM MOVIMENTO. Se a empresa vendeu, importe as notas antes. Se não vendeu, salve esta apuração, entregue a declaração sem movimento no PGDAS-D e registre o recibo acima.' });
-        if (rbt12 > 4800000) avisos.push({ t: 'vermelho', m: 'O RBT12 passou de R$ 4,8 milhões: a empresa ultrapassa o limite do Simples Nacional. O cálculo não é feito; fale com a contabilidade (exclusão/enquadramento).' });
-        else if (rbt12 > 3600000) avisos.push({ t: 'vermelho', m: 'O RBT12 passou de R$ 3,6 milhões (sublimite): ICMS e ISS passam a ser recolhidos fora do DAS. Este cálculo traz o valor cheio e precisa de conferência manual.' });
+        if (totalMes === 0) avisos.push({ t: 'azul', m: 'Sem receita em ' + mesBR(comp) + ': o DAS é zero e o mês fica SEM MOVIMENTO. A declaração do PGDAS-D é obrigatória mesmo assim: transmita-a abaixo ou no portal e registre o recibo.' });
 
-        // linhas por anexo
-        const linhas = [];
-        let fatorR = null, anexoServ = cfg.anexo_servicos;
-        if (anexoServ === 'FR') {
-            if (novaRegra && (regra === 'primeiro' || regra === 'segundo')) { fatorR = 0.28; anexoServ = 'III'; avisos.push({ t: 'azul', m: 'Fator R: nos dois primeiros meses de atividade considera-se 28% (Anexo III), pela regra de 2027.' }); }
-            else if (rbt12 > 0 && ent.folha > 0) { fatorR = ent.folha / rbt12; anexoServ = fatorR >= 0.28 ? 'III' : 'V'; }
-            else { anexoServ = 'V'; avisos.push({ t: 'amarelo', m: 'Fator R: folha de pagamento dos 12 meses não informada, então foi usado o Anexo V (mais caro). Informe a folha para o sistema escolher entre III e V.' }); }
-        }
-        function addLinha(rotulo, anexo, base) {
-            if (base <= 0) return;
-            const a = rbt12 > 0 || regra !== 'normal' ? aliqEfetiva(anexo, rbt12) : aliqEfetiva(anexo, 0);
-            if (!a) { linhas.push({ rotulo: rotulo, anexo: anexo, receita: base, rbt12: rbt12, faixa: null, aliq: 0, pd: 0, ef: 0, das: 0, fora: true }); return; }
-            linhas.push({ rotulo: rotulo, anexo: anexo, receita: base, rbt12: rbt12, faixa: a.f.n, aliq: a.f.aliq, pd: a.f.pd, ef: a.ef, das: r2(base * a.ef / 100), fora: false });
-        }
-        addLinha('Venda de mercadorias', cfg.anexo_mercadorias, baseM);
-        addLinha('Prestação de serviços', anexoServ, baseS);
-        const das = r2(linhas.reduce(function (a, l) { return a + l.das; }, 0));
-        const aliqMedia = totalMes > 0 ? das / totalMes * 100 : 0;
-        return { comp: comp, entradas: ent, receita_mes: totalMes, receita_bruta: { merc: r2(mes.merc), serv: r2(mes.serv) }, rbt12: rbt12, regra: regra, novaRegra: novaRegra, janela: janela, linhas: linhas, das: das,
-                 aliq_media: aliqMedia, fatorR: fatorR, vencimento: vencimentoDas(comp), avisos: avisos, anexos_cfg: { merc: cfg.anexo_mercadorias, serv: cfg.anexo_servicos } };
+        const r = ERPSimples.calcular({ comp: comp, rbt12: rbt12, fs12: fs12, primeirosMeses2027: novaRegra && (regra === 'primeiro' || regra === 'segundo'),
+            parcelas: lista.map(function (p) { return { atividade: p.atividade, valor: p.valor, st: p.st, mono: p.mono }; }) });
+        if (r.erro) avisos.push({ t: 'vermelho', m: r.erro });
+        (r.avisos || []).forEach(function (a) { if (!avisos.some(function (x) { return x.m === a.m; })) avisos.push(a); });
+        if ((r.linhas || []).some(function (l) { return l.anexo === 'IV'; })) avisos.push({ t: 'azul', m: 'Anexo IV: a contribuição patronal (CPP, 20% sobre a folha) não está no DAS; ela é paga à parte pela DCTFWeb.' });
+        if (comp >= '2026-11' && fs12 === 0 && totalMes > 0) avisos.push({ t: 'amarelo', m: 'A partir de 11/2026 a Receita exige a folha de salários dos 12 meses na declaração. Se a empresa não teve folha, deixe 0 e siga; se teve, preencha ou use "Puxar da folha do sistema".' });
+        return { comp: comp, entradas: ent, receita_mes: totalMes, receita_bruta: { merc: mercMes, serv: r2(totalMes - mercMes) }, rbt12: rbt12, fs12: fs12, regra: regra, novaRegra: novaRegra, janela: janela,
+                 linhas: r.linhas || [], tributos: r.tributos || {}, das: r.das || 0, vigencia: r.vigencia, fatorR: r.fatorR,
+                 aliq_media: totalMes > 0 ? (r.das || 0) / totalMes * 100 : 0, vencimento: vencimentoDas(comp), avisos: avisos,
+                 parcelas: lista, anexos_cfg: { merc: cfg.anexo_mercadorias, serv: cfg.anexo_servicos } };
     }
 
     function lerEntradas() {
-        return { dedM: numIn('apDedM'), dedS: numIn('apDedS'), compl: numIn('apCompl'), folha: numIn('apFolha'), recibo: document.getElementById('apRecibo').value.trim(), dataDecl: document.getElementById('apDataDecl').value || '' };
+        return { dedM: numIn('apDedM'), dedS: numIn('apDedS'), compl: numIn('apCompl'), recibo: document.getElementById('apRecibo').value.trim(), dataDecl: document.getElementById('apDataDecl').value || '' };
     }
     function mudouMes() {
         const comp = document.getElementById('apMes').value;
         if (!comp) { const h = new Date(); const ant = somaMes(h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'), -1); document.getElementById('apMes').value = ant; return mudouMes(); }
         apurAtual = salvas.find(function (s) { return s.competencia === comp; }) || null;
-        const e = (apurAtual && apurAtual.detalhe && apurAtual.detalhe.entradas) || { dedM: 0, dedS: 0, compl: 0, folha: 0 };
+        const d = (apurAtual && apurAtual.detalhe) || {};
+        const e = d.entradas || { dedM: 0, dedS: 0, compl: 0 };
         document.getElementById('apDedM').value = e.dedM || 0; document.getElementById('apDedS').value = e.dedS || 0;
-        document.getElementById('apCompl').value = e.compl || 0; document.getElementById('apFolha').value = e.folha || 0;
+        document.getElementById('apCompl').value = e.compl || 0;
         document.getElementById('apRecibo').value = e.recibo || ''; document.getElementById('apDataDecl').value = e.dataDecl || '';
         document.getElementById('apObs').value = (apurAtual && apurAtual.observacao) || '';
-        calcular();
+        parcelas = Array.isArray(d.parcelas_originais) ? d.parcelas_originais.map(function (p) { return Object.assign({}, p); }) : parcelasDasNotas(comp);
+        folhas = {}; const fs = d.folhas || {}; Object.keys(fs).forEach(function (k) { folhas[k] = Number(fs[k]) || 0; });
+        if (!d.folhas && e.folha > 0) { const ms = mesesFolha(comp); ms.forEach(function (m) { folhas[m] = r2(e.folha / 12); }); }
+        receitaUltima = null;
+        document.getElementById('btnTransmitir').disabled = true;
+        renderParcelas(); renderFolha(); calcular(); renderEnvios();
     }
     function calcular() {
         const comp = document.getElementById('apMes').value;
         if (!comp) return;
         calc = fazerCalculo(comp, lerEntradas());
         const fechada = !!(apurAtual && apurAtual.status === 'fechada');
-        ['apDedM', 'apDedS', 'apCompl', 'apFolha', 'apObs', 'apRecibo', 'apDataDecl'].forEach(function (id) { document.getElementById(id).disabled = fechada || !podeEditar; });
+        ['apDedM', 'apDedS', 'apCompl', 'apObs', 'apRecibo', 'apDataDecl'].forEach(function (id) { document.getElementById(id).disabled = fechada || !podeEditar; });
         document.getElementById('btnSalvar').style.display = (podeEditar && !fechada) ? '' : 'none';
+        document.getElementById('boxReceita').style.display = podeEditar ? '' : 'none';
         document.getElementById('stApur').innerHTML = apurAtual ? '<span class="badge-st st-' + apurAtual.status + '">' + (apurAtual.status === 'fechada' ? (apurAtual.lote_id ? 'Fechada e contabilizada' : 'Fechada') : 'Salva (em aberto)') + '</span>' : '<span class="badge-st st-calculada">Ainda não salva</span>';
-        document.getElementById('boxFolha').style.display = cfg.anexo_servicos === 'FR' ? '' : 'none';
+        if (receitaUltima && receitaUltima.comp === comp) { const iguais = ERPSimples.comparar(calc.tributos, receitaUltima.valores).every(function (x) { return x.igual; }); if (!iguais) document.getElementById('btnTransmitir').disabled = true; }
         renderCalc();
     }
+    const NOME_TRIB = { IRPJ: 'IRPJ', CSLL: 'CSLL', COFINS: 'Cofins', PIS: 'PIS/Pasep', CBS: 'CBS', CPP: 'CPP (INSS patronal)', IPI: 'IPI', ICMS: 'ICMS', ISS: 'ISS', IBS: 'IBS' };
+    function pct(v, n) { return Number(v || 0).toFixed(n == null ? 4 : n).replace('.', ',') + '%'; }
     function renderCalc() {
         const c = calc;
         document.getElementById('avisosApur').innerHTML = c.avisos.map(function (a) { return '<div class="aviso ' + a.t + '"><i class="fas fa-' + (a.t === 'vermelho' ? 'triangle-exclamation' : a.t === 'azul' ? 'circle-info' : 'circle-exclamation') + '" style="margin-top:2px;"></i><span>' + esc(a.m) + '</span></div>'; }).join('');
         document.getElementById('kReceita').textContent = 'R$ ' + brl(c.receita_mes);
-        document.getElementById('kReceitaSub').textContent = 'mercadorias R$ ' + brl(c.receita_bruta.merc) + ' · serviços R$ ' + brl(c.receita_bruta.serv);
+        document.getElementById('kReceitaSub').textContent = 'mercadorias R$ ' + brl(c.receita_bruta.merc) + ' · serviços e outras R$ ' + brl(c.receita_bruta.serv);
         document.getElementById('kRbt').textContent = 'R$ ' + brl(c.rbt12);
-        document.getElementById('kRbtSub').textContent = c.regra === 'normal' ? 'soma de ' + mesBR(c.janela[0].mes) + ' a ' + mesBR(c.janela[11].mes) + (c.novaRegra ? ' (sem o mês anterior)' : '') : (c.regra === 'primeiro' ? (c.novaRegra ? 'primeiro mês: 1ª faixa da tabela' : 'primeiro mês: receita × 12') : (c.regra === 'segundo' ? 'segundo mês: 1ª faixa da tabela' : 'regra proporcional (empresa nova)'));
+        document.getElementById('kRbtSub').textContent = c.regra === 'normal' ? 'soma de ' + mesBR(c.janela[0].mes) + ' a ' + mesBR(c.janela[11].mes) + (c.novaRegra ? ' (sem o mês anterior)' : '') : (c.regra === 'primeiro' ? (c.novaRegra ? 'primeiro mês: 1ª faixa da tabela' : 'primeiro mês: receita × 12') : (c.regra === 'segundo' ? 'segundo mês: 1ª faixa da tabela' : 'empresa nova: média × 12'));
         document.getElementById('kDas').textContent = 'R$ ' + brl(c.das);
-        document.getElementById('kDasSub').textContent = c.receita_mes > 0 ? 'alíquota média ' + c.aliq_media.toFixed(4).replace('.', ',') + '% da receita' : 'sem receita no mês';
+        document.getElementById('kDasSub').textContent = c.receita_mes > 0 ? 'alíquota média ' + pct(c.aliq_media) + ' da receita' : 'sem receita no mês';
         document.getElementById('kVenc').textContent = c.das > 0 ? dataBR(c.vencimento) : '—';
         document.getElementById('tbCalc').innerHTML = c.linhas.length ? c.linhas.map(function (l) {
-            if (l.fora) return '<tr><td><b>' + esc(l.rotulo) + '</b><span class="sub">' + esc(NOME_ANEXO[l.anexo]) + '</span></td><td class="num">' + brl(l.receita) + '</td><td class="num">' + brl(l.rbt12) + '</td><td colspan="5" style="color:var(--danger); font-weight:700;">RBT12 acima de R$ 4,8 milhões — fora do Simples</td></tr>';
-            return '<tr><td><b>' + esc(l.rotulo) + '</b><span class="sub">' + esc(NOME_ANEXO[l.anexo]) + '</span></td><td class="num">' + brl(l.receita) + '</td><td class="num">' + brl(l.rbt12) + '</td><td>' + l.faixa + 'ª faixa</td><td class="num">' + l.aliq.toFixed(2).replace('.', ',') + '%</td><td class="num">' + brl(l.pd) + '</td><td class="num">' + l.ef.toFixed(4).replace('.', ',') + '%</td><td class="num"><b>' + brl(l.das) + '</b></td></tr>';
-        }).join('') : '<tr><td colspan="8" style="text-align:center; color:var(--text-light); padding:24px;">Sem receita de vendas no mês escolhido.</td></tr>';
-        document.getElementById('tfCalc').innerHTML = '<tr><td>TOTAL DO DAS</td><td class="num">' + brl(c.receita_mes) + '</td><td></td><td></td><td></td><td></td><td></td><td class="num">' + brl(c.das) + '</td></tr>';
-        document.getElementById('notaFatorR').textContent = c.fatorR != null ? 'Fator R = FS12 (folha dos 12 meses) ÷ RBT12 = ' + (c.fatorR * 100).toFixed(2).replace('.', ',') + '%. A partir de 28% os serviços usam o Anexo III; abaixo disso, o Anexo V.' : '';
+            if (l.fora_do_simples) return '<tr><td><b>' + esc(l.nome) + '</b><span class="sub">' + esc(NOME_ANEXO[l.anexo] || '') + '</span></td><td class="num">' + brl(l.valor) + '</td><td colspan="5" style="color:var(--danger); font-weight:700;">RBT12 acima de R$ 4,8 milhões — fora do Simples</td><td class="num">—</td></tr>';
+            const fora = (l.excluidos || []).filter(function (k, i, a) { return a.indexOf(k) === i && (l.tributos[k] === undefined); }).map(function (k) { return NOME_TRIB[k] || k; });
+            return '<tr><td><b>' + esc(l.nome) + '</b><span class="sub">' + esc(NOME_ANEXO[l.anexo] || '') + (l.st ? ' · ICMS-ST' : '') + (l.mono ? ' · monofásico' : '') + '</span></td><td class="num">' + brl(l.valor) + '</td><td>' + l.faixa + 'ª faixa</td><td class="num">' + pct(l.nominal, 2) + '</td><td class="num">' + brl(l.pd) + '</td><td class="num">' + pct(l.ef) + (Math.abs(l.ef - l.ef_devida) > 0.00005 ? '<span class="sub">devida ' + pct(l.ef_devida) + '</span>' : '') + '</td><td>' + (fora.length ? esc(fora.join(', ')) : '<span class="sub">—</span>') + '</td><td class="num"><b>' + brl(l.das) + '</b></td></tr>';
+        }).join('') : '<tr><td colspan="8" style="text-align:center; color:var(--text-light); padding:24px;">Sem receita no mês escolhido.</td></tr>';
+        document.getElementById('tfCalc').innerHTML = '<tr><td>TOTAL DO DAS</td><td class="num">' + brl(c.receita_mes) + '</td><td colspan="5"></td><td class="num">' + brl(c.das) + '</td></tr>';
+        document.getElementById('notaFatorR').textContent = c.fatorR != null ? 'Fator R = FS12 (folha dos 12 meses, R$ ' + brl(c.fs12) + ') ÷ RBT12 = ' + (c.fatorR * 100).toFixed(2).replace('.', ',') + '%. A partir de 28% os serviços usam o Anexo III; abaixo disso, o Anexo V.' : '';
+        const ks = ERPSimples.ORDEM.filter(function (k) { return c.tributos[k] > 0; });
+        document.getElementById('tbTrib').innerHTML = ks.length ? ks.map(function (k) { return '<tr><td><b>' + NOME_TRIB[k] + '</b></td><td class="num">' + brl(c.tributos[k]) + '</td><td class="num">' + pct(c.das > 0 ? c.tributos[k] / c.das * 100 : 0, 2) + '</td></tr>'; }).join('') +
+            '<tr style="font-weight:800;"><td>Total do DAS</td><td class="num">' + brl(c.das) + '</td><td class="num">100,00%</td></tr>' : '<tr><td colspan="3" style="text-align:center; color:var(--text-light); padding:18px;">Sem tributos no mês.</td></tr>';
+        document.getElementById('vigTxt').textContent = c.vigencia === '2027' ? 'Tabelas de 2027–2028 (LC 214/2025)' : 'Tabelas da LC 123/2006 (LC 155/2016)';
         document.getElementById('tbJanela').innerHTML = c.janela.map(function (x) { return '<tr><td>' + mesBR(x.mes) + '</td><td class="num">' + brl(x.merc) + '</td><td class="num">' + brl(x.serv) + '</td><td class="num">' + brl(x.total) + '</td></tr>'; }).join('');
         const compl = c.entradas.compl;
         document.getElementById('tfJanela').innerHTML = (compl > 0 ? '<tr><td colspan="3" style="font-weight:600;">(+) Receita de meses anteriores não importados</td><td class="num" style="font-weight:600;">' + brl(compl) + '</td></tr>' : '') +
             '<tr><td colspan="3">RBT12 usado no cálculo' + (c.regra !== 'normal' ? ' (regra de empresa nova)' : '') + '</td><td class="num">' + brl(c.rbt12) + '</td></tr>';
     }
 
+    // ---------- Receita Federal (Integra Contador) ----------
+    function declaracaoAtual(transmitir, valoresComp) {
+        const c = calc;
+        const tem = envios.some(function (e) { return e.competencia === c.comp && e.operacao === 'transmissao' && e.ok; });
+        const comp1 = c.entradas.compl > 0 ? c.entradas.compl / 12 : 0;
+        return ERPSimples.montarDeclaracao({ cnpj: cnpjEmp(), comp: c.comp, tipo: tem ? 2 : 1, transmitir: transmitir,
+            parcelas: c.parcelas, anteriores: c.janela.map(function (x) { const t = r2(x.total + (x.tem ? 0 : comp1)); return { comp: x.mes, interno: r2(t - x.ext), externo: x.ext }; }),
+            folhas: c.janela.map(function (x) { return { comp: x.mes, valor: Number(folhas[x.mes]) || 0 }; }), valoresComparacao: valoresComp || null });
+    }
+    async function chamarPgdasd(operacao, extra, custo, descricao) {
+        if (!confirm(descricao + '\n\nEsta operação é cobrada pelo Serpro do seu escritório (cerca de R$ ' + custo.toFixed(2).replace('.', ',') + '). Continuar?')) return null;
+        const s = await sb.auth.getSession(); const tk = s && s.data && s.data.session ? s.data.session.access_token : '';
+        const r = await fetch('/api/pgdasd', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk },
+            body: JSON.stringify(Object.assign({ operacao: operacao, empresa_id: emp, competencia: calc.comp, confirmar_custo: true }, extra || {})) });
+        let j = null; try { j = await r.json(); } catch (e) { j = { ok: false, erro: 'Resposta inválida do servidor (' + r.status + ').' }; }
+        await carregarEnvios(); renderEnvios();
+        return j;
+    }
+    function msgsHtml(ms) { return (ms || []).map(function (m) { return '<div class="sub">' + esc(m.texto || '') + '</div>'; }).join(''); }
+    async function conferirReceita() {
+        if (!calc) return;
+        if (!cnpjEmp()) { toast('A empresa não tem CNPJ no cadastro.', 'error'); return; }
+        const box = document.getElementById('resReceita');
+        const j = await chamarPgdasd('calcular', { declaracao: declaracaoAtual(false) }, 0.40, 'Pedir à Receita o cálculo oficial de ' + mesBR(calc.comp) + ' (nada é entregue)?');
+        if (!j) return;
+        if (!j.ok) { box.innerHTML = '<div class="aviso vermelho"><i class="fas fa-triangle-exclamation" style="margin-top:2px;"></i><span><b>A Receita não calculou.</b> ' + esc(j.erro || '') + '</span></div>'; return; }
+        receitaUltima = { comp: calc.comp, valores: j.valores || {} };
+        const cmp = ERPSimples.comparar(calc.tributos, j.valores || {});
+        const iguais = cmp.every(function (x) { return x.igual; });
+        box.innerHTML = '<div class="aviso ' + (iguais ? 'azul' : 'amarelo') + '"><i class="fas fa-' + (iguais ? 'circle-check' : 'circle-exclamation') + '" style="margin-top:2px;"></i><span>' +
+            (iguais ? '<b>O cálculo do sistema é igual ao da Receita.</b> Pode transmitir.' : '<b>Há diferença entre o sistema e a Receita.</b> Confira as atividades, a folha e o RBT12. Para transmitir, os dois precisam bater (a Receita não aceita nem 1 centavo de diferença).') + msgsHtml(j.mensagens) + '</span></div>' +
+            '<div class="table-wrap" style="margin-top:8px;"><table class="tabela"><thead><tr><th>Tributo</th><th class="num">Sistema</th><th class="num">Receita</th><th></th></tr></thead><tbody>' +
+            cmp.map(function (x) { return '<tr><td>' + (NOME_TRIB[x.tributo] || x.tributo) + '</td><td class="num">' + brl(x.sistema) + '</td><td class="num">' + brl(x.receita) + '</td><td>' + (x.igual ? '<i class="fas fa-check" style="color:var(--success);"></i>' : '<i class="fas fa-xmark" style="color:var(--danger);"></i>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        document.getElementById('btnTransmitir').disabled = !iguais;
+    }
+    async function transmitirReceita() {
+        if (!calc || !receitaUltima || receitaUltima.comp !== calc.comp) { toast('Faça primeiro a conferência com a Receita.', 'info'); return; }
+        const box = document.getElementById('resReceita');
+        const j = await chamarPgdasd('transmitir', { declaracao: declaracaoAtual(true, receitaUltima.valores) }, 0.40, 'TRANSMITIR a declaração do PGDAS-D de ' + mesBR(calc.comp) + ' para a Receita Federal? Esta entrega é oficial.');
+        if (!j) return;
+        if (!j.ok) { box.innerHTML = '<div class="aviso vermelho"><i class="fas fa-triangle-exclamation" style="margin-top:2px;"></i><span><b>A declaração não foi entregue.</b> ' + esc(j.erro || '') + '</span></div>'; return; }
+        document.getElementById('apRecibo').value = j.numero_declaracao || '';
+        document.getElementById('apDataDecl').value = (j.data_transmissao || '').slice(0, 10) || hojeISO();
+        box.innerHTML = '<div class="aviso azul"><i class="fas fa-circle-check" style="margin-top:2px;"></i><span><b>Declaração entregue.</b> Nº ' + esc(j.numero_declaracao || '') + (j.tem_maed ? ' — <b>entregue em atraso: veio a multa (MAED) e o DARF; baixe abaixo.</b>' : '') + msgsHtml(j.mensagens) + '</span></div>';
+        document.getElementById('btnTransmitir').disabled = true;
+        if (podeEditar && !(apurAtual && apurAtual.status === 'fechada')) await salvarApuracao();
+    }
+    async function gerarDasReceita() {
+        if (!calc) return;
+        const box = document.getElementById('resReceita');
+        const j = await chamarPgdasd('gerar_das', {}, 0.32, 'Gerar o DAS de ' + mesBR(calc.comp) + ' na Receita (a declaração do mês precisa estar entregue)?');
+        if (!j) return;
+        if (!j.ok) { box.innerHTML = '<div class="aviso vermelho"><i class="fas fa-triangle-exclamation" style="margin-top:2px;"></i><span><b>O DAS não foi gerado.</b> ' + esc(j.erro || '') + '</span></div>'; return; }
+        box.innerHTML = '<div class="aviso azul"><i class="fas fa-circle-check" style="margin-top:2px;"></i><span><b>DAS gerado:</b> nº ' + esc(j.numero_das || '') + ', R$ ' + brl(j.das_valor) + ', vencimento ' + dataBR(j.das_vencimento) + '.</span></div>';
+        if (j.das_pdf) baixarPdf(j.das_pdf, 'DAS ' + calc.comp + ' - ' + soDig(cnpjEmp()) + '.pdf');
+    }
+    async function buscarRecibo() {
+        if (!calc) return;
+        const box = document.getElementById('resReceita');
+        const j = await chamarPgdasd('ultima', {}, 0.24, 'Buscar na Receita a última declaração e o recibo de ' + mesBR(calc.comp) + '?');
+        if (!j) return;
+        if (!j.ok) { box.innerHTML = '<div class="aviso amarelo"><i class="fas fa-circle-exclamation" style="margin-top:2px;"></i><span>' + esc(j.erro || 'Nada encontrado.') + '</span></div>'; return; }
+        box.innerHTML = '<div class="aviso azul"><i class="fas fa-circle-check" style="margin-top:2px;"></i><span>Declaração nº <b>' + esc(j.numero_declaracao || '') + '</b> encontrada. Baixe o recibo na lista abaixo.</span></div>';
+        if (j.numero_declaracao && !document.getElementById('apRecibo').value) document.getElementById('apRecibo').value = j.numero_declaracao;
+    }
+    function hojeISO() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]; }
+    function baixarPdf(b64, nome) {
+        try {
+            const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+            const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        } catch (e) { toast('Não consegui abrir o PDF.', 'error'); }
+    }
+    async function baixarDoRegistro(id, campo, nome) {
+        const r = await sb.from('pgdasd_declaracoes').select(campo).eq('id', id).maybeSingle();
+        if (r.error || !r.data || !r.data[campo]) { toast('Arquivo não disponível.', 'error'); return; }
+        baixarPdf(r.data[campo], nome);
+    }
+    async function carregarEnvios() {
+        const r = await sb.from('pgdasd_declaracoes').select('id, competencia, operacao, ok, numero_declaracao, data_transmissao, tipo_declaracao, valores, mensagens, numero_das, das_vencimento, das_valor, criado_por, criado_em, tem_recibo:recibo_pdf, tem_das:das_pdf, tem_maed:maed_pdf')
+            .eq('cliente_id', emp).order('criado_em', { ascending: false }).limit(200);
+        envios = (r && r.data) || [];
+    }
+    function renderEnvios() {
+        const comp = document.getElementById('apMes').value;
+        const lista = envios.filter(function (e) { return e.competencia === comp; });
+        const nomeOp = { calculo: 'Conferência (cálculo da Receita)', transmissao: 'Transmissão da declaração', das: 'DAS gerado', consulta: 'Consulta do recibo' };
+        const nm = soDig(cnpjEmp());
+        document.getElementById('tbEnvios').innerHTML = lista.length ? lista.map(function (e) {
+            const res = e.operacao === 'das' ? 'Nº ' + esc(e.numero_das || '') + ' · R$ ' + brl(e.das_valor) + ' · venc. ' + dataBR(e.das_vencimento)
+                : e.operacao === 'calculo' ? 'Total R$ ' + brl(Object.keys(e.valores || {}).reduce(function (s, k) { return s + Number(e.valores[k] || 0); }, 0))
+                : (e.numero_declaracao ? 'Declaração nº ' + esc(e.numero_declaracao) + (e.tipo_declaracao === 2 ? ' (retificadora)' : '') : '—');
+            const bt = [];
+            if (e.tem_recibo) bt.push('<button class="btn-acao btn-mini cinza" type="button" onclick="baixarDoRegistro(' + e.id + ',\'recibo_pdf\',\'Recibo PGDAS-D ' + e.competencia + ' - ' + nm + '.pdf\')"><i class="fas fa-file-pdf"></i> Recibo</button>');
+            if (e.tem_recibo) bt.push('<button class="btn-acao btn-mini cinza" type="button" onclick="baixarDoRegistro(' + e.id + ',\'declaracao_pdf\',\'Declaracao PGDAS-D ' + e.competencia + ' - ' + nm + '.pdf\')"><i class="fas fa-file-lines"></i> Declaração</button>');
+            if (e.tem_das) bt.push('<button class="btn-acao btn-mini" type="button" onclick="baixarDoRegistro(' + e.id + ',\'das_pdf\',\'DAS ' + e.competencia + ' - ' + nm + '.pdf\')"><i class="fas fa-barcode"></i> DAS</button>');
+            if (e.tem_maed) bt.push('<button class="btn-acao btn-mini perigo" type="button" onclick="baixarDoRegistro(' + e.id + ',\'maed_pdf\',\'Multa MAED ' + e.competencia + ' - ' + nm + '.pdf\')"><i class="fas fa-triangle-exclamation"></i> Multa</button>');
+            return '<tr><td>' + new Date(e.criado_em).toLocaleString('pt-BR') + '<span class="sub">' + esc(e.criado_por || '') + '</span></td><td>' + nomeOp[e.operacao] + '</td><td>' + res + '</td><td><div class="acoes">' + bt.join('') + '</div></td></tr>';
+        }).join('') : '<tr><td colspan="4" style="text-align:center; color:var(--text-light); padding:16px;">Nenhuma operação com a Receita neste mês.</td></tr>';
+    }
+
     // ---------- salvar / fechar / excluir ----------
     async function salvarApuracao() {
         if (!calc) return;
-        if (calc.linhas.some(function (l) { return l.fora; })) { toast('Não dá para salvar: o RBT12 passou do limite do Simples.', 'error'); return; }
+        if (calc.linhas.some(function (l) { return l.fora_do_simples; })) { toast('Não dá para salvar: o RBT12 passou do limite do Simples.', 'error'); return; }
         try {
             const dados = { receita_mes: calc.receita_mes, rbt12: calc.rbt12, valor_das: calc.das, vencimento: calc.vencimento, observacao: document.getElementById('apObs').value.trim(),
-                detalhe: { sem_movimento: calc.receita_mes === 0, entradas: calc.entradas, linhas: calc.linhas, regra: calc.regra, fatorR: calc.fatorR, anexos_cfg: calc.anexos_cfg, receita_bruta: calc.receita_bruta, avisos: calc.avisos.map(function (a) { return a.m; }) } };
+                detalhe: { versao: 2, sem_movimento: calc.receita_mes === 0, entradas: calc.entradas, parcelas_originais: parcelas, parcelas: calc.parcelas, folhas: folhas, fs12: calc.fs12,
+                    linhas: calc.linhas, tributos: calc.tributos, vigencia: calc.vigencia, regra: calc.regra, fatorR: calc.fatorR, anexos_cfg: calc.anexos_cfg, receita_bruta: calc.receita_bruta,
+                    avisos: calc.avisos.map(function (a) { return a.m; }) } };
             await rpc('fiscal_salvar_apuracao', { p_cliente: emp, p_comp: calc.comp, p_dados: dados });
             toast('Apuração de ' + mesBR(calc.comp) + ' salva.');
             await carregarSalvas(); mudouMesSemReset(); renderHist();
@@ -540,7 +766,7 @@
     function mudouMesSemReset() {
         const comp = document.getElementById('apMes').value;
         apurAtual = salvas.find(function (s) { return s.competencia === comp; }) || null;
-        calcular();
+        renderParcelas(); renderFolha(); calcular(); renderEnvios();
     }
     async function fecharReabrir(comp, fechar) {
         const msg = fechar ? 'Fechar a apuração de ' + mesBR(comp) + '? Depois de fechada ela não pode ser alterada (só reaberta).' : 'Reabrir a apuração de ' + mesBR(comp) + ' para alteração?';
@@ -611,10 +837,14 @@
             titulo: 'Apuração do Simples Nacional', subtitulo: 'Competência ' + mesBR(comp) + ' — memória de cálculo do DAS', codigo: 'FIS-SN', orientacao: 'landscape', empresa: nomeEmp(), cnpj: cnpjEmp(),
             filtros: [['Empresa', nomeEmp()], ['Competência', mesBR(comp)], ['Vencimento', dataBR(venc)]],
             resumo: [['Receita do mês', 'R$ ' + brl(receita)], ['RBT12', 'R$ ' + brl(rbt12)], ['DAS a pagar', 'R$ ' + brl(das)]],
-            colunas: [{ t: 'Atividade / Anexo', w: 3.2 }, { t: 'Receita', w: 1.4, a: 'r' }, { t: 'RBT12', w: 1.4, a: 'r' }, { t: 'Faixa', w: .9 }, { t: 'Alíq. nominal', w: 1.1, a: 'r' }, { t: 'Parc. a deduzir', w: 1.3, a: 'r' }, { t: 'Alíq. efetiva', w: 1.2, a: 'r' }, { t: 'DAS', w: 1.3, a: 'r' }],
-            linhas: linhas.map(function (l) { return { c: [l.rotulo + ' — ' + NOME_ANEXO[l.anexo], brl(l.receita), brl(l.rbt12), l.faixa ? l.faixa + 'ª' : '—', Number(l.aliq).toFixed(2).replace('.', ',') + '%', brl(l.pd), Number(l.ef).toFixed(4).replace('.', ',') + '%', brl(l.das)] }; }),
+            colunas: [{ t: 'Atividade / Anexo', w: 3.6 }, { t: 'Receita', w: 1.3, a: 'r' }, { t: 'Faixa', w: .8 }, { t: 'Alíq. nominal', w: 1.1, a: 'r' }, { t: 'Parc. a deduzir', w: 1.2, a: 'r' }, { t: 'Alíq. efetiva', w: 1.2, a: 'r' }, { t: 'Tributos no DAS', w: 3.2 }, { t: 'DAS', w: 1.2, a: 'r' }],
+            linhas: linhas.map(function (l) {
+                const nome = (l.nome || l.rotulo || '') + ' — ' + (NOME_ANEXO[l.anexo] || '');
+                const tr = l.tributos ? ERPSimples.ORDEM.filter(function (k) { return l.tributos[k] > 0; }).map(function (k) { return k + ' ' + brl(l.tributos[k]); }).join(' · ') : '';
+                return { c: [nome, brl(l.valor != null ? l.valor : l.receita), l.faixa ? l.faixa + 'ª' : '—', Number(l.nominal != null ? l.nominal : l.aliq).toFixed(2).replace('.', ',') + '%', brl(l.pd), Number(l.ef).toFixed(4).replace('.', ',') + '%', tr, brl(l.das)] };
+            }),
             totais: ['TOTAL DO DAS', brl(receita), '', '', '', '', '', brl(das)],
-            observacao: (recibo ? 'Declaração PGDAS-D: recibo ' + recibo + (dataDecl ? ' (entregue em ' + dataBR(dataDecl) + ')' : '') + '. ' : '') + (regra && regra !== 'normal' ? 'Empresa nova: RBT12 calculado pela regra de início de atividade. ' : '') + (obs ? obs + ' ' : '') + 'Cálculo de apoio; confira com o PGDAS-D antes do pagamento.',
+            observacao: (recibo ? 'Declaração PGDAS-D: recibo ' + recibo + (dataDecl ? ' (entregue em ' + dataBR(dataDecl) + ')' : '') + '. ' : '') + (regra && regra !== 'normal' ? 'Empresa nova: RBT12 calculado pela regra de início de atividade. ' : '') + (obs ? obs + ' ' : '') + 'Cálculo pela LC 123/2006' + (String(comp) >= '2027-01' ? ' com os anexos da LC 214/2025' : '') + '. A declaração oficial é a do PGDAS-D.',
             assinaturas: ['Responsável pela empresa', 'Contador responsável']
         });
     }
