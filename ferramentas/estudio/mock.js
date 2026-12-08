@@ -65,6 +65,8 @@ function instalar(context, opts) {
         if (!rel || rel === '/') { const pj = require(path.join(NM, m[1], 'package.json')); rel = '/' + (typeof pj.jsdelivr === 'string' ? pj.jsdelivr : (typeof pj.unpkg === 'string' ? pj.unpkg : pj.main || 'index.js')); }
         const f = path.join(NM, m[1], rel);
         if (fs.existsSync(f)) return route.fulfill({ path: f, contentType: MIME['.js'] });
+        const f2 = f.replace(/\.min\.js$/, '.js');
+        if (fs.existsSync(f2)) return route.fulfill({ path: f2, contentType: MIME['.js'] });
       }
     }
     if (u.hostname === 'cdnjs.cloudflare.com' && u.pathname.includes('jszip')) return route.fulfill({ path: path.join(NM, 'jszip/dist/jszip.min.js'), contentType: MIME['.js'] });
