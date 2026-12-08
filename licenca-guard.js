@@ -165,7 +165,7 @@
     /* ---------- bloqueio parcial: só consulta ---------- */
     function instalarSoConsulta() {
         if (LIVRES_PARCIAL.indexOf(pagina) > -1) return;
-        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registar|enviar)/i;
+        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registrar|enviar)/i;
         var LIVRES = /(imprimir|print|pdf|csv|excel|exportar|filtrar|buscar|pesquisar|voltar|fechar|cancelar|limpar|aplicar|visualizar|detalhe|consultar|sair)/i;
         var MSG = 'Acesso limitado (somente consulta) por pendência na licença. Fale com ' + contato() + '.';
         document.addEventListener('click', function (e) {
