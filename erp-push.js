@@ -3,7 +3,13 @@
    No iPhone/iPad só funciona com o Sacramento ERP instalado na tela de início (iOS 16.4 ou mais novo). */
 (function () {
   'use strict';
-  function sbc() { return window.sb || null; }
+  // conexão do Supabase da página: window.sb (erp-core) ou a variável global sb que algumas telas criam
+  function sbc() {
+    if (window.sb && window.sb.auth) return window.sb;
+    try { if (typeof sb !== 'undefined' && sb && sb.auth) return sb; } catch (e) {}
+    try { if (typeof window.getSb === 'function') { var c = window.getSb(); if (c && c.auth) return c; } } catch (e) {}
+    return null;
+  }
   // token válido: se o login estiver vencido ou perto de vencer (ex.: aba aberta há horas), renova antes de chamar o servidor
   async function token() {
     var c = sbc(); if (!c) return null;
