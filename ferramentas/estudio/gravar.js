@@ -73,13 +73,15 @@ async function gravar(roteiroArq) {
       const el = page.locator(sel).filter({ visible: true }).first(); await el.scrollIntoViewIfNeeded({ timeout: 8000 });
       // se outra coisa (ex.: cabeçalho fixo) cobre o alvo, centraliza o alvo na tela
       const livre = await el.evaluate(e => { const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!t && (t === e || e.contains(t)); });
-      if (!livre) { await el.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'smooth' })); await page.waitForTimeout(500); }
+      const perto = await el.evaluate((e, H) => { const r = e.getBoundingClientRect(); return r.top < 95 || r.bottom > H - 120; }, H);
+      if (!livre || perto) { await el.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'smooth' })); await page.waitForTimeout(600); }
       const bx = await el.boundingBox();
       if (!bx) throw new Error('não achei ' + sel);
       await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2, { steps: 25 }); await page.waitForTimeout(150); return el;
     },
     async destacar(sel, ms) { await page.locator(sel).filter({ visible: true }).first().evaluate((e, ms) => { e.classList.add('__alvo'); setTimeout(() => e.classList.remove('__alvo'), ms); }, ms || 1800); },
     async clicar(sel) { await ctl.mover(sel); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(500); },
+    async clicarJS(sel) { const el = await ctl.mover(sel); await el.evaluate(e => e.click()); await page.waitForTimeout(500); },
     async clicarSo(sel) { await ctl.mover(sel); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(400); },
     async digitar(sel, texto) { const el = await ctl.mover(sel); await el.click(); await el.fill(''); await page.keyboard.type(texto, { delay: 55 }); await page.waitForTimeout(200); },
     async escolher(sel, valor) { await ctl.mover(sel); await page.locator(sel).filter({ visible: true }).first().selectOption(valor); await page.waitForTimeout(300); },
