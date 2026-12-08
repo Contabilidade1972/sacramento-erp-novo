@@ -4,10 +4,23 @@
 (function () {
   'use strict';
   function sbc() { return window.sb || null; }
-  async function token() { var s = sbc() && await sbc().auth.getSession(); return s && s.data && s.data.session && s.data.session.access_token; }
+  // token válido: se o login estiver vencido ou perto de vencer (ex.: aba aberta há horas), renova antes de chamar o servidor
+  async function token() {
+    var c = sbc(); if (!c) return null;
+    var s = await c.auth.getSession(), ses = s && s.data && s.data.session;
+    if (!ses) return null;
+    if (!ses.expires_at || ses.expires_at * 1000 < Date.now() + 60000) {
+      try { var r = await c.auth.refreshSession(); ses = (r && r.data && r.data.session) || null; } catch (e) { ses = null; }
+    }
+    return ses && ses.access_token;
+  }
   async function api(corpo) {
-    var tk = await token(); if (!tk) throw new Error('Sessão expirada. Entre novamente.');
+    var tk = await token(); if (!tk) throw new Error('Seu login venceu. Clique em Sair, entre de novo e ligue os avisos.');
     var r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify(corpo) });
+    if (r.status === 401) {   // login renovado no servidor mas recusado: tenta mais uma vez com token novo
+      try { var rr = await sbc().auth.refreshSession(); var t2 = rr && rr.data && rr.data.session && rr.data.session.access_token; if (t2) r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t2 }, body: JSON.stringify(corpo) }); } catch (e) {}
+    }
+    if (r.status === 401) throw new Error('Seu login venceu. Clique em Sair, entre de novo e ligue os avisos.');
     var j = null; try { j = await r.json(); } catch (e) {}
     if (!j) throw new Error('Erro ' + r.status); return j;
   }
