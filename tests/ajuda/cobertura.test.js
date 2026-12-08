@@ -45,3 +45,9 @@ test('ids de artigo não se repetem', () => {
   ajuda.forEach(x => { if (vistos.has(x.id)) rep.push(x.id); vistos.add(x.id); });
   assert.deepStrictEqual(rep, [], 'Ids repetidos: ' + rep.join(', '));
 });
+
+test('toda vídeo-aula indicada na ajuda existe no catálogo de tutoriais', () => {
+  const tut = fs.readFileSync(path.join(RAIZ, 'tutoriais.html'), 'utf8');
+  const faltam = artigos.filter(a => a.video && !tut.includes("arquivo:'" + a.video + "'")).map(a => a.id + ' -> ' + a.video);
+  assert.deepStrictEqual(faltam, [], 'Vídeos fora do catálogo: ' + faltam.join(', '));
+});

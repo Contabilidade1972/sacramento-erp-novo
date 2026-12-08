@@ -58,6 +58,16 @@ function instalar(context, opts) {
     const u = new URL(req.url());
     // bibliotecas de CDN servidas do disco
     if (u.hostname === 'cdn.jsdelivr.net' && u.pathname.includes('supabase-js')) return route.fulfill({ path: path.join(NM, '@supabase/supabase-js/dist/umd/supabase.js'), contentType: MIME['.js'] });
+    if (u.hostname === 'cdn.jsdelivr.net') {
+      const m = u.pathname.match(/^\/npm\/((?:@[^/@]+\/)?[^/@]+)(?:@[^/]+)?(\/.*)?$/);
+      if (m) {
+        let rel = m[2];
+        if (!rel || rel === '/') { const pj = require(path.join(NM, m[1], 'package.json')); rel = '/' + (typeof pj.jsdelivr === 'string' ? pj.jsdelivr : (typeof pj.unpkg === 'string' ? pj.unpkg : pj.main || 'index.js')); }
+        const f = path.join(NM, m[1], rel);
+        if (fs.existsSync(f)) return route.fulfill({ path: f, contentType: MIME['.js'] });
+      }
+    }
+    if (u.hostname === 'cdnjs.cloudflare.com' && u.pathname.includes('jszip')) return route.fulfill({ path: path.join(NM, 'jszip/dist/jszip.min.js'), contentType: MIME['.js'] });
     if (u.hostname === 'cdnjs.cloudflare.com' && u.pathname.includes('font-awesome')) {
       const rel = u.pathname.split(/font-awesome\/[^/]+\//)[1] || 'css/all.min.css';
       return route.fulfill({ path: path.join(NM, '@fortawesome/fontawesome-free', rel), contentType: MIME[path.extname(rel)] || 'text/plain' });
@@ -90,6 +100,7 @@ function instalar(context, opts) {
       if (m === 'OPTIONS') return json(undefined, 204);
       if (u.pathname.startsWith('/auth/v1/user')) return json(user);
       if (u.pathname.startsWith('/auth/v1/token')) return json({ access_token: 'falso', token_type: 'bearer', expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, refresh_token: 'falso', user });
+      if (u.pathname.startsWith('/auth/v1/signup')) { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) {} const nu = { id: '00000000-0000-0000-0000-0000000000' + String(Math.floor(Math.random() * 90) + 10), email: b.email, aud: 'authenticated', role: 'authenticated', confirmed_at: new Date().toISOString(), identities: [{ id: 'x' }], user_metadata: {} }; return json({ access_token: 'falso2', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'falso2', user: nu }); }
       if (u.pathname.startsWith('/auth/v1/')) return json({});
       if (u.pathname.startsWith('/storage/v1/')) { log.push('STORAGE ' + m + ' ' + u.pathname); return json(m === 'GET' || u.pathname.includes('/list/') ? [] : { Key: 'ok', signedURL: '/x' }); }
       if (u.pathname.startsWith('/realtime/')) return route.abort();

@@ -58,6 +58,9 @@ function rpcsBase() {
     app_minhas_contabilidades: [{ contador_cliente_id: 2, contador_nome: 'Contabilidade Modelo', status: 'Ativo', pode_visualizar: true, pode_trocar_documentos: true, pode_contabilizar: true, pode_emitir_nf: false, pode_usar_certificado: false }],
     canal_nomes: [{ id: 1, nome: 'Empresa Exemplo' }, { id: 2, nome: 'Contabilidade Modelo' }],
     canal_nao_lidas: 0, canal_marcar_lidas: null,
+    app_meu_acesso: [{ acesso_total: true, modulos: [], is_admin: true, is_master: false }],
+    app_admin_salvar_usuario: 'OK', app_admin_remover_usuario: 'OK',
+    app_listar_usuarios: [{ email: 'ana.souza@empresaexemplo.com.br', perfil: 'Administrador', acesso_total: true, modulos: [], cliente_id: 1, is_master: false }, { email: 'joao.lima@empresaexemplo.com.br', perfil: 'Usuário', acesso_total: false, modulos: ['financeiro'], cliente_id: 1, is_master: false }],
     contab_pode: false,
     contab_modo: { empresa_eh_contabilidade: false, contabil_propria: false, contabilidades_que_lancam: 'Contabilidade Modelo', pode_alterar: false, voce_pode_lancar: false }
   };
