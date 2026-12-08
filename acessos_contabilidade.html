@@ -130,6 +130,7 @@
         <div class="panel-title"><span class="t"><i class="fas fa-handshake" style="color:var(--primary);"></i> <span id="tituloVinculos">Contabilidade vinculada e permissões</span></span></div>
         <div id="boxGuiaPerm"></div>
         <div id="boxNovoVinc"></div>
+        <div id="boxModo"></div>
         <div class="vinc-grid" id="listaVinculos"><div style="padding:20px; color:var(--text-light);">Carregando...</div></div>
     </div>
 
@@ -248,16 +249,52 @@
         { c: 'pode_usar_certificado', t: 'Usar certificado digital', d: 'Acesso a órgãos oficiais em nome da empresa' }
     ];
     function podeGerir() { return !ehContador; }
+    // "Escriturar" é controlada pela contabilidade ou pelo Master; as demais, pela empresa
+    function podeMexer(pr) { return pr.c === 'pode_contabilizar' ? (ehMaster || ehContador) : podeGerir(); }
+    let modos = {};          // empresa -> situação de quem lança o contábil/fiscal
+    async function carregarModos() {
+        modos = {};
+        const ids = ehContador ? vinculos.filter(function (v) { return String(v.status || '').toLowerCase() === 'ativo'; }).map(function (v) { return parseInt(v.empresa_cliente_id); }) : [empresaAtivaId];
+        for (const id of ids) {
+            try { const r = await sb.rpc('contab_modo', { p_empresa: id }); if (!r.error) modos[id] = r.data; } catch (e) { /* segue sem a informação */ }
+        }
+    }
+    function textoModo(m) {
+        if (!m) return '';
+        if (m.empresa_eh_contabilidade && m.contabil_propria) return 'Esta empresa é uma contabilidade e lança a própria contabilidade e o fiscal.';
+        if (m.contabil_propria) return '<b>Contabilidade própria liberada:</b> a empresa também lança a contabilidade e o fiscal' + (m.contabilidades_que_lancam ? ' (junto com ' + esc(m.contabilidades_que_lancam) + ')' : '') + '.';
+        if (m.contabilidades_que_lancam) return '<b>Bloqueado para a empresa:</b> só ' + esc(m.contabilidades_que_lancam) + ' lança a contabilidade e o fiscal. A empresa consulta, conversa pelo Canal e troca documentos.';
+        return '<b>Bloqueado para a empresa:</b> ninguém além do administrador Master lança a contabilidade e o fiscal. Conceda "Escriturar" à contabilidade ou libere a contabilidade própria.';
+    }
+    function blocoModo(empId) {
+        const m = modos[empId]; if (!m) return '';
+        const btn = m.pode_alterar && !m.empresa_eh_contabilidade
+            ? '<button type="button" class="btn-mini ' + (m.contabil_propria ? 'retirar' : '') + '" onclick="definirPropria(' + empId + ',' + (!m.contabil_propria) + ')">' + (m.contabil_propria ? 'Bloquear de novo' : 'Liberar contabilidade própria') + '</button>' : '';
+        return '<div class="perm"><i class="fas ' + (m.contabil_propria ? 'fa-lock-open nao' : 'fa-lock sim') + '"></i><div class="p-txt"><b>Quem lança a contabilidade e o fiscal</b><small>' + textoModo(m) + '</small></div>' + btn + '</div>';
+    }
+    async function definirPropria(empId, valor) {
+        let motivo = '';
+        if (valor) {
+            motivo = prompt('Liberar ' + nome(empId) + ' para lançar ela mesma a contabilidade e o fiscal?\n\nUse só quando a empresa tiver licença total e contabilidade própria (interna ou externa).\n\nInforme o motivo:', 'Licença total com contabilidade própria');
+            if (motivo === null) return;
+        } else if (!confirm('Bloquear de novo os lançamentos contábeis e fiscais de ' + nome(empId) + '?\n\nA empresa volta a só consultar. Os lançamentos já feitos continuam registrados.')) return;
+        try {
+            const r = await sb.rpc('contab_definir_propria', { p_empresa: empId, p_valor: valor, p_motivo: motivo || null });
+            if (r.error) throw new Error(r.error.message);
+            toast(valor ? 'Contabilidade própria liberada.' : 'Lançamentos bloqueados para a empresa.');
+            await carregarModos(); montarVinculos();
+        } catch (err) { toast('Erro: ' + (err.message || err), 'error'); }
+    }
     function permLinha(v, pr) {
         const ok = !!v[pr.c];
-        const btn = podeGerir() ? '<button type="button" class="btn-mini ' + (ok ? 'retirar' : '') + '" onclick="alterarPerm(' + v.id + ',\'' + pr.c + '\',' + (!ok) + ')">' + (ok ? 'Retirar' : 'Conceder') + '</button>' : '';
+        const btn = podeMexer(pr) ? '<button type="button" class="btn-mini ' + (ok ? 'retirar' : '') + '" onclick="alterarPerm(' + v.id + ',\'' + pr.c + '\',' + (!ok) + ')">' + (ok ? 'Retirar' : 'Conceder') + '</button>' : '';
         return '<div class="perm"><i class="fas ' + (ok ? 'fa-circle-check sim' : 'fa-circle-xmark nao') + '"></i><div class="p-txt"><b>' + pr.t + '</b><small>' + pr.d + '</small></div>' + btn + '</div>';
     }
     async function alterarPerm(id, campo, valor) {
         const v = vinculos.find(function (x) { return x.id === id; }); if (!v) return;
         const pr = PERMS.find(function (x) { return x.c === campo; });
         let msg = (valor ? 'Conceder' : 'Retirar') + ' a permissão "' + pr.t + '" para ' + nome(v.contador_cliente_id) + '?';
-        if (campo === 'pode_contabilizar' && valor) msg += '\n\nA contabilidade passará a LANÇAR a contabilidade da sua empresa, e você passará a só consultar a Escrituração Contábil. Ela continua sem poder alterar o Financeiro.';
+        if (campo === 'pode_contabilizar' && valor) msg += '\n\nA contabilidade passará a LANÇAR a contabilidade e o fiscal da empresa. A empresa só consulta. O Financeiro continua sendo da empresa.';
         if (campo === 'pode_visualizar' && !valor) msg += '\n\nAtenção: sem "Visualizar", TODAS as outras permissões também serão retiradas.';
         if (campo === 'pode_contabilizar' && !valor) msg += '\n\nA contabilidade deixa de lançar. Os lançamentos já feitos continuam registrados.';
         if (!confirm(msg)) return;
@@ -265,7 +302,8 @@
             const r = await sb.rpc('vinculo_alterar', { p_vinculo: id, p_campo: campo, p_valor: valor });
             if (r.error) throw new Error(r.error.message);
             toast(valor ? 'Permissão concedida.' : 'Permissão retirada.');
-            await carregarVinculosEmpresa(); montarVinculos();
+            if (ehContador) { const rv = await sb.from('vinculos_contador').select('id, empresa_cliente_id, status, pode_visualizar, pode_trocar_documentos, pode_emitir_nf, pode_usar_certificado, pode_contabilizar, concedido_por, concedido_em, criado_em').eq('contador_cliente_id', minhaEmpresaId); vinculos = (rv && rv.data) || vinculos; } else await carregarVinculosEmpresa();
+            await carregarModos(); montarVinculos();
         } catch (err) { toast('Erro: ' + (err.message || err), 'error'); }
     }
     async function alterarStatus(id, ativar) {
@@ -275,7 +313,7 @@
             const r = await sb.rpc('vinculo_status', { p_vinculo: id, p_ativo: ativar });
             if (r.error) throw new Error(r.error.message);
             toast(ativar ? 'Vínculo reativado.' : 'Vínculo encerrado.');
-            await carregarVinculosEmpresa(); montarVinculos();
+            await carregarVinculosEmpresa(); await carregarModos(); montarVinculos();
         } catch (err) { toast('Erro: ' + (err.message || err), 'error'); }
     }
     async function prepararNovoVinculo() {
@@ -285,7 +323,7 @@
         const lista = ((r && r.data) || []).filter(function (e) { return e.id !== empresaAtivaId; });
         box.innerHTML = '<div class="novo-vinc"><div><label for="nvContador">Contabilidade a vincular a ' + esc(nome(empresaAtivaId)) + '</label><select id="nvContador" class="form-control">' +
             lista.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome_fantasia || e.razao_social || ('Empresa ' + e.id)) + '</option>'; }).join('') + '</select></div>' +
-            '<div class="dica" style="font-size:12px; color:var(--text-light);">Só o administrador Master cria vínculos. O vínculo nasce com <b>visualizar</b> e <b>trocar documentos</b>. As demais permissões (inclusive escriturar) são concedidas pela empresa.</div>' +
+            '<div class="dica" style="font-size:12px; color:var(--text-light);">Só o administrador Master cria vínculos. O vínculo nasce com <b>visualizar</b> e <b>trocar documentos</b>. "Escriturar" é concedida pela contabilidade ou pelo Master; as demais, pela empresa.</div>' +
             '<div><button class="btn-acao" type="button" onclick="criarVinculo()"><i class="fas fa-plus"></i> Criar vínculo</button></div></div>';
     }
     async function criarVinculo() {
@@ -296,7 +334,7 @@
             if (r.error) throw new Error(r.error.message);
             toast('Vínculo criado.');
             nomes[c] = nomes[c] || ('Contabilidade ' + c);
-            await carregarVinculosEmpresa(); montarVinculos();
+            await carregarVinculosEmpresa(); await carregarModos(); montarVinculos();
         } catch (err) { toast('Erro: ' + (err.message || err), 'error'); }
     }
     function montarVinculos() {
@@ -304,7 +342,7 @@
         document.getElementById('boxGuiaPerm').innerHTML = podeGerir() ? '<div class="guia-perm"><b><i class="fas fa-circle-question"></i> O que cada permissão significa (em português simples)</b><ul>' +
             '<li><b>Visualizar dados e relatórios:</b> a contabilidade enxerga os dados da sua empresa, só para ler, salvar PDF e imprimir.</li>' +
             '<li><b>Trocar documentos:</b> vocês enviam e recebem extratos, notas e comprovantes pelo sistema, e conversam pelo Canal.</li>' +
-            '<li><b>Escriturar a contabilidade:</b> a contabilidade faz os lançamentos contábeis da sua empresa (balancete, DRE, balanço). Quando concedida, você passa a só consultar a Escrituração. Ela continua sem poder alterar o seu Financeiro.</li>' +
+            '<li><b>Escriturar a contabilidade:</b> a contabilidade faz os lançamentos contábeis e fiscais da sua empresa (escrituração, notas, apuração). A empresa só consulta. Essa permissão é controlada pela contabilidade e pelo administrador do sistema, para proteger a empresa de lançamentos errados ou indevidos.</li>' +
             '<li><b>Emitir notas fiscais / Usar certificado digital:</b> só conceda se você quiser que a contabilidade atue em nome da empresa nos órgãos oficiais. Na dúvida, deixe desligado.</li></ul>' +
             '<div style="margin-top:6px;">Você pode conceder ou retirar qualquer permissão quando quiser. Tudo fica registrado.</div></div>' : '';
         if (ehContador) {
@@ -323,6 +361,7 @@
             ctx.className = 'contexto alerta';
             ctx.innerHTML = '<i class="fas fa-circle-info"></i><span>Esta empresa não tem contabilidade vinculada ao sistema. Nenhum acesso de terceiros é possível.</span>';
         }
+        document.getElementById('boxModo').innerHTML = ehContador ? '' : '<div class="vinc" style="margin-bottom:12px;">' + blocoModo(empresaAtivaId) + '</div>';
         const el = document.getElementById('listaVinculos');
         if (!vinculos.length) { el.innerHTML = '<div style="padding:20px; color:var(--text-light);">Nenhum vínculo cadastrado.</div>'; return; }
         el.innerHTML = vinculos.map(function (v) {
@@ -331,7 +370,7 @@
             return '<div class="vinc' + (ativo ? '' : ' inativo') + '"><h4><span><i class="fas ' + (ehContador ? 'fa-building' : 'fa-briefcase') + '" style="color:var(--primary);"></i> ' + esc(nomeAlvo) + '</span>' +
                 '<span class="badge-st ' + (ativo ? 'st-ativo' : 'st-inativo') + '">' + esc(v.status || '—') + '</span></h4>' +
                 '<div class="meta">Vínculo desde ' + dataBR(v.criado_em) + (v.concedido_por ? ' · Concedido por: ' + esc(v.concedido_por) : '') + (v.concedido_em ? ' em ' + dataBR(v.concedido_em) : '') + '</div>' +
-                PERMS.map(function (pr) { return permLinha(v, pr); }).join('') +
+                PERMS.map(function (pr) { return permLinha(v, pr); }).join('') + (ehContador ? blocoModo(parseInt(v.empresa_cliente_id)) : '') +
                 (podeGerir() ? '<div class="acoes-vinc"><button type="button" class="btn-acao ' + (ativo ? 'cinza' : 'sucesso') + '" style="padding:7px 14px; font-size:12px;" onclick="alterarStatus(' + v.id + ',' + (!ativo) + ')">' + (ativo ? '<i class="fas fa-link-slash"></i> Encerrar vínculo' : '<i class="fas fa-link"></i> Reativar vínculo') + '</button></div>' : '') + '</div>';
         }).join('');
     }
@@ -436,7 +475,7 @@
     async function inicializarPagina() {
         try {
             await descobrirContexto();
-            montarVinculos();
+            await carregarModos(); montarVinculos();
             try { await prepararNovoVinculo(); } catch (e) {}
             await carregarLog();
             kpis();
