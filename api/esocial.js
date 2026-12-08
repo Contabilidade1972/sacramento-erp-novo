@@ -92,6 +92,11 @@ module.exports = async function (req, res) {
     const cid = parseInt(b.cliente_id, 10);
     if (!cid) return resp(res, 400, { ok: false, erro: 'Empresa não informada.' });
     if (!(await B.podeGerir(token, cid))) return resp(res, 403, { ok: false, erro: 'Somente o administrador da empresa pode gerar eventos do eSocial.' });
+    // Envio, consulta e senha do certificado: só quem lança o fiscal (a contabilidade, o Master ou a empresa com contabilidade própria)
+    if (['enviar_restrita', 'consultar_restrita', 'guardar_senha', 'esquecer_senha'].indexOf(acao) >= 0) {
+      const pode = await B.sbFetch('/rest/v1/rpc/contab_pode', { method: 'POST', token: token, body: { p_cliente: cid } });
+      if (pode !== true) return resp(res, 403, { ok: false, erro: 'O envio ao eSocial desta empresa é feito pela contabilidade. Peça à contabilidade ou ao administrador do sistema.' });
+    }
 
     if (acao === 'previa_s1000') {
       const rows = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=id,razao_social,cnpj,data_abertura', { service: true });
