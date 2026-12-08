@@ -66,3 +66,18 @@ function rpcsBase() {
   };
 }
 module.exports.rpcsBase = rpcsBase;
+// CPF fictício com dígitos verificadores válidos
+function cpf(n9) {
+  const b = String(n9).split('').map(Number);
+  const dv = (arr, p0) => { const s = arr.reduce((t, n, i) => t + n * (p0 - i), 0) % 11; return s < 2 ? 0 : 11 - s; };
+  const d1 = dv(b, 10), d2 = dv(b.concat(d1), 11); const s = b.join('') + d1 + d2;
+  return { num: s, fmt: s.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') };
+}
+module.exports.cpf = cpf;
+function socios() {
+  return [
+    { id: 1, cliente_id: 1, nome: 'Carlos Pereira', cpf: cpf('123456789').fmt, funcao: 'Diretor', participacao: 60, situacao: 'ATIVO', qualificacao: 'Sócio-Administrador', quotas: 60000, capital_integralizado: 60000, capital_a_integralizar: 0, responsavel_legal: true, data_entrada: '2018-05-02' },
+    { id: 2, cliente_id: 1, nome: 'Beatriz Almeida', cpf: cpf('987654321').fmt, funcao: 'Sócia', participacao: 40, situacao: 'ATIVO', qualificacao: 'Sócio', quotas: 40000, capital_integralizado: 40000, capital_a_integralizar: 0, responsavel_legal: false, data_entrada: '2018-05-02' }
+  ];
+}
+module.exports.socios = socios;
