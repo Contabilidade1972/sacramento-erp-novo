@@ -129,7 +129,7 @@
     /* ---------- faixa de aviso ---------- */
     function faixa(cor, icone, html, fechavel) {
         if (document.getElementById('faixaLicencaCore')) return;
-        var chave = 'faixaLicFechada_' + new Date().toISOString().slice(0, 10);
+        var chave = 'faixaLicFechada_' + new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
         if (fechavel) { try { if (sessionStorage.getItem(chave)) return; } catch (e) {} }
         var cores = { azul: ['#dbeafe', '#1e3a8a', '#3b82f6'], amarelo: ['#fef3c7', '#78350f', '#f59e0b'], vermelho: ['#fee2e2', '#7f1d1d', '#ef4444'], cinza: ['#e2e8f0', '#1e293b', '#64748b'] };
         var c = cores[cor] || cores.azul;
