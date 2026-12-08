@@ -185,7 +185,7 @@
                     <input type="text" id="codigo" class="form-control" readonly style="background:var(--bg); font-weight:bold;">
                 </div>
                 <div>
-                    <label>Código de Barras (EAN ou Gerado Interno)</label>
+                    <label>Código de Barras (EAN/GTIN — vazio se não tiver)</label>
                     <div style="display:flex; gap:6px;">
                         <input type="text" id="codigo_barras" class="form-control" placeholder="Bipe ou digite o EAN..." onblur="consultarCodigoBarrasInteligente(this.value)">
                         <button type="button" class="btn btn-outline btn-sm" onclick="gerarCodigoBarrasInterno()" title="Gerar Cód. Barras Interno"><i class="fas fa-barcode"></i></button>
@@ -543,10 +543,25 @@ async function gerarCodigoAutomatico() {
     document.getElementById('codigo').value = codGerado;
 }
 
+// Dígito verificador GTIN (EAN-8/12/13/14), regra GS1
+function gtinDV(corpo) {
+    let soma = 0;
+    for (let i = corpo.length - 1, p = 3; i >= 0; i--, p = (p === 3 ? 1 : 3)) soma += parseInt(corpo[i], 10) * p;
+    return (10 - (soma % 10)) % 10;
+}
+function gtinValido(c) {
+    c = String(c || '').trim();
+    if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(c)) return false;
+    return gtinDV(c.slice(0, -1)) === parseInt(c.slice(-1), 10);
+}
+// Código interno de circulação restrita (prefixo 2, reservado pela GS1 para uso dentro da empresa).
+// Não é um GTIN registrado: na nota fiscal o produto vai como "SEM GTIN".
 function gerarCodigoBarrasInterno() {
-    let codInterno = '789' + Math.floor(100000000 + Math.random() * 900000000);
-    document.getElementById('codigo_barras').value = codInterno;
-    toast("Código de barras interno gerado com sucesso!");
+    const num = String(parseInt((document.getElementById('codigo').value || '').replace(/\D/g, ''), 10) || Date.now() % 100000).padStart(5, '0').slice(-5);
+    const aleat = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
+    const corpo = '2' + num + aleat;
+    document.getElementById('codigo_barras').value = corpo + gtinDV(corpo);
+    toast("Código interno gerado (começa com 2). Serve para etiqueta e leitor da empresa; na nota fiscal o produto sai como SEM GTIN.");
 }
 
 function pesquisarNoGoogle() {
@@ -680,7 +695,8 @@ function renderTabela() {
             </tr>`;
         });
         listaProdutosCache.forEach((i, index) => {
-            let barrasVal = i.codigo_barras ? i.codigo_barras : ('789000000' + i.id);
+            let barrasVal = i.codigo_barras ? i.codigo_barras : (i.codigo || '');
+            if (!barrasVal) return;
             try {
                 JsBarcode(`#barcode_${index}`, barrasVal, {
                     format: "CODE128", lineColor: "#1e293b", width: 1.4, height: 32, displayValue: true, fontSize: 10
@@ -720,9 +736,11 @@ async function salvarProduto() {
         toast("Código Interno, Descrição e Centro de Custo são obrigatórios!", "error"); 
         return; 
     }
-    if(!codigo_barras) {
-        codigo_barras = '789' + Math.floor(100000000 + Math.random() * 900000000);
+    // Nunca inventa código de barras: vazio fica vazio (produto sem GTIN).
+    if (codigo_barras && /^\d+$/.test(codigo_barras) && !codigo_barras.startsWith('2') && !gtinValido(codigo_barras)) {
+        if (!confirm("O código de barras " + codigo_barras + " não é um EAN/GTIN válido (o dígito verificador não confere ou o tamanho está errado).\n\nNa nota fiscal, um GTIN inválido é rejeitado pela SEFAZ. Salvar mesmo assim?")) return;
     }
+    if (!codigo_barras) codigo_barras = null;
     const cidAtual = window.clienteIdAtual();
     let payload = { 
         codigo, codigo_barras, descricao, tipo, unidade, preco_custo, preco_venda, estoque, observacao, centro_custo,

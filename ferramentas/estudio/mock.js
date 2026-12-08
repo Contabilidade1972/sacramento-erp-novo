@@ -19,7 +19,7 @@ function criarBanco(inicial) {
 function valorFiltro(v) { if (v === 'null') return null; if (v === 'true') return true; if (v === 'false') return false; return v; }
 function casa(row, col, expr) {
   const neg = expr.startsWith('not.'); if (neg) expr = expr.slice(4);
-  const i = expr.indexOf('.'); const op = expr.slice(0, i); const val = decodeURIComponent(expr.slice(i + 1));
+  const i = expr.indexOf('.'); const op = expr.slice(0, i); let val = expr.slice(i + 1); try { val = decodeURIComponent(val); } catch (e) {}
   const x = row[col];
   let r;
   switch (op) {
