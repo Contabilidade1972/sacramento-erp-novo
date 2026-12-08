@@ -1,4 +1,8 @@
 const { base } = require('../base');
+// Certificado autoassinado de exemplo, criado na hora em /tmp com senha aleatória (nada fica guardado no repositório)
+const { execSync } = require('child_process'); const crypto = require('crypto');
+const DIR = '/tmp/cert-exemplo', PFX = DIR + '/Certificado A1 de exemplo.pfx', SENHA_TESTE = crypto.randomBytes(6).toString('hex');
+execSync(`mkdir -p ${DIR} && cd ${DIR} && rm -f *.pfx && openssl req -x509 -newkey rsa:2048 -keyout k.pem -out c.pem -days 365 -nodes -subj "/C=BR/O=ICP-Brasil/OU=Certificado de exemplo/CN=EMPRESA EXEMPLO COMERCIO E SERVICOS LTDA:12345678000195" 2>/dev/null && openssl pkcs12 -export -legacy -inkey k.pem -in c.pem -out "${PFX}" -passout pass:${SENHA_TESTE} -name "EMPRESA EXEMPLO" && rm -f k.pem c.pem`);
 const dados = Object.assign(base(), { certificados_digitais: [], assinaturas_documentos: [] });
 module.exports = {
   arquivo: 'sis_assinar_documento.mp4', titulo: 'Assinatura digital de documentos', dados,
@@ -9,9 +13,9 @@ module.exports = {
       fala: 'A assinatura é feita no seu próprio navegador. O documento não sai do computador, e a senha do certificado nunca é guardada.' },
     { acao: async c => { await c.mover('#arqDoc'); await c.page.locator('#arqDoc').setInputFiles('arquivos/Contrato de exemplo.pdf'); await c.esperar(900); },
       fala: 'Primeiro, escolha o documento. De preferência, um P D F.' },
-    { acao: async c => { await c.escolher('#selCert', '__arquivo'); await c.esperar(500); await c.mover('#arqPfx'); await c.page.locator('#arqPfx').setInputFiles('/tmp/cert-exemplo/Certificado A1 de exemplo.pfx'); await c.esperar(900); },
+    { acao: async c => { await c.escolher('#selCert', '__arquivo'); await c.esperar(500); await c.mover('#arqPfx'); await c.page.locator('#arqPfx').setInputFiles(PFX); await c.esperar(900); },
       fala: 'Depois, o certificado. Use o que está guardado no cofre da empresa, ou escolha o arquivo P F X.' },
-    { acao: async c => { await c.digitar('#senhaPfx', 'exemplo123'); },
+    { acao: async c => { await c.digitar('#senhaPfx', SENHA_TESTE); },
       fala: 'Digite a senha do certificado.' },
     { acao: async c => { await c.destacar('#chkCarimbo', 1500); },
       fala: 'Marque esta opção para escrever, na última página, a linha Assinado digitalmente por.' },
