@@ -172,7 +172,7 @@
 
 <div class="container">
     <!-- FORMULÁRIO DE CADASTRO -->
-    <div class="card recolhido" id="cardFormulario">
+    <div class="card" id="cardFormulario">
         <div class="card-header" onclick="alternarPainel('cardFormulario')">
             <h3 id="formTitle"><i class="fas fa-plus-circle"></i> Cadastro / Edição de Item</h3>
             <button class="btn-colapsar" title="Expandir / Recolher"><i class="fas fa-chevron-down"></i></button>
@@ -318,7 +318,7 @@
         <div class="card-header" onclick="alternarPainel('cardRelatorioModo')">
             <h3><i class="fas fa-file-alt"></i> Relatório Operacional de Produtos</h3>
             <div style="display:flex; align-items:center; gap:10px;">
-                <button class="btn btn-success" type="button" onclick="event.stopPropagation(); window.print()"><i class="fas fa-print"></i> Imprimir Relatório Filtrado</button>
+                <button class="btn btn-success" type="button" onclick="event.stopPropagation(); imprimirRelatorioProdutos()"><i class="fas fa-print"></i> Imprimir Relatório Filtrado</button>
                 <button class="btn-colapsar" title="Expandir / Recolher"><i class="fas fa-chevron-down"></i></button>
             </div>
         </div>
@@ -618,6 +618,34 @@ async function carregar() {
     }
 }
 
+function brlProd(v) { return 'R$ ' + (parseFloat(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function filtrarRelatorioProdutos() {
+    const tipoFiltro = document.getElementById('filtroTipo').value;
+    const txtBusca = document.getElementById('filtroBusca').value.trim().toLowerCase();
+    return listaProdutosCache.filter(i => {
+        if (tipoFiltro !== 'todos' && i.tipo !== tipoFiltro) return false;
+        if (txtBusca && !((i.codigo || '') + ' ' + (i.descricao || '') + ' ' + (i.centro_custo || '')).toLowerCase().includes(txtBusca)) return false;
+        return true;
+    });
+}
+// Impressão no padrão único do sistema (ERPPrint)
+function imprimirRelatorioProdutos() {
+    const lista = filtrarRelatorioProdutos();
+    if (!lista.length) { toast("Nenhum item para imprimir com estes filtros.", "error"); return; }
+    const tipo = document.getElementById('filtroTipo'), busca = document.getElementById('filtroBusca').value.trim();
+    const num = v => parseFloat(v) || 0;
+    const fmt = v => num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const valEstoque = lista.reduce((s, i) => s + num(i.preco_custo) * num(i.estoque), 0);
+    ERPPrint.imprimir({
+        titulo: 'Relatório de Produtos, Insumos e Serviços', subtitulo: 'Cadastro com preços e estoque', codigo: 'EST-PRD', orientacao: 'landscape',
+        filtros: [['Tipo', tipo.options[tipo.selectedIndex].text], ['Busca', busca || 'Todos']],
+        resumo: [['Itens', String(lista.length)], ['Estoque a custo', 'R$ ' + fmt(valEstoque)]],
+        colunas: [{ t: 'Código', w: 1 }, { t: 'Descrição', w: 3 }, { t: 'Tipo', w: 1.6 }, { t: 'Centro de custo', w: 1.6 }, { t: 'Unid.', w: 0.6 }, { t: 'NCM', w: 1 }, { t: 'Custo (R$)', w: 1, a: 'right' }, { t: 'Venda (R$)', w: 1, a: 'right' }, { t: 'Estoque', w: 0.8, a: 'right' }],
+        linhas: lista.map(i => [i.codigo || '', i.descricao || '', i.tipo || '', i.centro_custo || '—', i.unidade || 'UN', i.ncm || '—', fmt(i.preco_custo), fmt(i.preco_venda), num(i.estoque).toLocaleString('pt-BR')]),
+        assinaturas: ['Responsável pelo estoque']
+    });
+}
+
 function aplicarFiltrosRelatorio() {
     let tipoFiltro = document.getElementById('filtroTipo').value;
     let txtBusca = document.getElementById('filtroBusca').value.trim().toLowerCase();
@@ -647,9 +675,9 @@ function aplicarFiltrosRelatorio() {
             <td><span class="badge badge-prod">${i.tipo || 'Produto'}</span></td>
             <td><span style="font-size:11px; color:var(--text-light);"><i class="fas fa-tags"></i> ${ccFmt}</span></td>
             <td>${i.unidade || 'UN'}</td>
-            <td>R$ ${i.preco_custo || '0,00'}</td>
-            <td><strong>R$ ${i.preco_venda || '0,00'}</strong></td>
-            <td>${i.estoque || '0'}</td>
+            <td>${brlProd(i.preco_custo)}</td>
+            <td><strong>${brlProd(i.preco_venda)}</strong></td>
+            <td>${Number(i.estoque || 0).toLocaleString('pt-BR')}</td>
         </tr>`;
     });
 }
@@ -683,8 +711,8 @@ function renderTabela() {
                 <td><span class="badge badge-prod">${i.tipo || 'Produto'}</span></td>
                 <td><span style="font-size:11px; color:var(--text-light);"><i class="fas fa-tags"></i> ${ccFmt}</span></td>
                 <td>${i.unidade || 'UN'}</td>
-                <td>R$ ${i.preco_custo || '0,00'}</td>
-                <td><strong>R$ ${i.preco_venda || '0,00'}</strong></td>
+                <td>${brlProd(i.preco_custo)}</td>
+                <td><strong>${brlProd(i.preco_venda)}</strong></td>
                 <td>${i.estoque || '0'}</td>
                 <td>${dataReg}</td>
                 <td style="color:var(--text-light); font-size:11px;">${dataAlt}</td>
@@ -873,6 +901,7 @@ window.onload = inicializarPagina;
 <button onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
     <i class="fas fa-question"></i>
 </button>
-<script src="erp-core.js"></script>
+<script src="erp-print.js"></script>
+    <script src="erp-core.js"></script>
 </body>
 </html>
