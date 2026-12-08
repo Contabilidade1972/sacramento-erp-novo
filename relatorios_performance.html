@@ -221,16 +221,20 @@ setInterval(function(){
     document.getElementById('relogioTopo').textContent = d.toLocaleDateString('pt-BR') + ', ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'});
 }, 1000);
 
+function clienteIdRel(){ return (typeof window.clienteIdAtual === 'function') ? window.clienteIdAtual() : 1; }
+
 async function carregarDadosGerais(){
     try {
-        var pRes = await sb.from('projetos_pd').select('*');
-        var cRes = await sb.from('custos_pd').select('*');
-        var fRes = await sb.from('faturamento_pd').select('*');
-        var aRes = await sb.from('ativos_equipamentos').select('*');
+        // Sempre só a empresa selecionada (nunca misturar dados de empresas diferentes)
+        var cid = clienteIdRel();
+        var pRes = await sb.from('projetos_pd').select('*').eq('cliente_id', cid);
+        var cRes = await sb.from('custos_pd').select('*').eq('cliente_id', cid);
+        var fRes = await sb.from('faturamento_pd').select('*').eq('cliente_id', cid);
+        var aRes = await sb.from('ativos_equipamentos').select('*').eq('cliente_id', cid);
 
-        var apRes = await sb.from('aportes_pd').select('projeto_id,valor');
-        var ctRes = await sb.from('contratos_fomento').select('projeto_id,financiador,valor_total');
-        var rbRes = await sb.from('rubricas_pd').select('id,projeto_id,codigo,nome');
+        var apRes = await sb.from('aportes_pd').select('projeto_id,valor').eq('cliente_id', cid);
+        var ctRes = await sb.from('contratos_fomento').select('projeto_id,financiador,valor_total').eq('cliente_id', cid);
+        var rbRes = await sb.from('rubricas_pd').select('id,projeto_id,codigo,nome').eq('cliente_id', cid);
         aportesCache = apRes.data || [];
         contratosCache = ctRes.data || [];
         rubricasCache = rbRes.data || [];
