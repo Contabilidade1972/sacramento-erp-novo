@@ -102,7 +102,13 @@ function instalar(context, opts) {
       if (u.pathname.startsWith('/auth/v1/token')) return json({ access_token: 'falso', token_type: 'bearer', expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, refresh_token: 'falso', user });
       if (u.pathname.startsWith('/auth/v1/signup')) { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) {} const nu = { id: '00000000-0000-0000-0000-0000000000' + String(Math.floor(Math.random() * 90) + 10), email: b.email, aud: 'authenticated', role: 'authenticated', confirmed_at: new Date().toISOString(), identities: [{ id: 'x' }], user_metadata: {} }; return json({ access_token: 'falso2', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'falso2', user: nu }); }
       if (u.pathname.startsWith('/auth/v1/')) return json({});
-      if (u.pathname.startsWith('/storage/v1/')) { log.push('STORAGE ' + m + ' ' + u.pathname); return json(m === 'GET' || u.pathname.includes('/list/') ? [] : { Key: 'ok', signedURL: '/x' }); }
+      if (u.pathname.startsWith('/storage/v1/')) {
+        log.push('STORAGE ' + m + ' ' + u.pathname);
+        if (u.pathname.includes('/list/')) { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) {} const l = (opts.storageList || {})[b.prefix || ''] || []; return json(typeof l === 'function' ? l() : l); }
+        return json(m === 'GET' ? [] : { Key: 'ok', signedURL: '/x' });
+      }
+      const fnm = u.pathname.match(/^\/functions\/v1\/(.+)$/);
+      if (fnm) { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) {} log.push('FUNC ' + fnm[1]); const h = (opts.funcoes || {})[fnm[1]]; return json(h ? h(b) : { ok: true }); }
       if (u.pathname.startsWith('/realtime/')) return route.abort();
       const rp = u.pathname.match(/^\/rest\/v1\/rpc\/(.+)$/);
       if (rp) {

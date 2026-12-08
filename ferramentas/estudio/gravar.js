@@ -54,7 +54,7 @@ async function gravar(roteiroArq) {
   const b = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--hide-scrollbars', '--lang=pt-BR'], env: Object.assign({}, process.env, { LANG: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR', LC_ALL: 'pt_BR.UTF-8' }) });
   const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', recordVideo: { dir: tmp, size: { width: W, height: H } } });
   const log = [];
-  const banco = await instalar(ctx, { dados: R.dados, rpcs: Object.assign({}, require('./base').rpcsBase(), R.rpcs || {}), log, apis: R.apis, cnpjs: R.cnpjs });
+  const banco = await instalar(ctx, { dados: R.dados, rpcs: Object.assign({}, require('./base').rpcsBase(), R.rpcs || {}), log, apis: R.apis, cnpjs: R.cnpjs, storageList: R.storageList, funcoes: R.funcoes });
   const { ref, sess, usuario } = sessaoFalsa(R.sessao || {});
   await ctx.addInitScript(([ref, sess, usuario, tema]) => {
     localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify(sess)); localStorage.setItem('usuarioLogado', JSON.stringify(usuario)); localStorage.setItem('empresaSelecionada', String(usuario.cliente_id));
