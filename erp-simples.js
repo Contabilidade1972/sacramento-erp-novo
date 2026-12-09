@@ -14,7 +14,9 @@
     'use strict';
 
     // Códigos de tributo do PGDAS-D (Integra Contador, dados de domínio)
-    const COD = { IRPJ: 1001, CSLL: 1002, COFINS: 1004, PIS: 1005, CPP: 1006, ICMS: 1007, IPI: 1008, ISS: 1010 };
+    // CBS e IBS: a Receita ainda não publicou os códigos do PGDAS-D (dez/2026). Quando publicar, basta preencher aqui;
+    // até lá, o sistema liga os códigos novos pelo valor (veja comparar) e transmite com o código que a própria Receita devolveu.
+    const COD = { IRPJ: 1001, CSLL: 1002, COFINS: 1004, PIS: 1005, CPP: 1006, ICMS: 1007, IPI: 1008, ISS: 1010, CBS: null, IBS: null };
     const ORDEM = ['IRPJ', 'CSLL', 'COFINS', 'PIS', 'CBS', 'CPP', 'IPI', 'ICMS', 'ISS', 'IBS'];
 
     const F = [180000, 360000, 720000, 1800000, 3600000, 4800000];
@@ -71,10 +73,50 @@
             [21, 15, 18.94, 23.85, 21, 0.21], [23, 12.5, 16.96, 23.85, 23.5, 0.19], [35.1, 15.54, 19.78, 29.58, 0, 0]) }
     };
 
+    // ---------- 2029 a 2033 em diante (LC 214/2025, Anexos XVIII a XXII, com a redação da LC 227/2026) ----------
+    // Transição: ICMS e ISS caem 10% ao ano e o IBS sobe; em 2033 só restam IRPJ, CSLL, CBS, CPP, IPI e IBS.
+    // O teto do ISS (Anexos III e IV, 5ª faixa) passa a ser 4,5% em 2029, 4% em 2030, 3,5% em 2031 e 3% em 2032.
+    const NOM2029 = { I: [4, 7.3, 9.5, 10.7, 14.3, 19], II: [4.5, 7.8, 10, 11.2, 14.7, 30], III: [6, 11.2, 13.5, 16, 21, 33], IV: [4.5, 9, 10.2, 14, 22, 33], V: [15.5, 18, 19.5, 20.5, 23, 30.5] };
+    function ano(I, II, III, IV, V, tetoIII, tetoIV) {
+        const o = { I: { faixas: faixas(NOM2029.I, PD.I), part: I }, II: { faixas: faixas(NOM2029.II, PD.II), part: II }, III: { faixas: faixas(NOM2029.III, PD.III), part: III },
+            IV: { faixas: faixas(NOM2029.IV, PD.IV), part: IV }, V: { faixas: faixas(NOM2029.V, PD.V), part: V } };
+        if (tetoIII) o.III.tetoIss = tetoIII;
+        if (tetoIV) o.IV.tetoIss = tetoIV;
+        return o;
+    }
+    // Anexo I: IRPJ, CSLL, CBS, CPP, ICMS, IBS (faixas 1–2 têm CPP 41,5; 3–5 têm 42)
+    function pI(icms12, ibs12, icms35, ibs35) { const c = ['IRPJ', 'CSLL', 'CBS', 'CPP', 'ICMS', 'IBS']; return p(c, [5.5, 3.5, 15.5, 41.5, icms12, ibs12], [5.5, 3.5, 15.5, 41.5, icms12, ibs12], [5.5, 3.5, 15.5, 42, icms35, ibs35], [5.5, 3.5, 15.5, 42, icms35, ibs35], [5.5, 3.5, 15.5, 42, icms35, ibs35], [13.5, 10, 34.4, 42.1, 0, 0]); }
+    function pII(icms, ibs) { const c = ['IRPJ', 'CSLL', 'CBS', 'CPP', 'IPI', 'ICMS', 'IBS'], l = [5.5, 3.5, 14, 37.5, 7.5, icms, ibs]; return p(c, l, l, l, l, l, [8.5, 7.5, 25.5, 23.5, 35, 0, 0]); }
+    function pIII(iss, ibs) { const c = ['IRPJ', 'CSLL', 'CBS', 'CPP', 'ISS', 'IBS'], cbs = [15.6, 17.1, 16.6, 16.6, 15.6]; return p.apply(null, [c].concat(cbs.map(function (x, i) { return [4, 3.5, x, 43.4, iss[i], ibs[i]]; })).concat([[35, 15, 19.5, 30.5, 0, 0]])); }
+    function pIV(iss, ibs) { const c = ['IRPJ', 'CSLL', 'CBS', 'ISS', 'IBS'], b = [[18.8, 15.2, 21.5], [19.8, 15.2, 25], [20.8, 15.2, 24], [17.8, 19.2, 23], [18.8, 19.2, 22]]; return p.apply(null, [c].concat(b.map(function (x, i) { return x.concat([iss[i], ibs[i]]); })).concat([[53.5, 21.5, 25, 0, 0]])); }
+    function pV(iss, ibs) { const c = ['IRPJ', 'CSLL', 'CBS', 'CPP', 'ISS', 'IBS'], b = [[25, 15, 17.15, 28.85], [23, 15, 17.15, 27.85], [24, 15, 18.15, 23.85], [21, 15, 19.15, 23.85], [23, 12.5, 17.15, 23.85]]; return p.apply(null, [c].concat(b.map(function (x, i) { return x.concat([iss[i], ibs[i]]); })).concat([[35, 15.5, 20, 29.5, 0, 0]])); }
+    function tIII(fixo, irpj, csll, cbs, cpp, ibs) { return { faixa: 5, acima: 14.92537, fixo: fixo, part: { IRPJ: irpj, CSLL: csll, CBS: cbs, CPP: cpp, IBS: ibs } }; }
+    function tIV(fixo, irpj, csll, cbs, ibs) { return { faixa: 5, acima: 12.5, fixo: fixo, part: { IRPJ: irpj, CSLL: csll, CBS: cbs, IBS: ibs } }; }
+    const T2029 = ano(pI(30.6, 3.4, 30.15, 3.35), pII(28.8, 3.2), pIII([30.15, 28.8, 29.25, 29.25, 30.15], [3.35, 3.2, 3.25, 3.25, 3.35]),
+        pIV([40.05, 36, 36, 36, 36], [4.45, 4, 4, 4, 4]), pV([12.6, 15.3, 17.1, 18.9, 21.15], [1.4, 1.7, 1.9, 2.1, 2.35]),
+        tIII(4.5, 5.73, 5.01, 22.33, 62.13, 4.8), tIV(4.5, 29.38, 30, 34.38, 6.25));
+    const T2030 = ano(pI(27.2, 6.8, 26.8, 6.7), pII(25.6, 6.4), pIII([26.8, 25.6, 26, 26, 26.8], [6.7, 6.4, 6.5, 6.5, 6.7]),
+        pIV([35.6, 32, 32, 32, 32], [8.9, 8, 8, 8, 8]), pV([11.2, 13.6, 15.2, 16.8, 18.8], [2.8, 3.4, 3.8, 4.2, 4.7]),
+        tIII(4, 5.46, 4.78, 21.31, 59.29, 9.15), tIV(4, 27.65, 28.24, 32.35, 11.76));
+    const T2031 = ano(pI(23.8, 10.2, 23.45, 10.05), pII(22.4, 9.6), pIII([23.45, 22.4, 22.75, 22.75, 23.45], [10.05, 9.6, 9.75, 9.75, 10.05]),
+        pIV([31.15, 28, 28, 28, 28], [13.35, 12, 12, 12, 12]), pV([9.8, 11.9, 13.3, 14.7, 16.45], [4.2, 5.1, 5.7, 6.3, 7.05]),
+        tIII(3.5, 5.23, 4.57, 20.38, 56.69, 13.13), tIV(3.5, 26.11, 26.67, 30.56, 16.67));
+    const T2032 = ano(pI(20.4, 13.6, 20.1, 13.4), pII(19.2, 12.8), pIII([20.1, 19.2, 19.5, 19.5, 20.1], [13.4, 12.8, 13, 13, 13.4]),
+        pIV([26.7, 24, 24, 24, 24], [17.8, 16, 16, 16, 16]), pV([8.4, 10.2, 11.4, 12.6, 14.1], [5.6, 6.8, 7.6, 8.4, 9.4]),
+        tIII(3, 5.01, 4.38, 19.52, 54.32, 16.77), tIV(3, 24.74, 25.26, 28.95, 21.05));
+    const T2033 = ano(pI(0, 34, 0, 33.5), pII(0, 32), pIII([0, 0, 0, 0, 0], [33.5, 32, 32.5, 32.5, 33.5]),
+        pIV([0, 0, 0, 0, 0], [44.5, 40, 40, 40, 40]), pV([0, 0, 0, 0, 0], [14, 17, 19, 21, 23.5]), null, null);
+
     function tabelaDe(comp) {
         if (!comp || comp < '2018-01') return null;
-        if (comp >= '2029-01') return null;           // tabelas de 2029 em diante entram antes de 2029
-        return comp >= '2027-01' ? { id: '2027', t: T2027 } : { id: '2018', t: T2018 };
+        const a = parseInt(comp.slice(0, 4), 10);
+        if (a <= 2026) return { id: '2018', t: T2018 };
+        if (a <= 2028) return { id: '2027', t: T2027 };
+        if (a === 2029) return { id: '2029', t: T2029 };
+        if (a === 2030) return { id: '2030', t: T2030 };
+        if (a === 2031) return { id: '2031', t: T2031 };
+        if (a === 2032) return { id: '2032', t: T2032 };
+        return { id: '2033', t: T2033 };
     }
 
     /* ---------- Atividades do PGDAS-D (idAtividade do Integra Contador) ----------
@@ -149,8 +191,9 @@
         const t = tab[anexo], base = t.part[e.faixa - 1], out = {};
         const teto = t.tetoIss;
         if (teto && e.faixa === teto.faixa && e.ef > teto.acima) {
-            Object.keys(teto.part).forEach(function (k) { out[k] = (e.ef - 5) * teto.part[k] / 100; });
-            out.ISS = 5;
+            const fixo = teto.fixo || 5;    // ISS fixo: 5% até 2028; 4,5% em 2029 ... 3% em 2032
+            Object.keys(teto.part).forEach(function (k) { out[k] = (e.ef - fixo) * teto.part[k] / 100; });
+            out.ISS = fixo;
             return out;
         }
         Object.keys(base).forEach(function (k) { out[k] = e.ef * base[k] / 100; });
@@ -158,13 +201,13 @@
     }
 
     /* Calcula o DAS do mês.
-     * entrada: { comp:'AAAA-MM', rbt12, fs12 (folha 12 meses, para Fator R), parcelas:[{ atividade, valor, st, mono }] }
+     * entrada: { comp:'AAAA-MM', rbt12, fs12 (folha 12 meses, para Fator R), parcelas:[{ atividade, valor, st, mono }], ibsCbsRegular (bool) }
      * Devolve { linhas[], tributos{}, das, avisos[], vigencia, fatorR }
      */
     function calcular(ent) {
         const tb = tabelaDe(ent.comp), avisos = [];
-        if (!tb) return { erro: ent.comp >= '2029-01' ? 'As tabelas do Simples para 2029 em diante ainda não foram carregadas no sistema.' : 'Competência inválida.', linhas: [], tributos: {}, das: 0, avisos: [] };
-        const tab = tb.t, rbt12 = Number(ent.rbt12) || 0, novo = tb.id === '2027';
+        if (!tb) return { erro: 'Competência inválida.', linhas: [], tributos: {}, das: 0, avisos: [] };
+        const tab = tb.t, rbt12 = Number(ent.rbt12) || 0, novo = tb.id !== '2018';
         let fatorR = null;
         if (rbt12 > 4800000) avisos.push({ t: 'vermelho', m: 'RBT12 acima de R$ 4,8 milhões: a empresa ultrapassou o limite do Simples Nacional (LC 123, art. 3º, II). Fale com a contabilidade sobre a exclusão.' });
         else if (rbt12 > 3600000) avisos.push({ t: 'vermelho', m: 'RBT12 acima de R$ 3,6 milhões (sublimite): ICMS e ISS ficam fora do DAS e são recolhidos pelas regras normais do Estado e do Município (LC 123, art. 13-A).' });
@@ -192,6 +235,7 @@
                 if (p3.ISS) pct.ISS = p3.ISS;
             }
             const fora = a.fora.slice();
+            if (novo && ent.ibsCbsRegular) fora.push('CBS', 'IBS');   // opção pelo regime regular de IBS/CBS (LC 123, art. 13, § 3º-A, na redação da LC 214/2025)
             if (a.qual && pc.st) fora.push('ICMS');
             if (a.qual && pc.mono) { if (novo) avisos.push({ t: 'amarelo', m: 'A partir de 2027 o PIS e a Cofins deixam de existir; confira se ainda há tributação concentrada (monofásica) para este produto.' }); else fora.push('PIS', 'COFINS'); }
             const tribs = {}; let soma = 0, efLinha = 0;
@@ -205,6 +249,7 @@
             linhas.push({ atividade: a.id, nome: a.nome, anexo: anexo, valor: valor, faixa: e.faixa, nominal: e.nominal, pd: e.pd, ef: e.ef,
                 ef_devida: Math.round(efLinha * 10000) / 10000, tributos: tribs, das: r2(soma), excluidos: fora, ext: a.ext, st: !!pc.st, mono: !!pc.mono });
         });
+        if (novo && ent.ibsCbsRegular) avisos.push({ t: 'azul', m: 'A empresa optou pelo regime regular de IBS e CBS: esses dois tributos saem do DAS e são apurados à parte, com crédito para os clientes.' });
         if (fatorR !== null && !ent.primeirosMeses2027 && !(Number(ent.fs12) > 0) && rbt12 > 0) avisos.push({ t: 'amarelo', m: 'Fator R: a folha dos 12 meses (FS12) não foi informada, então os serviços foram para o Anexo V.' });
         const das = r2(Object.keys(tributos).reduce(function (s, k) { return s + tributos[k]; }, 0));
         return { vigencia: tb.id, linhas: linhas, tributos: tributos, das: das, avisos: avisos, fatorR: fatorR };
@@ -244,25 +289,38 @@
             estabelecimentos: lista
         };
         const out = { cnpjCompleto: matriz, pa: pa, indicadorTransmissao: !!o.transmitir, indicadorComparacao: !!o.valoresComparacao, declaracao: dec };
-        if (o.valoresComparacao) out.valoresParaComparacao = Object.keys(o.valoresComparacao).filter(function (k) { return COD[k] && o.valoresComparacao[k] > 0; })
-            .map(function (k) { return { codigoTributo: COD[k], valor: r2(o.valoresComparacao[k]) }; });
+        if (o.valoresComparacao) out.valoresParaComparacao = Object.keys(o.valoresComparacao)
+            .map(function (k) { const cod = COD[k] || (/^COD_\d+$/.test(k) ? parseInt(k.slice(4), 10) : null); return cod && o.valoresComparacao[k] > 0 ? { codigoTributo: cod, valor: r2(o.valoresComparacao[k]) } : null; })
+            .filter(Boolean);
         return out;
     }
 
-    // Converte a lista de valores devidos da Receita ([{codigoTributo, valor}]) em { IRPJ: .. }
+    // Converte a lista de valores devidos da Receita ([{codigoTributo, valor}]) em { IRPJ: .. }.
+    // Código ainda não conhecido pelo sistema (ex.: CBS e IBS, enquanto a Receita não publica): fica como "COD_<código>".
     function valoresDaReceita(lista) {
-        const inv = {}; Object.keys(COD).forEach(function (k) { inv[COD[k]] = k; });
-        const o = {}; (lista || []).forEach(function (x) { const k = inv[x.codigoTributo] || String(x.codigoTributo); o[k] = r2((o[k] || 0) + Number(x.valor || 0)); });
+        const inv = {}; Object.keys(COD).forEach(function (k) { if (COD[k]) inv[COD[k]] = k; });
+        const o = {}; (lista || []).forEach(function (x) { const k = inv[x.codigoTributo] || ('COD_' + x.codigoTributo); o[k] = r2((o[k] || 0) + Number(x.valor || 0)); });
         return o;
     }
 
-    // Compara o cálculo do sistema com o da Receita (diferença de 1 centavo já conta)
+    /* Compara o cálculo do sistema com o da Receita (diferença de 1 centavo já conta).
+     * Tributos que a Receita devolve com código novo são ligados ao tributo do sistema de valor mais próximo
+     * (ex.: CBS e IBS em 2027) e aparecem com o código da Receita ao lado. */
     function comparar(nosso, receita) {
-        const ks = {}; Object.keys(nosso || {}).concat(Object.keys(receita || {})).forEach(function (k) { ks[k] = 1; });
-        return Object.keys(ks).sort(function (a, b) { return ORDEM.indexOf(a) - ORDEM.indexOf(b); }).map(function (k) {
-            const a = r2((nosso || {})[k] || 0), b = r2((receita || {})[k] || 0);
-            return { tributo: k, sistema: a, receita: b, igual: Math.abs(a - b) < 0.005 };
+        nosso = nosso || {}; receita = receita || {};
+        const out = [], usadosR = {};
+        Object.keys(nosso).forEach(function (k) { if (receita[k] !== undefined) { usadosR[k] = 1; out.push({ tributo: k, sistema: r2(nosso[k]), receita: r2(receita[k]) }); } });
+        const sobraN = Object.keys(nosso).filter(function (k) { return receita[k] === undefined; });
+        const sobraR = Object.keys(receita).filter(function (k) { return !usadosR[k] && /^COD_/.test(k); });
+        sobraN.sort(function (a, b) { return nosso[b] - nosso[a]; }).forEach(function (k) {
+            let melhor = null;
+            sobraR.forEach(function (c) { if (usadosR[c]) return; if (melhor === null || Math.abs(receita[c] - nosso[k]) < Math.abs(receita[melhor] - nosso[k])) melhor = c; });
+            if (melhor) { usadosR[melhor] = 1; out.push({ tributo: k, sistema: r2(nosso[k]), receita: r2(receita[melhor]), codigoReceita: melhor.slice(4) }); }
+            else out.push({ tributo: k, sistema: r2(nosso[k]), receita: 0 });
         });
+        Object.keys(receita).forEach(function (k) { if (!usadosR[k]) out.push({ tributo: k, sistema: 0, receita: r2(receita[k]) }); });
+        out.forEach(function (x) { x.igual = Math.abs(x.sistema - x.receita) < 0.005; });
+        return out.sort(function (a, b) { return (ORDEM.indexOf(a.tributo) + 99) % 99 - (ORDEM.indexOf(b.tributo) + 99) % 99; });
     }
 
     /* Sugere a atividade do PGDAS-D para uma nota de saída.
@@ -294,6 +352,6 @@
         return out;
     }
 
-    return { COD: COD, ORDEM: ORDEM, ATIVIDADES: A, T2018: T2018, T2027: T2027, tabelaDe: tabelaDe, efetiva: efetiva, partilha: partilha,
+    return { COD: COD, ORDEM: ORDEM, ATIVIDADES: A, T2018: T2018, T2027: T2027, TABELAS: { '2018': T2018, '2027': T2027, '2029': T2029, '2030': T2030, '2031': T2031, '2032': T2032, '2033': T2033 }, tabelaDe: tabelaDe, efetiva: efetiva, partilha: partilha,
         calcular: calcular, montarDeclaracao: montarDeclaracao, valoresDaReceita: valoresDaReceita, comparar: comparar, sugerirParcelas: sugerirParcelas, r2: r2 };
 });

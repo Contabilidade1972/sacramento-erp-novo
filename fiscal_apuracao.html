@@ -374,6 +374,7 @@
     async function carregarConfig() {
         const r = await sb.from('fiscal_config').select('*').eq('cliente_id', emp).maybeSingle();
         cfg = (r && r.data) ? r.data : { anexo_mercadorias: 'I', anexo_servicos: 'III', inicio_atividade: null };
+        try { const re = await sb.from('clientes_contratantes').select('simples_ibs_cbs').eq('id', emp).maybeSingle(); cfg.ibs_cbs = re && re.data ? re.data.simples_ibs_cbs : null; } catch (e) { cfg.ibs_cbs = null; }
         document.getElementById('cfgMerc').value = cfg.anexo_mercadorias || 'I';
         document.getElementById('cfgServ').value = cfg.anexo_servicos === 'V' ? 'FR' : (cfg.anexo_servicos || 'III');
         document.getElementById('cfgInicio').value = cfg.inicio_atividade ? String(cfg.inicio_atividade).slice(0, 10) : '';
@@ -567,7 +568,7 @@
             const comNotas = janela.filter(function (x) { return x.tem; }).length;
             if (comNotas < 12 && ent.compl === 0 && (somaJanela > 0 || totalMes > 0)) avisos.push({ t: 'amarelo', m: 'Há notas de venda em apenas ' + comNotas + ' dos 12 meses anteriores. Se a empresa já existia nos outros meses, informe a receita deles em "Receita de meses anteriores não importados"; senão o RBT12 fica baixo demais e o imposto sai menor que o devido.' });
         }
-        if (novaRegra) avisos.push({ t: 'azul', m: 'Regra de 2027 (LC 214/2025 e Resolução CGSN 190/2026): o RBT12 e a folha do Fator R usam os 12 meses antecedentes ao mês anterior' + (regra === 'normal' ? ', de ' + mesBR(janela[0].mes) + ' a ' + mesBR(janela[11].mes) : '') + '. A partilha passa a ter CBS e IBS no lugar de PIS e Cofins.' });
+        if (novaRegra) avisos.push({ t: 'azul', m: 'Regra de 2027 (LC 214/2025 e Resolução CGSN 190/2026): o RBT12 e a folha do Fator R usam os 12 meses antecedentes ao mês anterior' + (regra === 'normal' ? ', de ' + mesBR(janela[0].mes) + ' a ' + mesBR(janela[11].mes) : '') + '. A partilha passa a ter CBS e IBS no lugar de PIS e Cofins; de 2029 a 2032 o ICMS e o ISS diminuem e o IBS aumenta, e em 2033 só restam IBS e CBS.' });
         if (regra === 'primeiro' && !novaRegra) avisos.push({ t: 'azul', m: 'Primeiro mês de atividade: o RBT12 é a receita do próprio mês × 12 (regra do Simples para empresas novas).' });
         if (regra === 'primeiro' && novaRegra) avisos.push({ t: 'azul', m: 'Primeiro mês de atividade (regra de 2027): aplica-se a 1ª faixa da tabela do anexo.' });
         if (regra === 'segundo') avisos.push({ t: 'azul', m: 'Segundo mês de atividade (regra de 2027): aplica-se a 1ª faixa da tabela do anexo.' });
@@ -575,7 +576,7 @@
         if (ini && difMeses(ini, comp) < 0) avisos.push({ t: 'amarelo', m: 'O mês escolhido é anterior ao início das atividades informado no Enquadramento.' });
         if (totalMes === 0) avisos.push({ t: 'azul', m: 'Sem receita em ' + mesBR(comp) + ': o DAS é zero e o mês fica SEM MOVIMENTO. A declaração do PGDAS-D é obrigatória mesmo assim: transmita-a abaixo ou no portal e registre o recibo.' });
 
-        const r = ERPSimples.calcular({ comp: comp, rbt12: rbt12, fs12: fs12, primeirosMeses2027: novaRegra && (regra === 'primeiro' || regra === 'segundo'),
+        const r = ERPSimples.calcular({ comp: comp, rbt12: rbt12, fs12: fs12, ibsCbsRegular: cfg.ibs_cbs === 'regular', primeirosMeses2027: novaRegra && (regra === 'primeiro' || regra === 'segundo'),
             parcelas: lista.map(function (p) { return { atividade: p.atividade, valor: p.valor, st: p.st, mono: p.mono }; }) });
         if (r.erro) avisos.push({ t: 'vermelho', m: r.erro });
         (r.avisos || []).forEach(function (a) { if (!avisos.some(function (x) { return x.m === a.m; })) avisos.push(a); });
@@ -641,7 +642,7 @@
         const ks = ERPSimples.ORDEM.filter(function (k) { return c.tributos[k] > 0; });
         document.getElementById('tbTrib').innerHTML = ks.length ? ks.map(function (k) { return '<tr><td><b>' + NOME_TRIB[k] + '</b></td><td class="num">' + brl(c.tributos[k]) + '</td><td class="num">' + pct(c.das > 0 ? c.tributos[k] / c.das * 100 : 0, 2) + '</td></tr>'; }).join('') +
             '<tr style="font-weight:800;"><td>Total do DAS</td><td class="num">' + brl(c.das) + '</td><td class="num">100,00%</td></tr>' : '<tr><td colspan="3" style="text-align:center; color:var(--text-light); padding:18px;">Sem tributos no mês.</td></tr>';
-        document.getElementById('vigTxt').textContent = c.vigencia === '2027' ? 'Tabelas de 2027–2028 (LC 214/2025)' : 'Tabelas da LC 123/2006 (LC 155/2016)';
+        document.getElementById('vigTxt').textContent = { '2018': 'Tabelas da LC 123/2006 (LC 155/2016)', '2027': 'Tabelas de 2027–2028 (LC 214/2025)', '2029': 'Tabelas de 2029 (LC 214/2025): ICMS/ISS −10%, IBS sobe', '2030': 'Tabelas de 2030 (LC 214/2025): ICMS/ISS −20%', '2031': 'Tabelas de 2031 (LC 214/2025): ICMS/ISS −30%', '2032': 'Tabelas de 2032 (LC 214/2025): ICMS/ISS −40%', '2033': 'Tabelas de 2033 em diante: só IBS e CBS (LC 214/2025)' }[c.vigencia] || '';
         document.getElementById('tbJanela').innerHTML = c.janela.map(function (x) { return '<tr><td>' + mesBR(x.mes) + '</td><td class="num">' + brl(x.merc) + '</td><td class="num">' + brl(x.serv) + '</td><td class="num">' + brl(x.total) + '</td></tr>'; }).join('');
         const compl = c.entradas.compl;
         document.getElementById('tfJanela').innerHTML = (compl > 0 ? '<tr><td colspan="3" style="font-weight:600;">(+) Receita de meses anteriores não importados</td><td class="num" style="font-weight:600;">' + brl(compl) + '</td></tr>' : '') +
@@ -680,7 +681,7 @@
         box.innerHTML = '<div class="aviso ' + (iguais ? 'azul' : 'amarelo') + '"><i class="fas fa-' + (iguais ? 'circle-check' : 'circle-exclamation') + '" style="margin-top:2px;"></i><span>' +
             (iguais ? '<b>O cálculo do sistema é igual ao da Receita.</b> Pode transmitir.' : '<b>Há diferença entre o sistema e a Receita.</b> Confira as atividades, a folha e o RBT12. Para transmitir, os dois precisam bater (a Receita não aceita nem 1 centavo de diferença).') + msgsHtml(j.mensagens) + '</span></div>' +
             '<div class="table-wrap" style="margin-top:8px;"><table class="tabela"><thead><tr><th>Tributo</th><th class="num">Sistema</th><th class="num">Receita</th><th></th></tr></thead><tbody>' +
-            cmp.map(function (x) { return '<tr><td>' + (NOME_TRIB[x.tributo] || x.tributo) + '</td><td class="num">' + brl(x.sistema) + '</td><td class="num">' + brl(x.receita) + '</td><td>' + (x.igual ? '<i class="fas fa-check" style="color:var(--success);"></i>' : '<i class="fas fa-xmark" style="color:var(--danger);"></i>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+            cmp.map(function (x) { return '<tr><td>' + (NOME_TRIB[x.tributo] || ('Tributo código ' + String(x.tributo).replace('COD_', ''))) + (x.codigoReceita ? ' <span class="sub">código ' + esc(x.codigoReceita) + ' na Receita</span>' : '') + '</td><td class="num">' + brl(x.sistema) + '</td><td class="num">' + brl(x.receita) + '</td><td>' + (x.igual ? '<i class="fas fa-check" style="color:var(--success);"></i>' : '<i class="fas fa-xmark" style="color:var(--danger);"></i>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
         document.getElementById('btnTransmitir').disabled = !iguais;
     }
     async function transmitirReceita() {

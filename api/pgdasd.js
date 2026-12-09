@@ -8,6 +8,7 @@
 const B = require('./_banco');
 const I = require('./_integra');
 const C = require('./_integra_conta');
+const S = require('../erp-simples.js');
 
 // Custos da faixa 1 da tabela do Serpro (estimativa exibida antes de confirmar)
 const OPS = {
@@ -30,8 +31,7 @@ const soDig = function (s) { return String(s == null ? '' : s).replace(/\D/g, ''
 function lerDados(j) { if (!j || j.dados == null) return null; if (typeof j.dados === 'object') return j.dados; try { return JSON.parse(j.dados); } catch (e) { return null; } }
 function dataDe(aaaammdd) { const s = soDig(aaaammdd); return s.length >= 8 ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) : null; }
 function dataHoraDe(s) { s = soDig(s); return s.length >= 14 ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) + 'T' + s.slice(8, 10) + ':' + s.slice(10, 12) + ':' + s.slice(12, 14) + '-03:00' : null; }
-const NOME = { 1001: 'IRPJ', 1002: 'CSLL', 1004: 'COFINS', 1005: 'PIS', 1006: 'CPP', 1007: 'ICMS', 1008: 'IPI', 1010: 'ISS' };
-function valoresObj(lista) { const o = {}; (lista || []).forEach(function (x) { const k = NOME[x.codigoTributo] || String(x.codigoTributo); o[k] = Math.round(((o[k] || 0) + Number(x.valor || 0)) * 100) / 100; }); return o; }
+function valoresObj(lista) { return S.valoresDaReceita(lista); }
 
 async function rpcUsuario(token, fn, args) { return B.sbFetch('/rest/v1/rpc/' + fn, { method: 'POST', token: token, body: args || {} }); }
 

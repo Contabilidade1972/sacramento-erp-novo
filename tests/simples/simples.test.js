@@ -118,3 +118,35 @@ test('comparação com a Receita acusa diferença de 1 centavo', () => {
     assert.equal(c.find((x) => x.tributo === 'IRPJ').igual, true);
     assert.equal(c.find((x) => x.tributo === 'ISS').igual, false);
 });
+
+test('2029 a 2033: transição do ICMS/ISS para o IBS e teto do ISS menor', () => {
+    const r29 = S.calcular({ comp: '2029-05', rbt12: 3000000, parcelas: [{ atividade: 14, valor: 100000 }] });
+    assert.equal(r29.vigencia, '2029');
+    assert.equal(r29.tributos.ISS, 4500);               // teto de 4,5% em 2029
+    assert.ok(r29.tributos.IBS > 0);
+    const r33 = S.calcular({ comp: '2033-01', rbt12: 300000, parcelas: [{ atividade: 1, valor: 10000 }, { atividade: 14, valor: 10000 }] });
+    assert.equal(r33.tributos.ICMS, undefined);
+    assert.equal(r33.tributos.ISS, undefined);
+    assert.ok(r33.tributos.IBS > 0 && r33.tributos.CBS > 0);
+    assert.equal(S.T2018.III.faixas[5][1], 33);
+    assert.equal(S.TABELAS['2029'].III.faixas[5][1], 33);  // a 6ª faixa volta a 33% em 2029
+});
+
+test('códigos novos da Receita (CBS/IBS) são ligados pelo valor e voltam com o mesmo código na transmissão', () => {
+    const rec = S.valoresDaReceita([{ codigoTributo: 1001, valor: 96.96 }, { codigoTributo: 1099, valor: 409.84 }, { codigoTributo: 1098, valor: 4.61 }]);
+    assert.equal(rec.COD_1099, 409.84);
+    const c = S.comparar({ IRPJ: 96.96, CBS: 409.84, IBS: 4.61 }, rec);
+    assert.ok(c.every((x) => x.igual));
+    assert.equal(c.find((x) => x.tributo === 'CBS').codigoReceita, '1099');
+    const d = S.montarDeclaracao({ cnpj: '12345678000195', comp: '2027-02', parcelas: [{ atividade: 14, valor: 1000 }], valoresComparacao: rec });
+    assert.deepEqual(d.valoresParaComparacao.map((x) => x.codigoTributo).sort(), [1001, 1098, 1099]);
+});
+
+test('2027: empresa no regime regular de IBS/CBS tira os dois do DAS', () => {
+    const a = S.calcular({ comp: '2027-03', rbt12: 300000, parcelas: [{ atividade: 14, valor: 30000 }] });
+    const b = S.calcular({ comp: '2027-03', rbt12: 300000, ibsCbsRegular: true, parcelas: [{ atividade: 14, valor: 30000 }] });
+    assert.ok(a.tributos.CBS > 0);
+    assert.equal(b.tributos.CBS, undefined);
+    assert.equal(b.tributos.IBS, undefined);
+    assert.equal(S.r2(a.das - b.das), S.r2(a.tributos.CBS + a.tributos.IBS));
+});
