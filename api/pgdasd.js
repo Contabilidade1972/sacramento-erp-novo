@@ -90,8 +90,16 @@ module.exports = async function (req, res) {
     try {
       let tk = await I.tokenDe(chave, cred, false);
       const pedido = { contratante: cfg.cnpj_contratante, contribuinte: cnpj, idSistema: 'PGDASD', idServico: op.servico, versao: '1.0', dados: dados };
+      // Procurações no e-CAC dadas a um CPF: o procurador assina o Termo de Autorização e os pedidos saem em nome dele
+      const proc = C.abrirProcurador(cfg);
+      const contr = proc ? { cnpj: cfg.cnpj_contratante, nome: await C.nomeContratante(escritorio) } : null;
+      if (proc) { pedido.autor = proc.cpf; pedido.autorTipo = 1; pedido.procuradorToken = await I.tokenProcurador('p' + escritorio, tk, contr, proc, false); }
       r = await I.chamar(tk, op.metodo, pedido);
-      if (r.status === 401) { tk = await I.tokenDe(chave, cred, true); r = await I.chamar(tk, op.metodo, pedido); }
+      if (r.status === 401) {
+        tk = await I.tokenDe(chave, cred, true);
+        if (proc) pedido.procuradorToken = await I.tokenProcurador('p' + escritorio, tk, contr, proc, true);
+        r = await I.chamar(tk, op.metodo, pedido);
+      }
     } catch (e) {
       const m = B.msgSegura(e);
       await C.registrarUso(escritorio, { contribuinte: cnpj, sistema: 'PGDASD', servico: op.servico, custo: 0, ok: false, mensagem: m, por: email });

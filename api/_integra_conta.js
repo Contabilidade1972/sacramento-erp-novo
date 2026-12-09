@@ -21,4 +21,19 @@ async function registrarUso(cid, o) {
   } catch (e) { /* o registro de consumo nunca derruba a operacao */ }
 }
 
-module.exports = { aadDe, carregarConfig, abrirCred, registrarUso };
+// Procurador (e-CPF A1): devolve { cpf, nome, keyPem, certPem } ou null se nao houver procurador cadastrado.
+function abrirProcurador(c) {
+  if (!c || !c.procurador_cpf || !c.procurador_pfx_enc) return null;
+  const N = require('./_nfse_nacional');
+  const aad = aadDe(c.cliente_id) + ':procurador';
+  const pfx = Buffer.from(B.decifrar(c.procurador_pfx_enc, aad), 'base64');
+  const o = N.abrirPfx(pfx, B.decifrar(c.procurador_senha_enc, aad));
+  return { cpf: c.procurador_cpf, nome: c.procurador_nome || '', keyPem: o.keyPem, certPem: o.certPem };
+}
+// Razao social do escritorio contratante (vai no Termo de Autorizacao)
+async function nomeContratante(cid) {
+  const r = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=razao_social,nome_fantasia', { service: true });
+  return (r && r[0] && (r[0].razao_social || r[0].nome_fantasia)) || '';
+}
+
+module.exports = { aadDe, carregarConfig, abrirCred, registrarUso, abrirProcurador, nomeContratante };

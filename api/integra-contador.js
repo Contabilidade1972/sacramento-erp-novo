@@ -18,6 +18,7 @@ function soDig(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
 function msgSegura(e) { return String((e && e.message) || e || 'Erro').replace(/[A-Za-z0-9+\/=_-]{40,}/g, '***').slice(0, 300); }
 const C = require('./_integra_conta');
 const aadDe = C.aadDe, carregarConfig = C.carregarConfig, abrirCred = C.abrirCred, registrarUso = C.registrarUso;
+const N = require('./_nfse_nacional');
 
 module.exports = async function (req, res) {
   try {
@@ -63,6 +64,50 @@ module.exports = async function (req, res) {
 
     let cred;
     try { cred = abrirCred(c); } catch (e) { return resp(res, 500, { ok: false, erro: 'Não consegui abrir as credenciais guardadas. Cadastre-as de novo.' }); }
+
+    /* ---------- procurador: procuracoes do e-CAC dadas a um CPF (e-CPF A1) ---------- */
+    if (acao === 'salvar_procurador') {
+      const cpf = soDig(b.cpf), nome = limpa(b.nome), pfxB64 = limpa(b.pfx_base64).replace(/\s/g, ''), senha = String(b.pfx_senha == null ? '' : b.pfx_senha);
+      if (cpf.length !== 11) return resp(res, 400, { ok: false, erro: 'Informe o CPF do procurador (11 números).' });
+      if (nome.length < 3) return resp(res, 400, { ok: false, erro: 'Informe o nome do procurador.' });
+      if (!pfxB64 || !/^[A-Za-z0-9+\/=]+$/.test(pfxB64)) return resp(res, 400, { ok: false, erro: 'Escolha o arquivo do e-CPF (.pfx ou .p12).' });
+      if (!senha) return resp(res, 400, { ok: false, erro: 'Informe a senha do certificado.' });
+      let info;
+      try { info = N.abrirPfx(Buffer.from(pfxB64, 'base64'), senha); }
+      catch (e) { return resp(res, 400, { ok: false, erro: 'Não consegui abrir o certificado: a senha está errada ou o arquivo não é um e-CPF A1 válido.' }); }
+      const cn = (info.cert.subject.getField('CN') || {}).value || '';
+      const cpfCert = (/:(\d{11})\b/.exec(cn) || [])[1] || '';
+      if (cpfCert && cpfCert !== cpf) return resp(res, 400, { ok: false, erro: 'Este certificado é de outro CPF (' + cpfCert.slice(0, 3) + '.***.***-' + cpfCert.slice(9) + '). Use o e-CPF de quem recebeu as procurações.' });
+      if (info.cert.validity.notAfter < new Date()) return resp(res, 400, { ok: false, erro: 'Este certificado está vencido.' });
+      const aad = aadDe(cid) + ':procurador';
+      await B.sbFetch('/rest/v1/integra_contador_config?cliente_id=eq.' + cid, { method: 'PATCH', service: true, body: {
+        procurador_cpf: cpf, procurador_nome: nome, procurador_pfx_enc: B.cifrar(pfxB64, aad), procurador_senha_enc: B.cifrar(senha, aad),
+        procurador_validade: info.cert.validity.notAfter.toISOString().slice(0, 10), procurador_status: 'nova', procurador_erro: null } });
+      I.esquecerProcurador('p' + cid);
+      return resp(res, 200, { ok: true, validade: info.cert.validity.notAfter.toISOString().slice(0, 10) });
+    }
+    if (acao === 'remover_procurador') {
+      await B.sbFetch('/rest/v1/integra_contador_config?cliente_id=eq.' + cid, { method: 'PATCH', service: true, body: {
+        procurador_cpf: null, procurador_nome: null, procurador_pfx_enc: null, procurador_senha_enc: null, procurador_validade: null, procurador_status: null, procurador_erro: null } });
+      I.esquecerProcurador('p' + cid);
+      return resp(res, 200, { ok: true });
+    }
+    if (acao === 'testar_procurador') {
+      let proc; try { proc = C.abrirProcurador(c); } catch (e) { return resp(res, 200, { ok: false, erro: 'Não consegui abrir o e-CPF guardado. Cadastre-o de novo.' }); }
+      if (!proc) return resp(res, 400, { ok: false, erro: 'Cadastre primeiro o procurador.' });
+      try {
+        const tk = await I.tokenDe('c' + cid, cred, false);
+        await I.tokenProcurador('p' + cid, tk, { cnpj: c.cnpj_contratante, nome: await C.nomeContratante(cid) }, proc, true);
+        await B.sbFetch('/rest/v1/integra_contador_config?cliente_id=eq.' + cid, { method: 'PATCH', service: true, body: { procurador_status: 'ativa', procurador_erro: null } });
+        await registrarUso(cid, { sistema: 'AUTENTICAPROCURADOR', servico: 'ENVIOXMLASSINADO81', gratuito: true, custo: 0, ok: true, status: 200, mensagem: 'Termo de Autorização do procurador aceito', por: email });
+        return resp(res, 200, { ok: true });
+      } catch (e) {
+        const m = msgSegura(e);
+        await B.sbFetch('/rest/v1/integra_contador_config?cliente_id=eq.' + cid, { method: 'PATCH', service: true, body: { procurador_status: 'erro', procurador_erro: m } });
+        await registrarUso(cid, { sistema: 'AUTENTICAPROCURADOR', servico: 'ENVIOXMLASSINADO81', gratuito: true, custo: 0, ok: false, mensagem: m, por: email });
+        return resp(res, 200, { ok: false, erro: m });
+      }
+    }
 
     /* ---------- testar a conexao (so autentica; nao consulta nenhum cliente) ---------- */
     if (acao === 'testar') {
