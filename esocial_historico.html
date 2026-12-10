@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Histórico do eSocial — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: inherit; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao.perigo { background: var(--danger); box-shadow: none; }
+        .btn-acao.perigo:hover { background: #dc2626; }
+        .btn-acao:disabled { opacity: .55; cursor: not-allowed; }
+        .btn-mini { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--border); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.amarelo { border-top-color: var(--warning); } .kpi-card.vermelho { border-top-color: var(--danger); } .kpi-card.azul { border-top-color: var(--primary); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 26px; font-weight: 800; color: var(--secondary); }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        textarea.form-control { height: 64px; padding: 10px 14px; resize: vertical; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .form-control:disabled { background: #f1f5f9; color: #64748b; }
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: flex-end; }
+        .form-grid .span2 { grid-column: span 2; } .form-grid .span4 { grid-column: span 4; }
+        .dica { font-size: 11.5px; color: var(--text-light); margin-top: 6px; line-height: 1.5; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela tfoot td { font-weight: 800; background: #eef2ff; border-top: 2px solid var(--secondary); }
+        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 2px; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; white-space: nowrap; }
+        .st-calculada { background: #fef3c7; color: #92400e; } .st-fechada { background: #dcfce7; color: #166534; }
+        .acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+
+        .abas { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
+        .aba { background: none; border: none; padding: 11px 18px; font-size: 13px; font-weight: 700; color: var(--text-light); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+        .aba:hover { color: var(--primary); }
+        .aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+        .painel-aba { display: none; flex-direction: column; gap: 18px; }
+        .painel-aba.ativa { display: flex; }
+        .barra-emp { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+        .barra-emp .f { min-width: 260px; flex: 1; }
+
+        .aviso { border-radius: 10px; padding: 10px 14px; font-size: 12.8px; line-height: 1.5; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; }
+        .aviso.amarelo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+        .aviso.vermelho { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .ajuda-aba { background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 14px 18px; }
+        .ajuda-aba > .ah { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 800; font-size: 13.5px; color: #92400e; }
+        .ajuda-aba .ac { font-size: 13px; line-height: 1.6; color: #451a03; margin-top: 10px; }
+        .ajuda-aba .ac p { margin: 0 0 8px; }
+        .ajuda-aba .ac ul { margin: 4px 0 8px 18px; }
+        .ajuda-aba .ac li { margin-bottom: 4px; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 5000; padding: 16px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 6000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .btn-voltar-fixo { position: fixed; left: 20px; bottom: 24px; z-index: 900; background: var(--secondary); color: #fff; border: none; border-radius: 999px; padding: 12px 20px; font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(30,58,138,.4); }
+        .btn-voltar-fixo:hover { background: var(--primary-dark); }
+        @media print { .btn-voltar-fixo, .ajuda-aba { display: none !important; } }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .span4 { grid-column: span 2; } }
+        @media (max-width: 600px) { .kpi-grid, .form-grid { grid-template-columns: 1fr; } .form-grid .span2, .form-grid .span4 { grid-column: span 1; } }
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+
+<a href="modulo_contabil.html" class="btn-voltar-fixo no-print" title="Voltar ao Módulo Contábil"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_contabil.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+        <a href="fiscal_esocial.html" class="btn-acao cinza"><i class="fas fa-landmark"></i> eSocial</a>
+        <a href="folha_rh.html" class="btn-acao cinza"><i class="fas fa-users"></i> Folha / RH</a>
+        <a href="fiscal_dctfweb.html" class="btn-acao cinza"><i class="fas fa-file-shield"></i> DCTFWeb</a>
+    </div>
+    <div>
+        <div class="page-title"><i class="fas fa-cloud-arrow-down" style="color:var(--primary);"></i> Histórico do eSocial</div>
+        <div class="page-subtitle">Traz do eSocial os eventos que a empresa já enviou: trabalhadores, pró-labore, folhas mês a mês, pagamentos e desligamentos</div>
+    </div>
+    <div class="barra-emp">
+        <div class="f"><label for="selEmpresa">Empresa</label><select id="selEmpresa" class="form-control" onchange="trocarEmpresa()"></select></div>
+        <div style="min-width:160px;"><label for="hiIni">Do mês</label><input type="month" id="hiIni" class="form-control"></div>
+        <div style="min-width:160px;"><label for="hiFim">Até o mês</label><input type="month" id="hiFim" class="form-control"></div>
+        <div id="infoPerm" class="dica" style="flex:2; min-width:240px;"></div>
+    </div>
+    <div class="ajuda-aba no-print">
+        <div class="ah" onclick="var c=document.getElementById('ajHi');c.style.display=c.style.display==='none'?'':'none';"><span><i class="fas fa-circle-question"></i> Como funciona?</span><i class="fas fa-chevron-down"></i></div>
+        <div class="ac" id="ajHi" style="display:none;">
+            <p>O eSocial guarda tudo o que a empresa já enviou, por qualquer programa. Este recurso pede ao próprio eSocial esses eventos e os guarda no Sacramento. <b>Nada é enviado nem alterado no eSocial</b>, e o serviço do governo é gratuito.</p>
+            <ul>
+                <li>Para cada mês, o sistema busca as remunerações (S-1200), os pagamentos (S-1210) e o fechamento (S-1299).</li>
+                <li>Com os CPFs encontrados, busca os eventos de cada trabalhador: admissão (S-2200), início de sócio ou autônomo (S-2300) e desligamento (S-2299).</li>
+                <li>Usa o certificado do contador procurador (o mesmo da Integração com a Receita). A procuração do e-CAC precisa incluir o eSocial.</li>
+                <li>O eSocial limita a quantidade de consultas por dia. Se aparecer aviso de limite, continue no dia seguinte: o que já veio fica guardado e não é baixado de novo.</li>
+            </ul>
+        </div>
+    </div>
+    <div class="panel no-print" id="boxAcoes">
+        <div class="panel-title"><span class="t"><i class="fas fa-cloud-arrow-down" style="color:var(--primary);"></i> Trazer do eSocial</span>
+            <span class="acoes"><button class="btn-acao" type="button" id="btnTrazer" onclick="trazer()"><i class="fas fa-cloud-arrow-down"></i> Trazer do eSocial</button></span></div>
+        <div id="status" class="dica">Escolha a empresa e os meses e clique em Trazer do eSocial.</div>
+    </div>
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-users" style="color:var(--primary);"></i> Trabalhadores encontrados</span>
+            <span class="acoes"><button class="btn-acao cinza" type="button" onclick="imprimirTrab()"><i class="fas fa-print"></i> Imprimir</button></span></div>
+        <div class="table-wrap"><table class="tabela">
+            <thead><tr><th>Nome</th><th>CPF</th><th>Tipo</th><th>Matrícula</th><th>Início</th><th>Saída</th><th>Cargo</th><th class="num">Salário</th></tr></thead>
+            <tbody id="tbTrab"></tbody>
+        </table></div>
+    </div>
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-calendar-days" style="color:var(--primary);"></i> Folha declarada mês a mês</span>
+            <span class="acoes"><button class="btn-acao cinza" type="button" onclick="imprimirMeses()"><i class="fas fa-print"></i> Imprimir</button></span></div>
+        <div class="table-wrap"><table class="tabela">
+            <thead><tr><th>Mês</th><th class="num">Trabalhadores</th><th class="num">Deles, sócios</th><th class="num">Líquido pago (S-1210)</th><th>Fechamento</th></tr></thead>
+            <tbody id="tbMes"></tbody>
+        </table></div>
+        <div class="dica">Trabalhadores com remuneração informada no S-1200 do mês; líquido pago conforme os pagamentos informados no S-1210 do mês. Os eventos completos ficam guardados para a conferência.</div>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    const CAT_SOCIO = ['721', '722', '723'];
+    let U = {}, ehMaster = false, meuId = 0, empresas = [], emp = 0, podeEditar = false, evts = [], ocupado = false;
+
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function toast(msg, type) { type = type || 'success'; const c = document.getElementById('toastContainer'); const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x); setTimeout(function () { x.remove(); }, type === 'error' ? 8000 : 3500); }
+    function brl(v) { return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function mesBR(c) { return c ? String(c).split('-').reverse().join('/') : ''; }
+    function dataBR(d) { return d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—'; }
+    function soDig(s) { return String(s || '').replace(/\D/g, ''); }
+    function fmtDoc(d) { d = soDig(d); if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'); if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4'); return d; }
+    function nomeEmp() { const e = empresas.find(function (x) { return x.id === emp; }); return e ? e.nome : ('Empresa ' + emp); }
+    function cnpjEmp() { const e = empresas.find(function (x) { return x.id === emp; }); return e ? (e.cnpj || '') : ''; }
+    async function rpc(fn, args) { const r = await sb.rpc(fn, args); if (r.error) throw new Error(r.error.message); return r.data; }
+    function somaMes(comp, d) { const p = comp.split('-'); let a = parseInt(p[0]), mm = parseInt(p[1]) - 1 + d; a += Math.floor(mm / 12); mm = ((mm % 12) + 12) % 12; return a + '-' + String(mm + 1).padStart(2, '0'); }
+
+    // ---------- contexto (mesma regra das outras telas fiscais) ----------
+    async function descobrirContexto() {
+        try { U = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch (e) { U = {}; }
+        ehMaster = (U.email || '').toLowerCase().trim() === EMAIL_MASTER || (U.perfil || '').toLowerCase().includes('master');
+        let ativa = U.cliente_id ? parseInt(U.cliente_id) : 1;
+        if (ehMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) ativa = parseInt(sel); }
+        meuId = U.cliente_id_origem ? parseInt(U.cliente_id_origem) : ativa;
+        let ids = [];
+        if (ehMaster) {
+            const r = await sb.from('clientes_contratantes').select('id').order('id');
+            ids = ((r && r.data) || []).map(function (x) { return x.id; });
+            emp = ativa;
+        } else {
+            ids = [meuId];
+            const rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar, pode_contabilizar').eq('contador_cliente_id', meuId);
+            ((rv && rv.data) || []).forEach(function (v) {
+                if (String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_contabilizar) ids.push(parseInt(v.empresa_cliente_id));
+            });
+            emp = meuId;
+        }
+        ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        const rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia, cnpj').in('id', ids);
+        const nomes = {};
+        ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = { nome: e.nome_fantasia || e.razao_social || ('Empresa ' + e.id), cnpj: e.cnpj || '' }; });
+        empresas = ids.map(function (id) { return { id: id, nome: (nomes[id] && nomes[id].nome) || ('Empresa ' + id), cnpj: (nomes[id] && nomes[id].cnpj) || '' }; });
+        if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
+        const sel = document.getElementById('selEmpresa');
+        sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + (e.id === meuId ? ' (minha empresa)' : '') + '</option>'; }).join('');
+        sel.value = String(emp);
+        if (empresas.length === 1) sel.disabled = true;
+    }
+
+    async function trocarEmpresa() { emp = parseInt(document.getElementById('selEmpresa').value); await carregarTudo(); }
+    async function carregarTudo() {
+        try { podeEditar = !!(await rpc('contab_pode', { p_cliente: emp })); } catch (e) { podeEditar = false; }
+        document.getElementById('infoPerm').innerHTML = podeEditar ? '<i class="fas fa-circle-check" style="color:var(--success);"></i> Você pode trazer o histórico desta empresa. CNPJ: <b>' + esc(fmtDoc(cnpjEmp()) || 'não cadastrado') + '</b>'
+            : '<i class="fas fa-eye" style="color:var(--warning);"></i> Somente consulta do que já foi trazido.';
+        document.getElementById('boxAcoes').style.display = podeEditar ? '' : 'none';
+        await carregarEventos();
+    }
+    async function carregarEventos() {
+        const r = await sb.from('esocial_historico').select('id_evento, nr_recibo, tipo, per_apur, cpf, resumo').eq('cliente_id', emp).limit(5000);
+        evts = (r && r.data) || [];
+        render();
+    }
+    function trabalhadores() {
+        const t = {};
+        function get(cpf) { return t[cpf] = t[cpf] || { cpf: cpf, nome: '', tipo: '', matricula: '', inicio: '', saida: '', cargo: '', salario: null, categorias: {} }; }
+        evts.forEach(function (e) {
+            const s = e.resumo || {}; if (!s.cpf) return; const w = get(s.cpf);
+            if (s.evento === 'evtAdmissao') Object.assign(w, { nome: s.nome || w.nome, tipo: 'Empregado', matricula: s.matricula || w.matricula, inicio: s.admissao || w.inicio, cargo: s.cargo || w.cargo, salario: s.salario || w.salario });
+            if (s.evento === 'evtTSVInicio') Object.assign(w, { nome: s.nome || w.nome, tipo: CAT_SOCIO.indexOf(String(s.categoria)) >= 0 ? 'Sócio (pró-labore)' : 'Sem vínculo (autônomo/estagiário)', matricula: s.matricula || w.matricula, inicio: s.inicio || w.inicio });
+            if (s.evento === 'evtDeslig') w.saida = s.desligamento || w.saida;
+            if (s.evento === 'evtTSVTermino') w.saida = s.termino || w.saida;
+            if (s.evento === 'evtRemun') (s.categorias || []).forEach(function (c) { w.categorias[c] = true; });
+        });
+        Object.keys(t).forEach(function (k) { const w = t[k]; if (!w.tipo) w.tipo = Object.keys(w.categorias).some(function (c) { return CAT_SOCIO.indexOf(c) >= 0; }) ? 'Sócio (pró-labore)' : (Object.keys(w.categorias).length ? 'Categoria ' + Object.keys(w.categorias).join(', ') : ''); });
+        return Object.keys(t).map(function (k) { return t[k]; }).sort(function (a, b) { return (a.nome || a.cpf).localeCompare(b.nome || b.cpf); });
+    }
+    function meses() {
+        const m = {};
+        evts.forEach(function (e) {
+            const s = e.resumo || {}; const p = s.perApur || e.per_apur; if (!p) return;
+            const x = m[p] = m[p] || { cpfs: {}, socios: {}, liq: 0, fechado: null };
+            if (s.evento === 'evtRemun') { x.cpfs[s.cpf] = true; if ((s.categorias || []).some(function (c) { return CAT_SOCIO.indexOf(c) >= 0; })) x.socios[s.cpf] = true; }
+            if (s.evento === 'evtPgtos') (s.pagamentos || []).forEach(function (g) { x.liq += Number(g.liquido || 0); });
+            if (s.evento === 'evtFechaEvPer') x.fechado = s.semMovimento ? 'Sem movimento' : 'Fechado';
+        });
+        return Object.keys(m).sort().reverse().map(function (k) { return Object.assign({ mes: k }, m[k]); });
+    }
+    function render() {
+        const ts = trabalhadores();
+        document.getElementById('tbTrab').innerHTML = ts.length ? ts.map(function (w) {
+            return '<tr><td><b>' + esc(w.nome || '(nome não informado no período)') + '</b></td><td>' + esc(fmtDoc(w.cpf)) + '</td><td>' + esc(w.tipo) + '</td><td>' + esc(w.matricula) + '</td><td>' + dataBR(w.inicio) + '</td><td>' + dataBR(w.saida) + '</td><td>' + esc(w.cargo) + '</td><td class="num">' + (w.salario ? brl(w.salario) : '—') + '</td></tr>';
+        }).join('') : '<tr><td colspan="8" style="text-align:center; color:var(--text-light); padding:26px;">Nada trazido ainda.</td></tr>';
+        const ms = meses();
+        document.getElementById('tbMes').innerHTML = ms.length ? ms.map(function (x) {
+            return '<tr><td><b>' + mesBR(x.mes) + '</b></td><td class="num">' + Object.keys(x.cpfs).length + '</td><td class="num">' + Object.keys(x.socios).length + '</td><td class="num"><b>' + brl(x.liq) + '</b></td><td>' + (x.fechado || '—') + '</td></tr>';
+        }).join('') : '<tr><td colspan="5" style="text-align:center; color:var(--text-light); padding:26px;">Nada trazido ainda.</td></tr>';
+    }
+    async function chamar(corpo) {
+        const s = await sb.auth.getSession(); const tk = s && s.data && s.data.session ? s.data.session.access_token : '';
+        try { const r = await fetch('/api/esocial-historico', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify(Object.assign({ empresa_id: emp }, corpo)) }); return await r.json(); }
+        catch (e) { return { ok: false, erro: 'Sem conexão com o servidor.' }; }
+    }
+    async function baixarIds(ids, st) {
+        const novos = ids.filter(function (x) { return !x.ja; }).map(function (x) { return x.id; });
+        let n = 0; const problemas = [];
+        for (let i = 0; i < novos.length; i += 50) {
+            const j = await chamar({ acao: 'baixar', ids: novos.slice(i, i + 50) });
+            if (!j.ok) { problemas.push(j.erro); break; }
+            n += j.baixados; (j.falhas || []).forEach(function (f) { problemas.push(f); });
+        }
+        return { n: n, problemas: problemas };
+    }
+    async function trazer() {
+        if (ocupado) return;
+        const ini = document.getElementById('hiIni').value, fim = document.getElementById('hiFim').value;
+        if (!ini || !fim || ini > fim) { toast('Escolha o período (do mês / até o mês).', 'error'); return; }
+        if (!cnpjEmp()) { toast('A empresa não tem CNPJ no cadastro.', 'error'); return; }
+        if (!confirm('Trazer do eSocial os eventos de ' + nomeEmp() + ', de ' + mesBR(ini) + ' a ' + mesBR(fim) + '?\n\nNada é enviado nem alterado no eSocial. O serviço do governo é gratuito.')) return;
+        ocupado = true; const btn = document.getElementById('btnTrazer'); btn.disabled = true;
+        const st = document.getElementById('status'); const problemas = []; let total = 0; const cpfs = {};
+        try {
+            for (let m = ini; m <= fim; m = somaMes(m, 1)) {
+                for (const tp of ['S-1200', 'S-1210', 'S-1299']) {
+                    st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + mesBR(m) + ': procurando ' + tp + '...';
+                    const l = await chamar({ acao: 'listar', tpEvt: tp, perApur: m });
+                    if (!l.ok) { problemas.push(mesBR(m) + ' ' + tp + ': ' + l.erro); if (/limite|quantidade m[aá]xima|excedid/i.test(l.erro || '')) throw new Error('limite'); continue; }
+                    if (l.parcial) problemas.push(mesBR(m) + ' ' + tp + ': o eSocial devolveu só parte dos eventos.');
+                    if (l.ids.length) { st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + mesBR(m) + ': baixando ' + l.ids.length + ' evento(s) ' + tp + '...'; const d = await baixarIds(l.ids); total += d.n; d.problemas.forEach(function (p) { problemas.push(mesBR(m) + ' ' + tp + ': ' + p); }); }
+                }
+                await carregarEventos();
+            }
+            evts.forEach(function (e) { if (e.cpf) cpfs[e.cpf] = true; });
+            const lista = Object.keys(cpfs);
+            for (let i = 0; i < lista.length; i++) {
+                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Trabalhador ' + (i + 1) + ' de ' + lista.length + ': procurando admissão e desligamento...';
+                for (let a = parseInt(ini.slice(0, 4)) - 2; a <= parseInt(fim.slice(0, 4)); a++) {
+                    const l = await chamar({ acao: 'trabalhador', cpf: lista[i], dtIni: a + '-01-01', dtFim: a + '-12-31' });
+                    if (!l.ok) { problemas.push('CPF ' + fmtDoc(lista[i]) + ' (' + a + '): ' + l.erro); if (/limite|quantidade m[aá]xima|excedid/i.test(l.erro || '')) throw new Error('limite'); continue; }
+                    if (l.ids.length) { const d = await baixarIds(l.ids); total += d.n; d.problemas.forEach(function (p) { problemas.push('CPF ' + fmtDoc(lista[i]) + ': ' + p); }); }
+                }
+            }
+        } catch (e) { if (String(e.message) === 'limite') problemas.push('<b>O eSocial avisou limite de consultas. Continue amanhã: o que já veio está guardado.</b>'); else problemas.push(esc(e.message || e)); }
+        ocupado = false; btn.disabled = false;
+        await carregarEventos();
+        st.innerHTML = '<span style="color:var(--success);font-weight:700;">' + total + ' evento(s) novos guardados.</span>' + (problemas.length ? '<br><b>Atenção:</b><br>' + problemas.slice(0, 30).join('<br>') : '');
+    }
+    function imprimirTrab() {
+        const ts = trabalhadores(); if (!ts.length) { toast('Nada para imprimir.', 'info'); return; }
+        ERPPrint.imprimir({ titulo: 'Histórico do eSocial — trabalhadores', subtitulo: 'Eventos enviados ao eSocial (fonte: eSocial)', codigo: 'FOL-ESOC-TRAB', orientacao: 'landscape', empresa: nomeEmp(), cnpj: cnpjEmp(),
+            filtros: [['Empresa', nomeEmp()]],
+            colunas: [{ t: 'Nome', w: 3 }, { t: 'CPF', w: 1.4 }, { t: 'Tipo', w: 1.8 }, { t: 'Matrícula', w: 1 }, { t: 'Início', w: 1 }, { t: 'Saída', w: 1 }, { t: 'Cargo', w: 2 }, { t: 'Salário', w: 1.2, a: 'r' }],
+            linhas: ts.map(function (w) { return { c: [w.nome || '', fmtDoc(w.cpf), w.tipo, w.matricula, dataBR(w.inicio), dataBR(w.saida), w.cargo, w.salario ? brl(w.salario) : ''] }; }),
+            observacao: 'Dados lidos dos eventos S-2200, S-2300, S-2299 e S-1200 baixados do eSocial.', assinaturas: ['Contador responsável'] });
+    }
+    function imprimirMeses() {
+        const ms = meses(); if (!ms.length) { toast('Nada para imprimir.', 'info'); return; }
+        ERPPrint.imprimir({ titulo: 'Histórico do eSocial — folha mês a mês', subtitulo: 'Remunerações informadas no S-1200 (fonte: eSocial)', codigo: 'FOL-ESOC-MES', orientacao: 'portrait', empresa: nomeEmp(), cnpj: cnpjEmp(),
+            filtros: [['Empresa', nomeEmp()]],
+            colunas: [{ t: 'Mês', w: 1 }, { t: 'Trabalhadores', w: 1.2, a: 'r' }, { t: 'Deles, sócios', w: 1.2, a: 'r' }, { t: 'Líquido pago (S-1210)', w: 1.8, a: 'r' }, { t: 'Fechamento', w: 1.3 }],
+            linhas: ms.map(function (x) { return { c: [mesBR(x.mes), String(Object.keys(x.cpfs).length), String(Object.keys(x.socios).length), brl(x.liq), x.fechado || ''] }; }),
+            observacao: 'Trabalhadores do S-1200 e líquido pago do S-1210, como enviados ao eSocial.', assinaturas: ['Contador responsável'] });
+    }
+    async function iniciar() {
+        const h = new Date(); const ant = somaMes(h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'), -1);
+        document.getElementById('hiFim').value = ant; document.getElementById('hiIni').value = somaMes(ant, -11);
+        try { await descobrirContexto(); await carregarTudo(); } catch (err) { toast('Erro ao iniciar: ' + (err.message || err), 'error'); }
+    }
+    window.onload = iniciar;
+</script>
+</body>
+</html>
