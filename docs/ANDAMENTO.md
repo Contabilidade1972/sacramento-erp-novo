@@ -1,6 +1,6 @@
 # Andamento do Sacramento ERP (para retomar em qualquer conversa)
 
-Atualizado em 08/12/2026, 23h.
+Atualizado em 10/12/2026, 16h.
 
 ## Objetivo
 O Sacramento ERP deve permitir que uma contabilidade (como a da Flavia, com 25 a 30 clientes) faça TODO o trabalho contábil e fiscal das empresas de todos os segmentos e regimes, com integração direta aos órgãos (Receita, eSocial etc.), sem precisar de outro programa contábil, com o menor custo possível. Parte contábil/fiscal: só a contabilidade lança; as empresas clientes só consultam (contab_pode / contab_modo).
@@ -12,6 +12,14 @@ O Sacramento ERP deve permitir que uma contabilidade (como a da Flavia, com 25 a
   - api/pgdasd.js + tabela pgdasd_declaracoes (homologação e produção).
   - Procurador: procurações no CPF do contador funcionam (Termo de Autorização assinado com o e-CPF A1; api/_integra.js, quadro "Procurador" em integracao_receita.html; SQL docs/sql/2026-12-08-integra-procurador.sql aplicado nos dois bancos).
 - Vídeo-aulas: todas as telas de cliente cobertas; a da apuração do Simples foi regravada.
+
+## Feito em 10/12/2026 (produção)
+- Integra Contador funcionando com o e-CNPJ da SCEII e o e-CPF da Flavia como procuradora; o Master usa as credenciais do escritório que atende a empresa.
+- DCTFWeb (fiscal_dctfweb.html, api/dctfweb.js): conferir em andamento, DARF em andamento, transmitir assinando com o e-CPF, DARF da entregue, recibo, declaração completa.
+- Histórico do Simples (aba Histórico da Receita em fiscal_apuracao.html): lê do PDF das declarações do PGDAS-D as receitas e folhas mês a mês (testado com declaração real; confere com o RBT12), tabela simples_historico.
+- Histórico do eSocial (esocial_historico.html, api/esocial-historico.js): download cirúrgico com o e-CPF; S-1299 por mês e eventos por CPF. Limite real: 10 pedidos de download por dia por empresa (lotes de 50). Totalizadores do governo (S-5011/S-5013) não saem pelo ID. Aguardando a Flavia mandar os CPFs dos empregados/sócios para testar a parte por CPF.
+- Monitor da Receita (receita_monitor.html, api/receita.js): Caixa Postal (lista sem ciência; abrir dá ciência, com confirmação) e Situação Fiscal (PDF).
+- Funções na Vercel: 11 de 12 do plano gratuito (atenção ao criar outra).
 
 ## Para ligar o PGDAS-D de verdade
 1. Contratar o Integra Contador na Loja Serpro com um e-CNPJ (o Serpro não aceita e-CPF; serve o da SCEII, só como conta de cobrança).
