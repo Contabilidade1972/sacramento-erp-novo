@@ -3,6 +3,7 @@
 const tls = require('tls');
 const B = require('./_banco');
 const I = require('./_integra');
+const forge = require('node-forge');
 
 function resp(res, code, obj) { res.statusCode = code; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(obj)); }
 function lerCorpo(req) {
@@ -17,6 +18,32 @@ function limpa(s) { return String(s == null ? '' : s).trim(); }
 function soDig(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
 function msgSegura(e) { return String((e && e.message) || e || 'Erro').replace(/[A-Za-z0-9+\/=_-]{40,}/g, '***').slice(0, 300); }
 const aadDe = function (cid) { return 'integra:' + cid; };
+
+/* Abre o .pfx. Certificados A1 antigos (criptografia RC2/legada) não abrem no OpenSSL 3 do servidor:
+   nesses casos o arquivo é lido com node-forge e regravado com criptografia atual (AES-256), mesma senha. */
+function abrirPfx(pfx, senha) {
+  try { tls.createSecureContext({ pfx: pfx, passphrase: senha }); return { ok: true, pfx: pfx }; } catch (e) { /* tenta o leitor alternativo */ }
+  let p12;
+  try { p12 = forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(forge.util.createBuffer(pfx.toString('binary'))), false, senha); }
+  catch (e) {
+    const m = String((e && e.message) || '');
+    if (/mac|password|invalid|decrypt/i.test(m)) return { ok: false, erro: 'A senha do certificado está errada. Confira a senha (maiúsculas e minúsculas contam) e tente de novo.' };
+    return { ok: false, erro: 'O arquivo escolhido não é um certificado A1 válido (.pfx ou .p12).' };
+  }
+  const kb = (p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag] || [])
+    .concat(p12.getBags({ bagType: forge.pki.oids.keyBag })[forge.pki.oids.keyBag] || []);
+  const cb = p12.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] || [];
+  if (!kb.length || !kb[0].key || !cb.length) return { ok: false, erro: 'O arquivo não traz a chave privada do certificado. Use o .pfx do e-CNPJ A1 (não o .cer).' };
+  const chave = kb[0].key;
+  const pubPem = forge.pki.publicKeyToPem(forge.pki.setRsaPublicKey(chave.n, chave.e));
+  const certs = cb.map(function (b) { return b.cert; }).filter(Boolean);
+  const principal = certs.find(function (c) { return forge.pki.publicKeyToPem(c.publicKey) === pubPem; }) || certs[0];
+  const cadeia = [principal].concat(certs.filter(function (c) { return c !== principal; }));
+  const novo = Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(chave, cadeia, senha, { algorithm: 'aes256', count: 2048 })).getBytes(), 'binary');
+  try { tls.createSecureContext({ pfx: novo, passphrase: senha }); } catch (e) { return { ok: false, erro: 'Não consegui preparar o certificado para uso. Tente exportar o .pfx de novo.' }; }
+  return { ok: true, pfx: novo, convertido: true };
+}
+
 
 async function carregarConfig(cid) {
   const rows = await B.sbFetch('/rest/v1/integra_contador_config?cliente_id=eq.' + cid + '&select=*', { service: true });
@@ -56,10 +83,11 @@ module.exports = async function (req, res) {
       if (key.length < 8 || secret.length < 8) return resp(res, 400, { ok: false, erro: 'Consumer Key ou Consumer Secret inválido.' });
       if (!pfxB64 || !/^[A-Za-z0-9+\/=]+$/.test(pfxB64)) return resp(res, 400, { ok: false, erro: 'Escolha o arquivo do certificado (.pfx ou .p12).' });
       if (!senha) return resp(res, 400, { ok: false, erro: 'Informe a senha do certificado.' });
-      const pfx = Buffer.from(pfxB64, 'base64');
+      let pfx = Buffer.from(pfxB64, 'base64');
       if (pfx.length < 500 || pfx.length > 60000) return resp(res, 400, { ok: false, erro: 'O arquivo não parece ser um certificado e-CNPJ A1 (.pfx/.p12).' });
-      try { tls.createSecureContext({ pfx: pfx, passphrase: senha }); }
-      catch (e) { return resp(res, 400, { ok: false, erro: 'Não consegui abrir o certificado: a senha está errada ou o arquivo não é um certificado A1 válido.' }); }
+      const ab = abrirPfx(pfx, senha);
+      if (!ab.ok) return resp(res, 400, { ok: false, erro: ab.erro });
+      pfx = ab.pfx;
       const aad = aadDe(cid);
       const reg = { cliente_id: cid, cnpj_contratante: cnpj, consumer_key_enc: B.cifrar(key, aad), consumer_secret_enc: B.cifrar(secret, aad),
         pfx_enc: B.cifrar(pfx.toString('base64'), aad), pfx_senha_enc: B.cifrar(senha, aad), validade: null, status: 'nova', ultimo_erro: null, criado_por: email };
@@ -125,3 +153,5 @@ module.exports = async function (req, res) {
     return resp(res, 500, { ok: false, erro: msgSegura(e) });
   }
 };
+
+module.exports._abrirPfx = abrirPfx;
