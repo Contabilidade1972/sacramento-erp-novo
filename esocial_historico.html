@@ -122,8 +122,8 @@
         <div class="ac" id="ajHi" style="display:none;">
             <p>O eSocial guarda tudo o que a empresa já enviou, por qualquer programa. Este recurso pede ao próprio eSocial esses eventos e os guarda no Sacramento. <b>Nada é enviado nem alterado no eSocial</b>, e o serviço do governo é gratuito.</p>
             <ul>
-                <li>Para cada mês, o sistema busca as remunerações (S-1200), os pagamentos (S-1210) e o fechamento (S-1299).</li>
-                <li>Com os CPFs encontrados, busca os eventos de cada trabalhador: admissão (S-2200), início de sócio ou autônomo (S-2300) e desligamento (S-2299).</li>
+                <li>Para cada mês, o sistema busca o fechamento da folha (S-1299), que mostra se o mês foi fechado e se foi sem movimento.</li>
+                <li>O eSocial só entrega os eventos de cada pessoa pelo CPF. O sistema usa os CPFs dos funcionários e sócios já cadastrados no Sacramento e os que você digitar. Para cada CPF ele traz a remuneração (S-1200), os pagamentos (S-1210), a admissão (S-2200), o início de sócio ou autônomo (S-2300) e o desligamento (S-2299).</li>
                 <li>Usa o certificado do contador procurador (o mesmo da Integração com a Receita). A procuração do e-CAC precisa incluir o eSocial.</li>
                 <li>O eSocial limita a quantidade de consultas por dia. Se aparecer aviso de limite, continue no dia seguinte: o que já veio fica guardado e não é baixado de novo.</li>
             </ul>
@@ -132,6 +132,8 @@
     <div class="panel no-print" id="boxAcoes">
         <div class="panel-title"><span class="t"><i class="fas fa-cloud-arrow-down" style="color:var(--primary);"></i> Trazer do eSocial</span>
             <span class="acoes"><button class="btn-acao" type="button" id="btnTrazer" onclick="trazer()"><i class="fas fa-cloud-arrow-down"></i> Trazer do eSocial</button></span></div>
+        <div><label for="hiCpfs">CPFs dos trabalhadores e sócios (um por linha)</label>
+            <textarea id="hiCpfs" class="form-control" rows="3" placeholder="O sistema já inclui os CPFs dos funcionários e sócios cadastrados. Acrescente aqui os que faltarem."></textarea></div>
         <div id="status" class="dica">Escolha a empresa e os meses e clique em Trazer do eSocial.</div>
     </div>
     <div class="panel">
@@ -277,7 +279,7 @@
         const st = document.getElementById('status'); const problemas = []; let total = 0; const cpfs = {};
         try {
             for (let m = ini; m <= fim; m = somaMes(m, 1)) {
-                for (const tp of ['S-1200', 'S-1210', 'S-1299']) {
+                for (const tp of ['S-1299']) {
                     st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + mesBR(m) + ': procurando ' + tp + '...';
                     const l = await chamar({ acao: 'listar', tpEvt: tp, perApur: m });
                     if (!l.ok) { problemas.push(mesBR(m) + ' ' + tp + ': ' + l.erro); if (/limite|quantidade m[aá]xima|excedid/i.test(l.erro || '')) throw new Error('limite'); continue; }
@@ -287,10 +289,14 @@
                 await carregarEventos();
             }
             evts.forEach(function (e) { if (e.cpf) cpfs[e.cpf] = true; });
+            const rc = await sb.from('colaboradores_rh').select('cpf').eq('cliente_id', emp); ((rc && rc.data) || []).forEach(function (x) { const c = soDig(x.cpf); if (c.length === 11) cpfs[c] = true; });
+            const rs = await sb.from('socios').select('cpf').eq('cliente_id', emp); ((rs && rs.data) || []).forEach(function (x) { const c = soDig(x.cpf); if (c.length === 11) cpfs[c] = true; });
+            document.getElementById('hiCpfs').value.split(/[\s,;]+/).forEach(function (x) { const c = soDig(x); if (c.length === 11) cpfs[c] = true; });
+            if (!Object.keys(cpfs).length) problemas.push('Nenhum CPF para buscar: cadastre os funcionários e sócios ou digite os CPFs no campo acima.');
             const lista = Object.keys(cpfs);
             for (let i = 0; i < lista.length; i++) {
-                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Trabalhador ' + (i + 1) + ' de ' + lista.length + ': procurando admissão e desligamento...';
-                for (let a = parseInt(ini.slice(0, 4)) - 2; a <= parseInt(fim.slice(0, 4)); a++) {
+                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Pessoa ' + (i + 1) + ' de ' + lista.length + ': procurando remunerações, pagamentos, admissão e desligamento...';
+                for (let a = parseInt(ini.slice(0, 4)) - 1; a <= parseInt(fim.slice(0, 4)); a++) {
                     const l = await chamar({ acao: 'trabalhador', cpf: lista[i], dtIni: a + '-01-01', dtFim: a + '-12-31' });
                     if (!l.ok) { problemas.push('CPF ' + fmtDoc(lista[i]) + ' (' + a + '): ' + l.erro); if (/limite|quantidade m[aá]xima|excedid/i.test(l.erro || '')) throw new Error('limite'); continue; }
                     if (l.ids.length) { const d = await baixarIds(l.ids); total += d.n; d.problemas.forEach(function (p) { problemas.push('CPF ' + fmtDoc(lista[i]) + ': ' + p); }); }

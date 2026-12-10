@@ -77,13 +77,16 @@ function txt(xml, nome) { const v = pegar(xml, nome); return v == null ? null : 
 function abrir(resp) { const s = String(resp || ''); return /&lt;eSocial/.test(s) && !/<(?:\w+:)?eSocial[\s>]/.test(s) ? desesc(s) : s; }
 function fault(xml) { const f = pegar(xml, 'Fault'); return f ? (txt(f, 'faultstring') || 'Erro SOAP') : null; }
 function status(xml) { const st = pegar(xml, 'status') || ''; return { cd: txt(st, 'cdResposta'), desc: txt(st, 'descResposta'), ocorrencias: todos(st, 'ocorrencia').map(function (o) { return (txt(o, 'codigo') || '') + ' ' + (txt(o, 'descricao') || ''); }) }; }
-// cdResposta 200 = sucesso; 201 = sucesso parcial (há mais eventos: refaça com período menor)
+// cdResposta 2xx = sucesso (o eSocial usa 200, 201, 202 e 203 conforme a quantidade encontrada); 4xx/5xx = erro.
+// A descricao informa o total encontrado; se for maior que os identificadores devolvidos, a resposta foi parcial.
 function lerIdentificadores(resp) {
   const x = abrir(resp); const f = fault(x); if (f) return { ok: false, cd: null, desc: f, ids: [] };
   const s = status(x);
   const ids = todos(x, 'identificadorEvt').map(function (e) { return { id: txt(e, 'id'), nrRec: txt(e, 'nrRec') }; }).filter(function (e) { return e.id; });
-  return { ok: s.cd === '200' || s.cd === '201', parcial: s.cd === '201', cd: s.cd, desc: s.desc, ocorrencias: s.ocorrencias,
-    total: Number(txt(x, 'qtdeTotEvtsConsulta') || ids.length), ultimo: txt(x, 'dhUltimoEvtRetornado'), ids: ids };
+  const mt = /encontrados[^:]*:\s*(\d+)/i.exec(s.desc || '');
+  const tot = Number(txt(x, 'qtdeTotEvtsConsulta') || (mt ? mt[1] : ids.length));
+  return { ok: /^2\d\d$/.test(String(s.cd || '')), parcial: tot > ids.length, cd: s.cd, desc: s.desc, ocorrencias: s.ocorrencias,
+    total: tot, ultimo: txt(x, 'dhUltimoEvtRetornado'), ids: ids };
 }
 function lerDownload(resp) {
   const x = abrir(resp); const f = fault(x); if (f) return { ok: false, cd: null, desc: f, arquivos: [] };
@@ -94,7 +97,7 @@ function lerDownload(resp) {
     const mId = /<evt\w+\s+Id="(ID\d+)"/.exec(evt) || /Id="(ID\d+)"/.exec(a);
     return { cd: s.cd, desc: s.desc, id: mId ? mId[1] : null, nrRec: txt(a, 'nrRec') || txt(pegar(a, 'rec') || '', 'nrRec'), xml: evt.trim() || null };
   });
-  return { ok: geral.cd === '200' || geral.cd === '201' || arquivos.some(function (a) { return a.xml; }), cd: geral.cd, desc: geral.desc, ocorrencias: geral.ocorrencias, arquivos: arquivos };
+  return { ok: /^2\d\d$/.test(String(geral.cd || '')) || arquivos.some(function (a) { return a.xml; }), cd: geral.cd, desc: geral.desc, ocorrencias: geral.ocorrencias, arquivos: arquivos };
 }
 
 // ---- resumo de cada evento (o que interessa ao histórico da folha) ----

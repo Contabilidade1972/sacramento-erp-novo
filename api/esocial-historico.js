@@ -65,7 +65,8 @@ module.exports = async function (req, res) {
         const q = await B.sbFetch('/rest/v1/esocial_historico?cliente_id=eq.' + empresa + '&id_evento=in.(' + l.ids.map(function (x) { return x.id; }).join(',') + ')&select=id_evento', { service: true });
         (Array.isArray(q) ? q : []).forEach(function (x) { ja[x.id_evento] = true; });
       }
-      return resp(res, 200, { ok: true, parcial: l.parcial, total: l.total, ids: l.ids.map(function (x) { return { id: x.id, nrRec: x.nrRec, ja: !!ja[x.id] }; }) });
+      const diag = (!l.ids.length && l.total > 0) ? String(r.texto || '').replace(/<(?:\w+:)?Signature[\s\S]*?<\/(?:\w+:)?Signature>/g, '').slice(0, 3000) : undefined;
+      return resp(res, 200, { ok: true, diag: diag, cd: l.cd, desc: l.desc, parcial: l.parcial, total: l.total, ids: l.ids.map(function (x) { return { id: x.id, nrRec: x.nrRec, ja: !!ja[x.id] }; }) });
     }
 
     // baixar
