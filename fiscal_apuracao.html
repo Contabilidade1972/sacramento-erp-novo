@@ -11,6 +11,7 @@
     <script src="erp-core.js"></script>
     <script src="erp-print.js"></script>
     <script src="erp-simples.js"></script>
+    <script src="erp-pgdasd-leitor.js"></script>
     <style>
         :root {
             --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
@@ -121,6 +122,7 @@
         <button class="aba ativa" data-aba="apurar" type="button" onclick="mudarAba('apurar')"><i class="fas fa-calculator"></i> Apurar o mês</button>
         <button class="aba" data-aba="hist" type="button" onclick="mudarAba('hist')"><i class="fas fa-clock-rotate-left"></i> Apurações salvas</button>
         <button class="aba" data-aba="cfg" type="button" onclick="mudarAba('cfg')"><i class="fas fa-sliders"></i> Enquadramento da empresa</button>
+        <button class="aba" data-aba="hrf" type="button" onclick="mudarAba('hrf')"><i class="fas fa-cloud-arrow-down"></i> Histórico da Receita</button>
     </div>
 
     <!-- APURAR -->
@@ -254,6 +256,45 @@
         </div>
     </div>
 
+
+    <!-- HISTORICO DA RECEITA -->
+    <div class="painel-aba" id="aba-hrf">
+        <div class="ajuda-aba no-print">
+            <div class="ah" onclick="var c=document.getElementById('ajHrf');c.style.display=c.style.display==='none'?'':'none';"><span><i class="fas fa-circle-question"></i> Para que serve o histórico da Receita?</span><i class="fas fa-chevron-down"></i></div>
+            <div class="ac" id="ajHrf" style="display:none;">
+                <p>Traz, <b>direto da Receita Federal</b>, as receitas e as folhas de salários que a empresa já declarou no PGDAS-D, mês a mês, desde o ano que você escolher. Assim o sistema calcula o <b>RBT12</b> e o <b>Fator R</b> certos mesmo dos meses em que não há notas importadas, sem precisar digitar nada nem depender de outro programa.</p>
+                <ul>
+                    <li>Para cada ano, o sistema busca a declaração de <b>dezembro</b> (ou a do último mês declarado) e lê do PDF da própria Receita a receita do mês e as <b>receitas dos 12 meses anteriores</b>.</li>
+                    <li>Confira o quadro e clique em <b>Gravar no histórico</b>. Os PDFs ficam guardados na aba Apurar o mês, no quadro da Receita.</li>
+                    <li>Nos meses com notas importadas, o sistema usa o valor declarado se ele existir no histórico; a lista mostra a origem de cada mês.</li>
+                    <li>Custo: de R$ 0,24 a R$ 0,72 por ano consultado, cobrado pelo Serpro do escritório. O sistema mostra a estimativa antes.</li>
+                </ul>
+            </div>
+        </div>
+        <div class="panel no-print" id="boxBuscaHist">
+            <div class="panel-title"><span class="t"><i class="fas fa-cloud-arrow-down" style="color:var(--primary);"></i> Buscar na Receita as declarações já entregues</span></div>
+            <div class="form-grid">
+                <div><label for="hrIni">Do ano</label><select id="hrIni" class="form-control"></select></div>
+                <div><label for="hrFim">Até o ano</label><select id="hrFim" class="form-control"></select></div>
+                <div class="span2"><button class="btn-acao" type="button" id="btnBuscarHist" onclick="buscarHistorico()"><i class="fas fa-cloud-arrow-down"></i> Buscar na Receita</button>
+                    <button class="btn-acao sucesso" type="button" id="btnGravarHist" onclick="gravarHistorico()" disabled><i class="fas fa-floppy-disk"></i> Gravar no histórico</button></div>
+            </div>
+            <div id="hrStatus" class="dica"></div>
+        </div>
+        <div class="panel">
+            <div class="panel-title">
+                <span class="t"><i class="fas fa-table" style="color:var(--primary);"></i> Receitas e folhas declaradas</span>
+                <span class="acoes"><button class="btn-acao cinza" type="button" onclick="imprimirHistorico()"><i class="fas fa-print"></i> Imprimir</button>
+                <button class="btn-acao perigo" type="button" id="btnApagarHist" onclick="apagarHistorico()"><i class="fas fa-trash"></i> Apagar histórico</button></span>
+            </div>
+            <div id="hrInfo" class="dica" style="margin-bottom:8px;"></div>
+            <div class="table-wrap"><table class="tabela">
+                <thead><tr><th>Mês</th><th class="num">Mercado interno</th><th class="num">Mercado externo</th><th class="num">Receita total</th><th class="num">Folha de salários</th><th>De onde veio</th></tr></thead>
+                <tbody id="tbHrf"></tbody>
+            </table></div>
+        </div>
+    </div>
+
     <!-- CONFIG -->
     <div class="painel-aba" id="aba-cfg">
         <div class="panel">
@@ -319,6 +360,7 @@
         document.querySelectorAll('.aba').forEach(function (b) { b.classList.toggle('ativa', b.getAttribute('data-aba') === a); });
         document.querySelectorAll('.painel-aba').forEach(function (p) { p.classList.toggle('ativa', p.id === 'aba-' + a); });
         if (a === 'hist') renderHist();
+        if (a === 'hrf') renderHistorico();
     }
 
     // ---------- contexto (mesma regra das outras telas fiscais) ----------
@@ -367,6 +409,7 @@
             await carregarConfig();
             await carregarNotas();
             await carregarSalvas();
+            await carregarHistorico();
             mudouMes();
             renderHist();
         } catch (err) { toast('Erro ao carregar: ' + (err.message || err), 'error'); }
@@ -414,12 +457,17 @@
     // ---------- receita por mês (a partir das notas) ----------
     let parcelas = [];          // receitas do mês por atividade (editáveis)
     let folhas = {};            // { 'AAAA-MM': valor } folha de salários por mês (FS12)
+    let hist = {};              // { 'AAAA-MM': { interno, externo, folha, numero, fonte } } histórico gravado (declarações da Receita)
+    let histNovo = null;        // leitura recém-trazida da Receita, ainda não gravada
     let envios = [];            // registros do PGDAS-D na Receita (sem os PDFs)
     let receitaUltima = null;   // último cálculo oficial da Receita para o mês na tela
 
     function receitaPorMes() {
         const m = {};
+        const declarado = {};
+        Object.keys(hist).forEach(function (c) { const h = hist[c]; declarado[c] = true; m[c] = { merc: 0, serv: r2(Number(h.interno || 0) + Number(h.externo || 0)), ext: r2(Number(h.externo || 0)), declarado: true }; });
         notas.forEach(function (n) {
+            if (declarado[n.competencia]) return;   // mês já declarado à Receita: vale o valor da declaração
             if (n.direcao !== 'saida' || n.situacao === 'cancelada') return;
             const x = m[n.competencia] = m[n.competencia] || { merc: 0, serv: 0, ext: 0 };
             x.merc += Number(n.valor_produtos || 0);
@@ -604,6 +652,7 @@
         parcelas = Array.isArray(d.parcelas_originais) ? d.parcelas_originais.map(function (p) { return Object.assign({}, p); }) : parcelasDasNotas(comp);
         folhas = {}; const fs = d.folhas || {}; Object.keys(fs).forEach(function (k) { folhas[k] = Number(fs[k]) || 0; });
         if (!d.folhas && e.folha > 0) { const ms = mesesFolha(comp); ms.forEach(function (m) { folhas[m] = r2(e.folha / 12); }); }
+        if (!d.folhas) mesesFolha(comp).forEach(function (m) { if (!folhas[m] && hist[m] && hist[m].folha != null) folhas[m] = Number(hist[m].folha) || 0; });
         receitaUltima = null;
         document.getElementById('btnTransmitir').disabled = true;
         renderParcelas(); renderFolha(); calcular(); renderEnvios();
@@ -855,6 +904,96 @@
         if (!s) return;
         const d = s.detalhe || {};
         imprimirDe(comp, d.linhas || [], Number(s.receita_mes), Number(s.rbt12), Number(s.valor_das), s.vencimento, s.observacao || '', d.regra, (d.entradas || {}).recibo, (d.entradas || {}).dataDecl);
+    }
+
+
+    // ---------- histórico da Receita (declarações do PGDAS-D já entregues) ----------
+    async function carregarHistorico() {
+        hist = {}; histNovo = null;
+        const r = await sb.from('simples_historico').select('competencia, receita_interna, receita_externa, folha, numero_declaracao, periodo_fonte').eq('cliente_id', emp).order('competencia');
+        ((r && r.data) || []).forEach(function (h) { hist[h.competencia] = { interno: Number(h.receita_interna), externo: Number(h.receita_externa), folha: h.folha == null ? null : Number(h.folha), numero: h.numero_declaracao, fonte: h.periodo_fonte }; });
+        const anoAt = new Date().getFullYear(), anoIni = cfg.inicio_atividade ? Math.max(2018, parseInt(String(cfg.inicio_atividade).slice(0, 4))) : anoAt - 4;
+        let op = ''; for (let a = anoAt; a >= 2018; a--) op += '<option value="' + a + '">' + a + '</option>';
+        document.getElementById('hrIni').innerHTML = op; document.getElementById('hrFim').innerHTML = op;
+        document.getElementById('hrIni').value = String(Math.min(anoIni, anoAt)); document.getElementById('hrFim').value = String(anoAt);
+        document.getElementById('boxBuscaHist').style.display = podeEditar ? '' : 'none';
+        document.getElementById('btnApagarHist').style.display = podeEditar && Object.keys(hist).length ? '' : 'none';
+        document.getElementById('btnGravarHist').disabled = true;
+        document.getElementById('hrStatus').innerHTML = '';
+        renderHistorico();
+    }
+    function renderHistorico() {
+        const base = histNovo || hist;
+        const ks = Object.keys(base).sort().reverse();
+        document.getElementById('hrInfo').innerHTML = histNovo ? '<b style="color:#92400e;">Lido agora da Receita e ainda NÃO gravado.</b> Confira e clique em Gravar no histórico.' : (ks.length ? ks.length + ' mês(es) gravados.' : '');
+        document.getElementById('tbHrf').innerHTML = ks.length ? ks.map(function (c) {
+            const h = base[c]; const ori = h.origem === 'periodo' || (h.fonte && h.fonte === c) ? 'Declaração do próprio mês' : ('Declaração de ' + mesBR(h.fonte || h.pa_fonte || ''));
+            return '<tr><td><b>' + mesBR(c) + '</b></td><td class="num">' + brl(h.interno) + '</td><td class="num">' + brl(h.externo) + '</td><td class="num"><b>' + brl(Number(h.interno || 0) + Number(h.externo || 0)) + '</b></td><td class="num">' + (h.folha == null ? '—' : brl(h.folha)) + '</td><td class="sub">' + esc(ori) + (h.numero ? ' nº ' + esc(h.numero) : '') + '</td></tr>';
+        }).join('') : '<tr><td colspan="6" style="text-align:center; color:var(--text-light); padding:26px;">Nenhum histórico ainda. Use Buscar na Receita.</td></tr>';
+    }
+    async function buscarHistorico() {
+        const ini = parseInt(document.getElementById('hrIni').value), fim = parseInt(document.getElementById('hrFim').value);
+        if (ini > fim) { toast('O ano inicial é maior que o final.', 'error'); return; }
+        if (!cnpjEmp()) { toast('A empresa não tem CNPJ no cadastro.', 'error'); return; }
+        const anos = []; for (let a = ini; a <= fim; a++) anos.push(a);
+        if (!confirm('Buscar na Receita as declarações do PGDAS-D de ' + ini + (fim !== ini ? ' a ' + fim : '') + ' (' + anos.length + ' ano(s))?\n\nNada é entregue nem alterado na Receita. Custo estimado pelo Serpro do escritório: de R$ ' + (anos.length * 0.24).toFixed(2).replace('.', ',') + ' a R$ ' + (anos.length * 0.72).toFixed(2).replace('.', ',') + '. Continuar?')) return;
+        const st = document.getElementById('hrStatus'); const btn = document.getElementById('btnBuscarHist'); btn.disabled = true;
+        const leituras = [], problemas = [];
+        const s = await sb.auth.getSession(); const tk = s && s.data && s.data.session ? s.data.session.access_token : '';
+        for (const a of anos) {
+            st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Buscando ' + a + ' na Receita...';
+            let j;
+            try {
+                const r = await fetch('/api/pgdasd', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ operacao: 'historico_ano', empresa_id: emp, competencia: a + '-12', confirmar_custo: true }) });
+                j = await r.json();
+            } catch (e) { j = { ok: false, erro: 'Sem conexão com o servidor.' }; }
+            if (!j.ok) { problemas.push(a + ': ' + (j.erro || 'erro')); continue; }
+            if (j.sem_declaracao) { problemas.push(a + ': nenhuma declaração entregue neste ano.'); continue; }
+            try {
+                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Lendo a declaração de ' + mesBR(j.pa) + '...';
+                const texto = await ERPPgdasdLeitor.textoDoPdf(j.declaracao_pdf);
+                const l = ERPPgdasdLeitor.ler(texto);
+                if (!l.pa) l.pa = j.pa; if (!l.numero) l.numero = j.numero_declaracao;
+                if (l.pa !== j.pa) problemas.push(a + ': o PDF diz ' + mesBR(l.pa) + ', a Receita devolveu ' + mesBR(j.pa) + '.');
+                if (l.avisos.length) problemas.push(mesBR(j.pa) + ': ' + l.avisos.join(' '));
+                leituras.push(l);
+            } catch (e) { problemas.push(a + ': não consegui ler o PDF (' + (e.message || e) + ').'); }
+        }
+        btn.disabled = false;
+        await carregarEnvios(); renderEnvios();
+        const meses = ERPPgdasdLeitor.juntar(leituras);
+        Object.keys(meses).forEach(function (c) { if (meses[c].origem === 'periodo') meses[c].fonte = c; else meses[c].fonte = meses[c].pa_fonte; });
+        histNovo = Object.keys(meses).length ? meses : null;
+        document.getElementById('btnGravarHist').disabled = !histNovo;
+        st.innerHTML = (histNovo ? '<span style="color:var(--success);font-weight:700;">' + Object.keys(meses).length + ' mês(es) lidos de ' + leituras.length + ' declaração(ões).</span> ' : '<b>Nada foi lido.</b> ') +
+            (problemas.length ? '<br><b>Atenção:</b><br>' + problemas.map(esc).join('<br>') : '');
+        renderHistorico();
+    }
+    async function gravarHistorico() {
+        if (!histNovo) return;
+        const linhas = Object.keys(histNovo).sort().map(function (c) { const h = histNovo[c]; return { competencia: c, interno: r2(h.interno || 0), externo: r2(h.externo || 0), folha: h.folha == null ? null : r2(h.folha), numero: h.numero || null, fonte: h.fonte || null }; });
+        if (!confirm('Gravar ' + linhas.length + ' mês(es) no histórico desta empresa? Os meses que já estavam gravados serão atualizados com os valores declarados.')) return;
+        try { const n = await rpc('simples_historico_salvar', { p_cliente: emp, p_linhas: linhas }); toast(n + ' mês(es) gravados no histórico.'); await carregarHistorico(); mudouMes(); }
+        catch (e) { toast('Erro ao gravar: ' + (e.message || e), 'error'); }
+    }
+    async function apagarHistorico() {
+        if (!confirm('Apagar TODO o histórico da Receita gravado para esta empresa? As apurações salvas não são afetadas; você pode buscar de novo depois.')) return;
+        try { const n = await rpc('simples_historico_excluir', { p_cliente: emp }); toast(n + ' mês(es) apagados.'); await carregarHistorico(); mudouMes(); }
+        catch (e) { toast('Erro ao apagar: ' + (e.message || e), 'error'); }
+    }
+    function imprimirHistorico() {
+        const ks = Object.keys(hist).sort();
+        if (!ks.length) { toast('Não há histórico gravado para imprimir.', 'info'); return; }
+        let ti = 0, te = 0, tf = 0;
+        ERPPrint.imprimir({
+            titulo: 'Histórico do Simples Nacional', subtitulo: 'Receitas e folhas declaradas no PGDAS-D (fonte: Receita Federal)', codigo: 'FIS-SN-HIST', orientacao: 'portrait', empresa: nomeEmp(), cnpj: cnpjEmp(),
+            filtros: [['Empresa', nomeEmp()], ['Período', mesBR(ks[0]) + ' a ' + mesBR(ks[ks.length - 1])]],
+            colunas: [{ t: 'Mês', w: 1 }, { t: 'Mercado interno', w: 1.5, a: 'r' }, { t: 'Mercado externo', w: 1.5, a: 'r' }, { t: 'Receita total', w: 1.5, a: 'r' }, { t: 'Folha de salários', w: 1.5, a: 'r' }, { t: 'Declaração', w: 2 }],
+            linhas: ks.map(function (c) { const h = hist[c]; ti += h.interno; te += h.externo; tf += Number(h.folha || 0); return { c: [mesBR(c), brl(h.interno), brl(h.externo), brl(h.interno + h.externo), h.folha == null ? '—' : brl(h.folha), h.numero || (h.fonte ? 'PA ' + mesBR(h.fonte) : '')] }; }),
+            totais: ['TOTAL', brl(ti), brl(te), brl(ti + te), brl(tf), ''],
+            observacao: 'Valores lidos das declarações do PGDAS-D entregues à Receita Federal, consultadas pelo Integra Contador.',
+            assinaturas: ['Contador responsável']
+        });
     }
 
     async function iniciar() {
