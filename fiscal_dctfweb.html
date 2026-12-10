@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DCTFWeb — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: inherit; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao.perigo { background: var(--danger); box-shadow: none; }
+        .btn-acao.perigo:hover { background: #dc2626; }
+        .btn-acao:disabled { opacity: .55; cursor: not-allowed; }
+        .btn-mini { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--border); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.amarelo { border-top-color: var(--warning); } .kpi-card.vermelho { border-top-color: var(--danger); } .kpi-card.azul { border-top-color: var(--primary); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 26px; font-weight: 800; color: var(--secondary); }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        textarea.form-control { height: 64px; padding: 10px 14px; resize: vertical; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .form-control:disabled { background: #f1f5f9; color: #64748b; }
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: flex-end; }
+        .form-grid .span2 { grid-column: span 2; } .form-grid .span4 { grid-column: span 4; }
+        .dica { font-size: 11.5px; color: var(--text-light); margin-top: 6px; line-height: 1.5; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela tfoot td { font-weight: 800; background: #eef2ff; border-top: 2px solid var(--secondary); }
+        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 2px; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; white-space: nowrap; }
+        .st-calculada { background: #fef3c7; color: #92400e; } .st-fechada { background: #dcfce7; color: #166534; }
+        .acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+
+        .abas { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
+        .aba { background: none; border: none; padding: 11px 18px; font-size: 13px; font-weight: 700; color: var(--text-light); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+        .aba:hover { color: var(--primary); }
+        .aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+        .painel-aba { display: none; flex-direction: column; gap: 18px; }
+        .painel-aba.ativa { display: flex; }
+        .barra-emp { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+        .barra-emp .f { min-width: 260px; flex: 1; }
+
+        .aviso { border-radius: 10px; padding: 10px 14px; font-size: 12.8px; line-height: 1.5; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; }
+        .aviso.amarelo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+        .aviso.vermelho { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .ajuda-aba { background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 14px 18px; }
+        .ajuda-aba > .ah { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 800; font-size: 13.5px; color: #92400e; }
+        .ajuda-aba .ac { font-size: 13px; line-height: 1.6; color: #451a03; margin-top: 10px; }
+        .ajuda-aba .ac p { margin: 0 0 8px; }
+        .ajuda-aba .ac ul { margin: 4px 0 8px 18px; }
+        .ajuda-aba .ac li { margin-bottom: 4px; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 5000; padding: 16px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 6000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .btn-voltar-fixo { position: fixed; left: 20px; bottom: 24px; z-index: 900; background: var(--secondary); color: #fff; border: none; border-radius: 999px; padding: 12px 20px; font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(30,58,138,.4); }
+        .btn-voltar-fixo:hover { background: var(--primary-dark); }
+        @media print { .btn-voltar-fixo, .ajuda-aba { display: none !important; } }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .span4 { grid-column: span 2; } }
+        @media (max-width: 600px) { .kpi-grid, .form-grid { grid-template-columns: 1fr; } .form-grid .span2, .form-grid .span4 { grid-column: span 1; } }
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+
+<a href="modulo_contabil.html" class="btn-voltar-fixo no-print" title="Voltar ao Módulo Contábil"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_contabil.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+        <a href="fiscal_esocial.html" class="btn-acao cinza"><i class="fas fa-landmark"></i> eSocial</a>
+        <a href="folha_rh.html" class="btn-acao cinza"><i class="fas fa-users"></i> Folha / RH</a>
+        <a href="integracao_receita.html" class="btn-acao cinza"><i class="fas fa-building-columns"></i> Integração com a Receita</a>
+    </div>
+
+    <div>
+        <div class="page-title"><i class="fas fa-file-shield" style="color:var(--primary);"></i> DCTFWeb</div>
+        <div class="page-subtitle">Confere, transmite e gera o DARF da DCTFWeb direto na Receita Federal, pelo Integra Contador</div>
+    </div>
+
+    <div class="barra-emp">
+        <div class="f"><label for="selEmpresa">Empresa</label><select id="selEmpresa" class="form-control" onchange="trocarEmpresa()"></select></div>
+        <div style="min-width:170px;"><label for="dcMes">Mês (competência)</label><input type="month" id="dcMes" class="form-control" onchange="mudouMes()"></div>
+        <div style="min-width:200px;"><label for="dcCat">Tipo de declaração</label><select id="dcCat" class="form-control" onchange="mudouMes()"><option value="40">Mensal (geral)</option><option value="41">Anual do 13º salário</option></select></div>
+        <div id="infoPerm" class="dica" style="flex:2; min-width:240px;"></div>
+    </div>
+
+    <div class="ajuda-aba no-print">
+        <div class="ah" onclick="var c=document.getElementById('ajDcC');c.style.display=c.style.display==='none'?'':'none';"><span><i class="fas fa-circle-question"></i> Como funciona a DCTFWeb?</span><i class="fas fa-chevron-down"></i></div>
+        <div class="ac" id="ajDcC" style="display:none;">
+            <p>A <b>DCTFWeb</b> é a declaração em que a empresa confessa à Receita as contribuições do mês: INSS de funcionários e do pró-labore, contribuição patronal (quando não está dentro do DAS) e retenções. Ela é <b>montada sozinha pela Receita</b> com os eventos que a empresa enviou ao <b>eSocial</b> e à <b>EFD-Reinf</b>. Depois que o mês é fechado no eSocial (evento S-1299), a declaração aparece na Receita <b>"em andamento"</b> e precisa ser <b>transmitida</b>.</p>
+            <ul>
+                <li><b>Prazo da mensal:</b> até o <b>último dia útil do mês seguinte</b> (novembro: até 31/12).</li>
+                <li><b>Prazo da anual do 13º salário:</b> até <b>20 de dezembro</b> (se cair em dia não útil, antecipa para o dia útil anterior).</li>
+                <li><b>DARF:</b> o pagamento das contribuições vence no <b>dia 20 do mês seguinte</b> (antecipa se não for dia útil).</li>
+                <li>Empresa que fechou o mês no eSocial <b>sem movimento</b> não tem DCTFWeb a transmitir naquele mês.</li>
+            </ul>
+            <p><b>Ordem de uso:</b> 1) <b>Conferir a declaração em andamento</b> (mostra se ela existe). 2) <b>DARF em andamento</b> baixa a guia com os valores, para conferir antes de entregar. 3) <b>Transmitir</b>: o sistema assina com o certificado do contador (procurador) e entrega. 4) <b>DARF da declaração entregue</b> gera a guia oficial para pagar. 5) <b>Recibo</b> e <b>Declaração completa</b> baixam os comprovantes.</p>
+            <p>Cada operação é cobrada pelo Serpro do escritório (cerca de R$ 0,24 a R$ 0,64). O sistema pede confirmação antes de cada uma.</p>
+        </div>
+    </div>
+
+    <div class="panel no-print" id="boxAcoes">
+        <div class="panel-title"><span class="t"><i class="fas fa-building-columns" style="color:var(--primary);"></i> Declaração do mês na Receita Federal</span><span class="sub" id="prazoTxt"></span></div>
+        <div class="form-grid" style="margin-bottom:14px;">
+            <div class="span2">
+                <div class="acoes" style="justify-content:flex-start;">
+                    <button class="btn-acao cinza" type="button" id="btnPrevia" onclick="previa()"><i class="fas fa-magnifying-glass"></i> 1. Conferir declaração em andamento</button>
+                    <button class="btn-acao cinza" type="button" id="btnGuiaAnd" onclick="guia('guia_andamento')"><i class="fas fa-file-invoice-dollar"></i> 2. DARF em andamento (conferir valores)</button>
+                    <button class="btn-acao sucesso" type="button" id="btnTransmitir" onclick="transmitir()"><i class="fas fa-paper-plane"></i> 3. Transmitir</button>
+                </div>
+            </div>
+            <div class="span2">
+                <div class="acoes" style="justify-content:flex-start;">
+                    <button class="btn-acao" type="button" id="btnGuia" onclick="guia('guia')"><i class="fas fa-barcode"></i> 4. DARF da declaração entregue</button>
+                    <button class="btn-acao cinza" type="button" id="btnRecibo" onclick="consultar('recibo')"><i class="fas fa-receipt"></i> Recibo</button>
+                    <button class="btn-acao cinza" type="button" id="btnCompleta" onclick="consultar('completa')"><i class="fas fa-file-pdf"></i> Declaração completa</button>
+                </div>
+            </div>
+            <div><label for="dcPagto">Data do pagamento do DARF (opcional)</label><input type="date" id="dcPagto" class="form-control"></div>
+            <div><label for="dcRecibo">Nº do recibo (opcional)</label><input type="text" id="dcRecibo" class="form-control" maxlength="30" autocomplete="off" placeholder="Em branco = a mais recente"></div>
+            <div class="span2 dica">A <b>data do pagamento</b> só é preciso para DARF em atraso: deve ser um dia útil deste mês, a partir de hoje (a Receita calcula multa e juros até essa data). O <b>nº do recibo</b> só é preciso para pedir uma declaração antiga, quando já há retificadora.</div>
+        </div>
+        <div id="resultado"><div class="dica">Escolha a empresa e o mês e use os botões na ordem. Nada é enviado sem a sua confirmação.</div></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">
+            <span class="t"><i class="fas fa-clock-rotate-left" style="color:var(--primary);"></i> Histórico da DCTFWeb desta empresa</span>
+            <span class="acoes"><button class="btn-acao cinza" type="button" onclick="imprimirHist()"><i class="fas fa-print"></i> Imprimir</button></span>
+        </div>
+        <div class="table-wrap"><table class="tabela">
+            <thead><tr><th>Quando</th><th>Competência</th><th>Tipo</th><th>Operação</th><th>Resultado</th><th>Por</th><th></th></tr></thead>
+            <tbody id="tbHist"></tbody>
+        </table></div>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    const NOME_OP = { recibo: 'Recibo de entrega', completa: 'Declaração completa', guia: 'DARF da declaração entregue', guia_andamento: 'DARF em andamento', previa: 'Conferência', transmitir: 'Transmissão' };
+    const NOME_CAT = { 40: 'Mensal', 41: '13º salário' };
+
+    let U = {}, ehMaster = false, meuId = 0;
+    let empresas = [], emp = 0, podeEditar = false, hist = [], ocupado = false;
+
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function toast(msg, type) {
+        type = type || 'success';
+        const c = document.getElementById('toastContainer');
+        const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x);
+        setTimeout(function () { x.remove(); }, type === 'error' ? 8000 : 3500);
+    }
+    function dataHoraBR(d) { if (!d) return '—'; const x = new Date(d); return x.toLocaleDateString('pt-BR') + ' ' + x.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+    function mesBR(c) { return c ? c.split('-').reverse().join('/') : ''; }
+    function soDig(s) { return String(s || '').replace(/\D/g, ''); }
+    function fmtDoc(d) {
+        d = soDig(d);
+        if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+        if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+        return d;
+    }
+    function nomeEmp() { const e = empresas.find(function (x) { return x.id === emp; }); return e ? e.nome : ('Empresa ' + emp); }
+    function cnpjEmp() { const e = empresas.find(function (x) { return x.id === emp; }); return e ? (e.cnpj || '') : ''; }
+    async function rpc(fn, args) { const r = await sb.rpc(fn, args); if (r.error) throw new Error(r.error.message); return r.data; }
+    function comp() { return document.getElementById('dcMes').value; }
+    function cat() { return Number(document.getElementById('dcCat').value); }
+    function rotuloPer() { return cat() === 41 ? '13º salário de ' + comp().slice(0, 4) : mesBR(comp()); }
+
+    // Prazos (dia útil = segunda a sexta; feriados nacionais fixos considerados)
+    const FERIADOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+    function util(d) { const w = d.getDay(); const md = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return w !== 0 && w !== 6 && FERIADOS.indexOf(md) < 0; }
+    function antecipa(d) { while (!util(d)) d.setDate(d.getDate() - 1); return d; }
+    function prazos() {
+        const c = comp(); if (!c) return null;
+        const a = parseInt(c.slice(0, 4)), m = parseInt(c.slice(5, 7));
+        if (cat() === 41) return { entrega: antecipa(new Date(a, 11, 20)), darf: antecipa(new Date(a, 11, 20)) };
+        const ult = new Date(a, m + 1, 0);   // último dia do mês seguinte
+        return { entrega: antecipa(ult), darf: antecipa(new Date(a, m, 20)) };
+    }
+    function mudouMes() {
+        const p = prazos();
+        document.getElementById('prazoTxt').innerHTML = p ? 'Prazo de entrega: <b>' + p.entrega.toLocaleDateString('pt-BR') + '</b> · DARF vence em <b>' + p.darf.toLocaleDateString('pt-BR') + '</b>' : '';
+        document.getElementById('resultado').innerHTML = '<div class="dica">Escolha a empresa e o mês e use os botões na ordem. Nada é enviado sem a sua confirmação.</div>';
+    }
+
+    // ---------- contexto (mesma regra das outras telas fiscais) ----------
+    async function descobrirContexto() {
+        try { U = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch (e) { U = {}; }
+        ehMaster = (U.email || '').toLowerCase().trim() === EMAIL_MASTER || (U.perfil || '').toLowerCase().includes('master');
+        let ativa = U.cliente_id ? parseInt(U.cliente_id) : 1;
+        if (ehMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) ativa = parseInt(sel); }
+        meuId = U.cliente_id_origem ? parseInt(U.cliente_id_origem) : ativa;
+        let ids = [];
+        if (ehMaster) {
+            const r = await sb.from('clientes_contratantes').select('id').order('id');
+            ids = ((r && r.data) || []).map(function (x) { return x.id; });
+            emp = ativa;
+        } else {
+            ids = [meuId];
+            const rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar, pode_contabilizar').eq('contador_cliente_id', meuId);
+            ((rv && rv.data) || []).forEach(function (v) {
+                if (String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_contabilizar) ids.push(parseInt(v.empresa_cliente_id));
+            });
+            emp = meuId;
+        }
+        ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        const rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia, cnpj').in('id', ids);
+        const nomes = {};
+        ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = { nome: e.nome_fantasia || e.razao_social || ('Empresa ' + e.id), cnpj: e.cnpj || '' }; });
+        empresas = ids.map(function (id) { return { id: id, nome: (nomes[id] && nomes[id].nome) || ('Empresa ' + id), cnpj: (nomes[id] && nomes[id].cnpj) || '' }; });
+        if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
+        const sel = document.getElementById('selEmpresa');
+        sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + (e.id === meuId ? ' (minha empresa)' : '') + '</option>'; }).join('');
+        sel.value = String(emp);
+        if (empresas.length === 1) sel.disabled = true;
+    }
+    async function trocarEmpresa() { emp = parseInt(document.getElementById('selEmpresa').value); await carregarTudo(); }
+    async function carregarTudo() {
+        try { podeEditar = !!(await rpc('contab_pode', { p_cliente: emp })); } catch (e) { podeEditar = false; }
+        document.getElementById('infoPerm').innerHTML = podeEditar
+            ? '<i class="fas fa-circle-check" style="color:var(--success);"></i> Você pode <b>consultar, transmitir e gerar guias</b> desta empresa. CNPJ: <b>' + esc(fmtDoc(cnpjEmp()) || 'não cadastrado') + '</b>'
+            : '<i class="fas fa-eye" style="color:var(--warning);"></i> Somente <b>consulta</b> do histórico: a DCTFWeb é feita pela contabilidade.';
+        document.getElementById('boxAcoes').style.display = podeEditar ? '' : 'none';
+        mudouMes();
+        await carregarHist();
+    }
+    async function carregarHist() {
+        const r = await sb.from('dctfweb_registros').select('id, competencia, categoria, operacao, ok, numero_recibo, transmitida_em, mensagens, criado_por, criado_em, tem_pdf:pdf')
+            .eq('cliente_id', emp).order('criado_em', { ascending: false }).limit(200);
+        hist = (r && r.data) || [];
+        document.getElementById('tbHist').innerHTML = hist.length ? hist.map(function (h) {
+            const msg = (h.mensagens || []).map(function (m) { return m.texto; }).filter(Boolean).join(' ');
+            const res = h.ok ? '<span class="badge-st st-fechada">OK</span>' + (h.numero_recibo ? ' <span class="sub">Recibo ' + esc(h.numero_recibo) + '</span>' : '') : '<span class="badge-st" style="background:#fee2e2;color:#991b1b;">Não feito</span><span class="sub">' + esc(msg.slice(0, 180)) + '</span>';
+            return '<tr><td>' + dataHoraBR(h.criado_em) + '</td><td>' + (h.categoria === 41 ? h.competencia.slice(0, 4) : mesBR(h.competencia)) + '</td><td>' + (NOME_CAT[h.categoria] || h.categoria) + '</td><td>' + esc(NOME_OP[h.operacao] || h.operacao) + '</td><td>' + res + '</td><td class="sub">' + esc(h.criado_por || '') + '</td>' +
+                '<td>' + (h.tem_pdf ? '<button class="btn-acao btn-mini cinza" type="button" title="Baixar PDF" onclick="baixarDoRegistro(' + h.id + ')"><i class="fas fa-file-pdf"></i></button>' : '') + '</td></tr>';
+        }).join('') : '<tr><td colspan="7" style="text-align:center; color:var(--text-light); padding:26px;">Nada feito ainda nesta empresa.</td></tr>';
+    }
+    function baixarPdf(b64, nome) {
+        try {
+            const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+            const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        } catch (e) { toast('Não consegui abrir o PDF.', 'error'); }
+    }
+    async function baixarDoRegistro(id) {
+        const h = hist.find(function (x) { return x.id === id; });
+        const r = await sb.from('dctfweb_registros').select('pdf').eq('id', id).maybeSingle();
+        if (r.error || !r.data || !r.data.pdf) { toast('Arquivo não disponível.', 'error'); return; }
+        baixarPdf(r.data.pdf, 'DCTFWeb ' + (h ? (NOME_OP[h.operacao] + ' ' + h.competencia) : id) + ' - ' + soDig(cnpjEmp()) + '.pdf');
+    }
+    function aviso(cor, icone, html) { document.getElementById('resultado').innerHTML = '<div class="aviso ' + cor + '"><i class="fas fa-' + icone + '" style="margin-top:2px;"></i><span>' + html + '</span></div>'; }
+    function msgsHtml(ms) { return (ms || []).map(function (m) { return '<span class="sub">' + esc(m.texto || '') + '</span>'; }).join(''); }
+
+    async function chamar(operacao, extra, custo, pergunta) {
+        if (ocupado) return null;
+        if (!comp()) { toast('Escolha o mês.', 'info'); return null; }
+        if (!cnpjEmp()) { toast('A empresa não tem CNPJ no cadastro.', 'error'); return null; }
+        if (!confirm(pergunta + '\n\nEmpresa: ' + nomeEmp() + '\nPeríodo: ' + rotuloPer() + '\n\nEsta operação é cobrada pelo Serpro do seu escritório (cerca de R$ ' + custo.toFixed(2).replace('.', ',') + '). Continuar?')) return null;
+        ocupado = true;
+        document.querySelectorAll('#boxAcoes button').forEach(function (b) { b.disabled = true; });
+        aviso('azul', 'spinner fa-spin', 'Falando com a Receita Federal...');
+        let j = null;
+        try {
+            const s = await sb.auth.getSession(); const tk = s && s.data && s.data.session ? s.data.session.access_token : '';
+            const r = await fetch('/api/dctfweb', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk },
+                body: JSON.stringify(Object.assign({ operacao: operacao, empresa_id: emp, competencia: comp(), categoria: cat(), confirmar_custo: true }, extra || {})) });
+            try { j = await r.json(); } catch (e) { j = { ok: false, erro: 'Resposta inválida do servidor (' + r.status + ').' }; }
+        } catch (e) { j = { ok: false, erro: 'Sem conexão com o servidor. Tente de novo.' }; }
+        ocupado = false;
+        document.querySelectorAll('#boxAcoes button').forEach(function (b) { b.disabled = false; });
+        await carregarHist();
+        return j;
+    }
+    async function previa() {
+        const j = await chamar('previa', {}, 0.24, 'Conferir na Receita se existe declaração em andamento (nada é entregue)?');
+        if (!j) return;
+        if (!j.ok) { aviso('amarelo', 'circle-exclamation', '<b>Não há declaração em andamento para transmitir.</b> ' + esc(j.erro || '') + '<span class="sub">Se o mês ainda não foi fechado no eSocial (S-1299), feche primeiro. Se a declaração já foi entregue, use Recibo ou DARF da declaração entregue.</span>'); return; }
+        const r = j.resumo || {};
+        aviso('azul', 'circle-check', '<b>Há declaração em andamento</b>' + (r.contribuinte ? ' de <b>' + esc(r.contribuinte) + '</b>' : '') + (r.periodo ? ', período ' + esc(String(r.periodo).replace(/^(\d{2})(\d{4})$/, '$1/$2')) : '') + '. Baixe o <b>DARF em andamento</b> para conferir os valores e depois <b>Transmita</b>.' +
+            '<span class="sub">A transmissão será assinada com o certificado do ' + (j.autor === 'procurador' ? 'contador procurador (e-CPF)' : 'escritório (e-CNPJ)') + '.</span>' + msgsHtml(j.mensagens));
+    }
+    async function guia(op) {
+        const extra = {}; const pg = document.getElementById('dcPagto').value; if (pg) extra.data_acolhimento = pg;
+        if (op === 'guia') { const rc = soDig(document.getElementById('dcRecibo').value); if (rc) extra.numero_recibo = rc; }
+        const j = await chamar(op, extra, 0.32, op === 'guia' ? 'Gerar na Receita o DARF da declaração já entregue?' : 'Gerar na Receita o DARF da declaração em andamento (para conferir os valores antes de transmitir)?');
+        if (!j) return;
+        if (!j.ok) { aviso('vermelho', 'triangle-exclamation', '<b>A guia não foi gerada.</b> ' + esc(j.erro || '')); return; }
+        aviso('azul', 'circle-check', '<b>DARF gerado.</b> O PDF foi baixado e também fica no histórico abaixo.' + msgsHtml(j.mensagens));
+        baixarPdf(j.pdf, 'DARF DCTFWeb ' + (op === 'guia_andamento' ? 'em andamento ' : '') + comp() + ' - ' + soDig(cnpjEmp()) + '.pdf');
+    }
+    async function consultar(op) {
+        const extra = {}; const rc = soDig(document.getElementById('dcRecibo').value); if (rc) extra.numero_recibo = rc;
+        const j = await chamar(op, extra, 0.24, op === 'recibo' ? 'Buscar na Receita o recibo de entrega da DCTFWeb?' : 'Buscar na Receita a declaração completa (PDF) da DCTFWeb entregue?');
+        if (!j) return;
+        if (!j.ok) { aviso('amarelo', 'circle-exclamation', esc(j.erro || 'Nada encontrado.')); return; }
+        aviso('azul', 'circle-check', '<b>' + (op === 'recibo' ? 'Recibo' : 'Declaração completa') + ' baixado.</b> Também fica no histórico abaixo.');
+        baixarPdf(j.pdf, 'DCTFWeb ' + (op === 'recibo' ? 'recibo ' : 'declaracao ') + comp() + ' - ' + soDig(cnpjEmp()) + '.pdf');
+    }
+    async function transmitir() {
+        const j = await chamar('transmitir', {}, 0.64, 'TRANSMITIR a DCTFWeb para a Receita Federal? Esta entrega é oficial: a declaração é assinada com o certificado do contador e confessa os valores do período.');
+        if (!j) return;
+        if (!j.ok) { aviso('vermelho', 'triangle-exclamation', '<b>A declaração não foi entregue.</b> ' + esc(j.erro || '')); return; }
+        aviso('azul', 'circle-check', '<b>DCTFWeb entregue.</b>' + (j.numero_recibo ? ' Recibo nº <b>' + esc(j.numero_recibo) + '</b>.' : '') + ' Agora gere o <b>DARF da declaração entregue</b> para pagamento.' + msgsHtml(j.mensagens));
+        if (j.pdf) baixarPdf(j.pdf, 'DCTFWeb recibo ' + comp() + ' - ' + soDig(cnpjEmp()) + '.pdf');
+    }
+    function imprimirHist() {
+        if (!hist.length) { toast('Não há histórico para imprimir.', 'info'); return; }
+        ERPPrint.imprimir({
+            titulo: 'DCTFWeb — histórico', subtitulo: 'Consultas, guias e transmissões feitas pelo Integra Contador', codigo: 'FIS-DCTFWEB', orientacao: 'landscape', empresa: nomeEmp(), cnpj: cnpjEmp(),
+            filtros: [['Empresa', nomeEmp()]],
+            colunas: [{ t: 'Quando', w: 1.4 }, { t: 'Competência', w: 1 }, { t: 'Tipo', w: 1 }, { t: 'Operação', w: 1.8 }, { t: 'Resultado', w: 3.4 }, { t: 'Por', w: 2 }],
+            linhas: hist.map(function (h) {
+                const msg = (h.mensagens || []).map(function (m) { return m.texto; }).filter(Boolean).join(' ');
+                return { c: [dataHoraBR(h.criado_em), h.categoria === 41 ? h.competencia.slice(0, 4) : mesBR(h.competencia), NOME_CAT[h.categoria] || '', NOME_OP[h.operacao] || h.operacao, h.ok ? ('OK' + (h.numero_recibo ? ' — recibo ' + h.numero_recibo : '')) : ('Não feito: ' + msg.slice(0, 120)), h.criado_por || ''] };
+            }),
+            observacao: 'Os documentos oficiais são o recibo e a declaração emitidos pela Receita Federal.',
+            assinaturas: ['Contador responsável']
+        });
+    }
+    function mesAnterior() { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+    async function iniciar() {
+        document.getElementById('dcMes').value = mesAnterior();
+        try { await descobrirContexto(); await carregarTudo(); }
+        catch (err) { toast('Erro ao iniciar: ' + (err.message || err), 'error'); }
+    }
+    window.onload = iniciar;
+</script>
+</body>
+</html>
