@@ -125,7 +125,7 @@
                 <li>Para cada mês, o sistema busca o fechamento da folha (S-1299), que mostra se o mês foi fechado e se foi sem movimento.</li>
                 <li>O eSocial só entrega os eventos de cada pessoa pelo CPF. O sistema usa os CPFs dos funcionários e sócios já cadastrados no Sacramento e os que você digitar. Para cada CPF ele traz a remuneração (S-1200), os pagamentos (S-1210), a admissão (S-2200), o início de sócio ou autônomo (S-2300) e o desligamento (S-2299).</li>
                 <li>Usa o certificado do contador procurador (o mesmo da Integração com a Receita). A procuração do e-CAC precisa incluir o eSocial.</li>
-                <li>O eSocial limita a quantidade de consultas por dia. Se aparecer aviso de limite, continue no dia seguinte: o que já veio fica guardado e não é baixado de novo.</li>
+                <li>O eSocial permite só <b>10 pedidos de download por dia</b> para cada empresa (cada um com até 50 eventos). O sistema primeiro junta tudo e depois baixa em lotes de 50. Se aparecer o aviso de limite, continue no dia seguinte: o que já veio fica guardado e não é pedido de novo.</li>
             </ul>
         </div>
     </div>
@@ -261,53 +261,58 @@
         try { const r = await fetch('/api/esocial-historico', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify(Object.assign({ empresa_id: emp }, corpo)) }); return await r.json(); }
         catch (e) { return { ok: false, erro: 'Sem conexão com o servidor.' }; }
     }
-    async function baixarIds(ids, st) {
-        const novos = ids.filter(function (x) { return !x.ja; }).map(function (x) { return { id: x.id, nrRec: x.nrRec }; });
-        let n = 0; const problemas = [];
-        for (let i = 0; i < novos.length; i += 50) {
-            const j = await chamar({ acao: 'baixar', itens: novos.slice(i, i + 50) });
-            if (!j.ok) { problemas.push(j.erro); break; }
-            n += j.baixados; (j.falhas || []).forEach(function (f) { problemas.push(f); });
-        }
-        return { n: n, problemas: problemas };
-    }
+    const LIMITE = /limite|somente \d+ solicita|excedid|esgotad/i;
     async function trazer() {
         if (ocupado) return;
         const ini = document.getElementById('hiIni').value, fim = document.getElementById('hiFim').value;
         if (!ini || !fim || ini > fim) { toast('Escolha o período (do mês / até o mês).', 'error'); return; }
         if (!cnpjEmp()) { toast('A empresa não tem CNPJ no cadastro.', 'error'); return; }
-        if (!confirm('Trazer do eSocial os eventos de ' + nomeEmp() + ', de ' + mesBR(ini) + ' a ' + mesBR(fim) + '?\n\nNada é enviado nem alterado no eSocial. O serviço do governo é gratuito.')) return;
+        if (!confirm('Trazer do eSocial os eventos de ' + nomeEmp() + ', de ' + mesBR(ini) + ' a ' + mesBR(fim) + '?\n\nNada é enviado nem alterado no eSocial. O serviço do governo é gratuito, mas permite poucos downloads por dia: o sistema junta tudo em lotes de até 50 eventos.')) return;
         ocupado = true; const btn = document.getElementById('btnTrazer'); btn.disabled = true;
-        const st = document.getElementById('status'); const problemas = []; let total = 0; const cpfs = {};
+        const st = document.getElementById('status'); const problemas = []; let total = 0, parou = false;
+        const pendentes = [], vistos = {};
+        // IDs do tipo ID1x000000... são totalizadores gerados pelo próprio eSocial: não saem pelo identificador e gastariam pedidos do dia
+        function juntar(ids) { (ids || []).forEach(function (x) { if (/^ID1\d0{15,}/.test(x.id)) return; if (!x.ja && !vistos[x.id]) { vistos[x.id] = true; pendentes.push({ id: x.id, nrRec: x.nrRec }); } }); }
         try {
-            for (let m = ini; m <= fim; m = somaMes(m, 1)) {
-                for (const tp of ['S-1299']) {
-                    st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + mesBR(m) + ': procurando ' + tp + '...';
-                    const l = await chamar({ acao: 'listar', tpEvt: tp, perApur: m });
-                    if (!l.ok) { problemas.push(mesBR(m) + ' ' + tp + ': ' + l.erro); if (/limite|quantidade m[aá]xima|excedid/i.test(l.erro || '')) throw new Error('limite'); continue; }
-                    if (l.parcial) problemas.push(mesBR(m) + ' ' + tp + ': o eSocial devolveu só parte dos eventos.');
-                    if (l.ids.length) { st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + mesBR(m) + ': baixando ' + l.ids.length + ' evento(s) ' + tp + '...'; const d = await baixarIds(l.ids); total += d.n; d.problemas.forEach(function (p) { problemas.push(mesBR(m) + ' ' + tp + ': ' + p); }); }
-                }
-                await carregarEventos();
+            // 1) fechamentos de cada mês
+            for (let m = ini; m <= fim && !parou; m = somaMes(m, 1)) {
+                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + mesBR(m) + ': procurando o fechamento (S-1299)...';
+                const l = await chamar({ acao: 'listar', tpEvt: 'S-1299', perApur: m });
+                if (!l.ok) { problemas.push(mesBR(m) + ': ' + l.erro); if (LIMITE.test(l.erro || '')) parou = true; continue; }
+                juntar(l.ids);
             }
+            // 2) eventos de cada pessoa (remuneração, pagamentos, admissão, desligamento), num pedido por CPF
+            const cpfs = {};
             evts.forEach(function (e) { if (e.cpf) cpfs[e.cpf] = true; });
             const rc = await sb.from('colaboradores_rh').select('cpf').eq('cliente_id', emp); ((rc && rc.data) || []).forEach(function (x) { const c = soDig(x.cpf); if (c.length === 11) cpfs[c] = true; });
             const rs = await sb.from('socios').select('cpf').eq('cliente_id', emp); ((rs && rs.data) || []).forEach(function (x) { const c = soDig(x.cpf); if (c.length === 11) cpfs[c] = true; });
             document.getElementById('hiCpfs').value.split(/[\s,;]+/).forEach(function (x) { const c = soDig(x); if (c.length === 11) cpfs[c] = true; });
-            if (!Object.keys(cpfs).length) problemas.push('Nenhum CPF para buscar: cadastre os funcionários e sócios ou digite os CPFs no campo acima.');
             const lista = Object.keys(cpfs);
-            for (let i = 0; i < lista.length; i++) {
-                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Pessoa ' + (i + 1) + ' de ' + lista.length + ': procurando remunerações, pagamentos, admissão e desligamento...';
-                for (let a = parseInt(ini.slice(0, 4)) - 1; a <= parseInt(fim.slice(0, 4)); a++) {
-                    const l = await chamar({ acao: 'trabalhador', cpf: lista[i], dtIni: a + '-01-01', dtFim: a + '-12-31' });
-                    if (!l.ok) { problemas.push('CPF ' + fmtDoc(lista[i]) + ' (' + a + '): ' + l.erro); if (/limite|quantidade m[aá]xima|excedid/i.test(l.erro || '')) throw new Error('limite'); continue; }
-                    if (l.ids.length) { const d = await baixarIds(l.ids); total += d.n; d.problemas.forEach(function (p) { problemas.push('CPF ' + fmtDoc(lista[i]) + ': ' + p); }); }
-                }
+            if (!lista.length) problemas.push('Nenhum CPF para buscar: cadastre os funcionários e sócios ou digite os CPFs no campo acima.');
+            const dIni = somaMes(ini, -12) + '-01', hoje = new Date().toISOString().slice(0, 10);
+            for (let i = 0; i < lista.length && !parou; i++) {
+                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Pessoa ' + (i + 1) + ' de ' + lista.length + ': procurando os eventos...';
+                const l = await chamar({ acao: 'trabalhador', cpf: lista[i], dtIni: dIni, dtFim: hoje });
+                if (!l.ok) { problemas.push('CPF ' + fmtDoc(lista[i]) + ': ' + l.erro); if (LIMITE.test(l.erro || '')) parou = true; continue; }
+                if (l.parcial) problemas.push('CPF ' + fmtDoc(lista[i]) + ': o eSocial devolveu só parte dos eventos (há mais de ' + l.ids.length + '); rode de novo com um período menor.');
+                juntar(l.ids);
             }
-        } catch (e) { if (String(e.message) === 'limite') problemas.push('<b>O eSocial avisou limite de consultas. Continue amanhã: o que já veio está guardado.</b>'); else problemas.push(esc(e.message || e)); }
+            // 3) download em lotes de até 50 (o eSocial permite poucos pedidos por dia)
+            for (let i = 0; i < pendentes.length && !parou; i += 50) {
+                st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Baixando ' + Math.min(i + 50, pendentes.length) + ' de ' + pendentes.length + ' evento(s)...';
+                const j = await chamar({ acao: 'baixar', itens: pendentes.slice(i, i + 50) });
+                if (!j.ok) { problemas.push(j.erro); if (LIMITE.test(j.erro || '')) parou = true; continue; }
+                total += j.baixados;
+                (j.falhas || []).forEach(function (f) { if (LIMITE.test(f)) parou = true; problemas.push(f); });
+            }
+        } catch (e) { problemas.push(esc(e.message || e)); }
         ocupado = false; btn.disabled = false;
         await carregarEventos();
-        st.innerHTML = '<span style="color:var(--success);font-weight:700;">' + total + ' evento(s) novos guardados.</span>' + (problemas.length ? '<br><b>Atenção:</b><br>' + problemas.slice(0, 30).join('<br>') : '');
+        const faltam = pendentes.length - total;
+        st.innerHTML = '<span style="color:var(--success);font-weight:700;">' + total + ' evento(s) novos guardados.</span>' +
+            (parou ? '<br><b>O eSocial atingiu o limite de pedidos de hoje para esta empresa.</b> Clique em Trazer do eSocial de novo amanhã: o que já veio fica guardado e não é pedido de novo.' : '') +
+            (faltam > 0 && !parou ? '<br>' + faltam + ' evento(s) não vieram (veja abaixo).' : '') +
+            (problemas.length ? '<br><b>Atenção:</b><br>' + problemas.slice(0, 30).map(function (x) { return esc(x); }).join('<br>') : '');
     }
     function imprimirTrab() {
         const ts = trabalhadores(); if (!ts.length) { toast('Nada para imprimir.', 'info'); return; }
