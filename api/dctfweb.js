@@ -39,7 +39,9 @@ module.exports = async function (req, res) {
 
     // 1) permissao
     if ((await rpcUsuario(token, 'contab_pode', { p_cliente: empresa })) !== true) return resp(res, 403, { ok: false, erro: 'Somente a contabilidade responsável por esta empresa pode usar a DCTFWeb.' });
-    const escritorio = parseInt(await rpcUsuario(token, 'app_cliente_id', {}), 10);
+    let escritorio = parseInt(await rpcUsuario(token, 'app_cliente_id', {}), 10);
+    // Master: usa as credenciais do escritorio que atende a empresa
+    if ((await rpcUsuario(token, 'app_is_master', {})) === true) escritorio = (await C.escritorioDaEmpresa(empresa)) || escritorio;
     if (!escritorio) return resp(res, 403, { ok: false, erro: 'Não consegui identificar o seu escritório.' });
     const email = await B.emailDoToken(token);
 
