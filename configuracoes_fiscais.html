@@ -79,7 +79,7 @@
         </div>
         <div class="user-box">
             <i class="fas fa-user-circle" style="font-size: 16px; color: #93c5fd;"></i>
-            <span id="userName">Utilizador</span>
+            <span id="userName">Usuário</span>
         </div>
         <button class="btn-sair" onclick="sair()"><i class="fas fa-sign-out-alt"></i> Sair</button>
     </div>
@@ -305,6 +305,7 @@
             </div>
         </div>
 
+        <div id="avisoBloqueioFiscal" style="display:none; margin-top:16px; padding:10px 14px; border-radius:8px; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.4); font-size:13px;"></div>
         <div style="display:flex; justify-content:flex-start; margin-top:20px;">
             <button class="btn-acao sucesso" onclick="salvarParametrosFiscais()"><i class="fas fa-save"></i> Salvar Parâmetros Fiscais</button>
         </div>
@@ -333,7 +334,7 @@ function clienteIdAtual() {
         try { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); } catch(e) {}
         return u.cliente_id ? parseInt(u.cliente_id) : 1;
     }
-    // Trava LGPD: Retorna estritamente o ID da empresa do utilizador comum
+    // Trava LGPD: Retorna estritamente o ID da empresa do usuário comum
     return u.cliente_id ? parseInt(u.cliente_id) : 1;
 }
 
@@ -542,6 +543,25 @@ async function carregarParametrosFiscais(){
     }
 
     await verificarStatusCertificado(cid);
+    await aplicarBloqueioFiscal(cid);
+}
+
+// Parâmetros fiscais: só quem lança o fiscal (a contabilidade, o Master ou a empresa com contabilidade própria) altera
+var podeFiscal = true;
+var CAMPOS_FISCAIS = {
+    regime_tributario:'emp_regime', simples_ibs_cbs:'emp_simples_ibs_cbs', ambiente_emissao:'emp_ambiente',
+    inscricao_estadual:'emp_ie', inscricao_municipal:'emp_im', inscricao_st:'emp_ie_st', suframa:'emp_suframa',
+    nire:'emp_nire', data_registro_junta:'emp_dt_junta',
+    contador_nome:'emp_cont_nome', contador_cpf:'emp_cont_cpf', contador_crc:'emp_cont_crc', contador_crc_uf:'emp_cont_crc_uf',
+    contador_email:'emp_cont_email', contador_fone:'emp_cont_fone',
+    esocial_class_trib:'emp_class_trib', esocial_fpas:'emp_fpas', esocial_cod_tercs:'emp_terceiros', esocial_fap:'emp_fap',
+    cnae_principal:null, cnaes_secundarios:null
+};
+async function aplicarBloqueioFiscal(cid){
+    try { var r = await sb.rpc('contab_pode', { p_cliente: cid }); podeFiscal = !r.error && r.data === true; } catch(e) { podeFiscal = false; }
+    Object.keys(CAMPOS_FISCAIS).forEach(function(k){ var id = CAMPOS_FISCAIS[k]; var e = id && document.getElementById(id); if(e){ e.disabled = !podeFiscal; e.title = podeFiscal ? '' : 'Definido pela contabilidade'; } });
+    var a = document.getElementById('avisoBloqueioFiscal');
+    if(a){ a.style.display = podeFiscal ? 'none' : ''; a.innerHTML = '<i class="fas fa-lock"></i> Os campos fiscais (regime, inscrições, Junta, contador e eSocial) são definidos pela <b>contabilidade</b>. Você pode atualizar os dados de cadastro (endereço e e-mail).'; }
 }
 
 function atualizarCamposSimples(){
@@ -552,7 +572,7 @@ function atualizarCamposSimples(){
 async function salvarParametrosFiscais(){
     var cid = clienteIdAtual();
     var regime = document.getElementById('emp_regime').value;
-    if(!regime){ toast("Selecione o Regime Tributário da empresa.", "error"); return; }
+    if(!regime && podeFiscal){ toast("Selecione o Regime Tributário da empresa.", "error"); return; }
     var simples = (regime === 'Simples Nacional');
     let cnpj = document.getElementById('emp_cnpj').value.trim();
     let razao_social = document.getElementById('emp_razao').value.trim();
@@ -613,6 +633,14 @@ async function salvarParametrosFiscais(){
     }
     if(receitaNova) Object.assign(payload, receitaNova);
 
+    if(!podeFiscal) Object.keys(CAMPOS_FISCAIS).forEach(function(k){ delete payload[k]; });
+    // contabilidade salvando o cadastro de um cliente: grava só os campos fiscais e os dados da Receita
+    var Ux = {}; try { Ux = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch(e) {}
+    if(!ehMaster() && Ux.cliente_id_origem && parseInt(Ux.cliente_id_origem) !== parseInt(cid)) {
+        var EXTRAS = ['municipio_ibge','porte_empresa','natureza_juridica_desc','data_inicio_ativ','situacao_cadastral','capital_social_rf','telefone_fiscal','socios_rf','dados_receita_em','dados_receita_cnpj'];
+        Object.keys(payload).forEach(function(k){ if(!(k in CAMPOS_FISCAIS) && EXTRAS.indexOf(k) < 0) delete payload[k]; });
+    }
+
     var { error } = await sb.from('clientes_contratantes').update(payload).eq('id', cid);
     if(error) {
         toast("Erro ao atualizar parâmetros fiscais: " + error.message, "error");
@@ -655,7 +683,7 @@ window.onload = async function(){
     let u = obterUsuario();
     if (u) {
         const elUser = document.getElementById('userName');
-        if (elUser) elUser.innerText = (u.nome || u.email || 'Utilizador').split('@')[0];
+        if (elUser) elUser.innerText = (u.nome || u.email || 'Usuário').split('@')[0];
     }
 
     const select = document.getElementById('selectEmpresa');

@@ -319,7 +319,20 @@
                 </div>
             </div>
             <div id="dica_recorrencia" class="dica" style="display:none; margin: -6px 0 14px 0;"></div>
-            <div class="form-grid" style="grid-template-columns: 1fr 1fr 2fr;">
+            <div class="form-grid" style="grid-template-columns: 1.2fr 1fr 1fr 2fr;">
+                <div>
+                    <label>Forma de recebimento</label>
+                    <select id="forma_recebimento" class="form-control">
+                        <option value="">Não informada</option>
+                        <option>PIX</option>
+                        <option>Boleto Bancário</option>
+                        <option>Cartão de Crédito</option>
+                        <option>Cartão de Débito</option>
+                        <option>Transferência / TED</option>
+                        <option>Dinheiro</option>
+                        <option>Outros / Gateway</option>
+                    </select>
+                </div>
                 <div>
                     <label><i class="fas fa-file-invoice"></i> Nº da Nota Fiscal (Opcional)</label>
                     <input type="text" id="nota_numero" class="form-control" maxlength="20" placeholder="Ex: 1234">
@@ -331,7 +344,7 @@
                 <div class="dica" style="align-self:end; margin:0;">Informe quando o título for de uma nota fiscal: a Exportação contábil liga o título à nota certa sem depender só do CNPJ e do valor.</div>
             </div>
             <div class="caixa-serie" id="caixaSerie">
-                <label><input type="checkbox" id="aplicarSerie"> <span>Aplicar também às parcelas futuras ainda não recebidas desta série (cliente, valor, centro de custo e conta contábil).</span></label>
+                <label><input type="checkbox" id="aplicarSerie"> <span>Aplicar também às parcelas futuras ainda não recebidas desta série (cliente, valor, centro de custo, conta contábil e forma de recebimento).</span></label>
                 <div style="font-weight:500; margin-top:4px;">Sem marcar, a edição altera somente esta parcela. Nenhuma parcela é apagada ou recriada.</div>
             </div>
             <div style="margin-top: 10px; display:flex; gap:10px;">
@@ -393,7 +406,7 @@
                         </tr>
                     </thead>
                     <tbody id="tbodyRelatorioModo">
-                        <tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-light);">A carregar relatório...</td></tr>
+                        <tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-light);">Carregando relatório...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -439,7 +452,7 @@
                         </tr>
                     </thead>
                     <tbody id="tbodyContas">
-                        <tr><td colspan="12" style="text-align:center; padding:24px; color:var(--text-light);">A carregar histórico do Supabase...</td></tr>
+                        <tr><td colspan="12" style="text-align:center; padding:24px; color:var(--text-light);">Carregando histórico do Supabase...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -621,6 +634,13 @@ async function inicializarPagina() {
     await carregarPlanoContasSelect();
     await carregarContasBancariasModal();
     await carregarContas();
+    // Vindo de "Contratos & Recorrências": já abre o lançamento como recorrente mensal
+    try {
+        if (new URLSearchParams(location.search).get('recorrente') === '1') {
+            const sel = document.getElementById('recorrente');
+            if (sel) { sel.value = 'Sim'; toggleParcelas('Sim'); if (typeof atualizarDicaRecorrencia === 'function') atualizarDicaRecorrencia(); sel.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        }
+    } catch (e) {}
 }
 
 /* ---------- clientes ---------- */
@@ -1220,6 +1240,7 @@ async function salvarContaReceber() {
     const data_recebimento = document.getElementById('data_recebimento_edicao').value;
     const conta_destino = document.getElementById('conta_destino_cadastro').value;
     const recorrente = document.getElementById('recorrente').value;
+    const forma_recebimento = document.getElementById('forma_recebimento').value || null;
     const numParcelas = Math.min(120, Math.max(1, parseInt(document.getElementById('num_parcelas').value) || 12));
     const cid = obterClienteIdSeguro();
 
@@ -1255,7 +1276,7 @@ async function salvarContaReceber() {
                 cliente_id: cid, cliente_nome, cpf_cnpj_cliente, valor,
                 vencimento: vencimentoBase,
                 descricao: sufixo ? (descricao + ' ' + sufixo) : descricao,
-                status, centro_custo, conta_contabil, recorrente,
+                status, centro_custo, conta_contabil, recorrente, forma_recebimento,
                 data_recebimento: status === 'Recebido' ? data_recebimento : null,
                 conta_destino: status === 'Recebido' ? conta_destino : null,
                 nota_numero: nota_numero || null,
@@ -1284,7 +1305,7 @@ async function salvarContaReceber() {
 
             if (idsSerie.length > 0) {
                 const res2 = await sbGlobal.from('contas_receber').update({
-                    cliente_nome, cpf_cnpj_cliente, valor, centro_custo, conta_contabil, updated_at: new Date().toISOString()
+                    cliente_nome, cpf_cnpj_cliente, valor, centro_custo, conta_contabil, forma_recebimento, updated_at: new Date().toISOString()
                 }).in('id', idsSerie).eq('cliente_id', cid);
                 if (res2.error) alert("Esta parcela foi atualizada, mas houve erro nas parcelas futuras: " + res2.error.message);
                 else alert("Conta atualizada e " + idsSerie.length + " parcelas futuras ajustadas!");
@@ -1319,6 +1340,7 @@ async function salvarContaReceber() {
                     centro_custo,
                     conta_contabil,
                     recorrente,
+                    forma_recebimento,
                     data_recebimento: primeiroRecebido ? data_recebimento : null,
                     conta_destino: primeiroRecebido ? conta_destino : null,
                     updated_at: new Date().toISOString()
@@ -1364,6 +1386,7 @@ window.editarConta = function (id) {
     document.getElementById('centro_custo').value = t.centro_custo || '';
     document.getElementById('conta_contabil').value = t.conta_contabil || '';
     document.getElementById('recorrente').value = t.recorrente || 'Não';
+    document.getElementById('forma_recebimento').value = t.forma_recebimento || '';
     toggleParcelas(t.recorrente || 'Não');
     document.getElementById('blocoParcelas').style.display = 'none';
     document.getElementById('status_edicao').value = (t.statusSeguro === 'recebido') ? 'Recebido' : 'Pendente';
@@ -1390,6 +1413,7 @@ function cancelarEdicao() {
     document.getElementById('centro_custo').value = '';
     document.getElementById('conta_contabil').value = '';
     document.getElementById('conta_destino_cadastro').value = '';
+    document.getElementById('forma_recebimento').value = '';
     document.getElementById('recorrente').value = 'Não';
     toggleParcelas('Não');
     document.getElementById('status_edicao').value = 'Pendente';

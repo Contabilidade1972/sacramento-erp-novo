@@ -26,7 +26,7 @@
     if (document.getElementById('assistenteIaCss')) return;
     var st = document.createElement('style');
     st.id = 'assistenteIaCss';
-    st.textContent =
+    st.textContent = '.ai-tela{border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px}.ai-tela-t{font-size:11px;font-weight:800;color:#1e3a8a;text-transform:uppercase;letter-spacing:.04em}.ai-tela-v{display:block;background:#dc2626;color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:8px 10px;border-radius:8px;text-align:center}.ai-tela-b{text-align:left;background:#fff;border:1px solid #dbeafe;color:#1e40af;border-radius:8px;padding:7px 10px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}.ai-tela-b:hover{background:#dbeafe}.ai-tela-busca{color:#475569}' +
       '#assistenteIaPainel{position:fixed;right:24px;bottom:88px;width:370px;max-width:calc(100vw - 24px);height:500px;max-height:calc(100vh - 110px);background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 18px 48px rgba(15,23,42,.28);z-index:1000000;display:none;flex-direction:column;overflow:hidden;font-family:Inter,Arial,sans-serif;color:#0f172a}' +
       '#assistenteIaPainel.aberto{display:flex}' +
       '#assistenteIaPainel .ai-topo{background:#1e3a8a;color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}' +
@@ -64,7 +64,7 @@
       '<div class="ai-aviso">Não digite CNPJ, CPF, valores, senhas ou nomes de clientes. O assistente não vê os dados da sua empresa.</div>' +
       '<div class="ai-msgs" id="aiMsgs"></div>' +
       '<form class="ai-form" id="aiForm" autocomplete="off"><input type="text" id="aiEntrada" maxlength="600" placeholder="Digite sua dúvida..."><button type="submit" id="aiEnviar">Enviar</button></form>' +
-      '<div class="ai-rodape"><a href="central_ajuda.html">Ver tutoriais na Central de Ajuda</a></div>';
+      '<div class="ai-rodape"><a href="tutoriais.html">Vídeo-aulas</a> · <a href="central_ajuda.html">Central de Ajuda</a></div>';
     document.body.appendChild(p);
     document.getElementById('aiFechar').onclick = fechar;
     document.getElementById('aiForm').onsubmit = function (e) { e.preventDefault(); enviar(document.getElementById('aiEntrada').value); };
@@ -97,6 +97,25 @@
     var area = document.getElementById('aiMsgs');
     if (!area) return;
     area.innerHTML = '';
+    // Ajuda desta tela: passo a passo e vídeo-aula da página atual (vindos da Central de Ajuda)
+    try {
+      var B = window.ERP_BUSCA, arts = (B && B.ajudaDaTela) ? B.ajudaDaTela().slice(0, 4) : [];
+      if (arts.length) {
+        var box = document.createElement('div'); box.className = 'ai-tela';
+        var tit = document.createElement('div'); tit.className = 'ai-tela-t'; tit.textContent = 'Ajuda desta tela'; box.appendChild(tit);
+        var comVideo = arts.filter(function (e) { return e.video; })[0];
+        if (comVideo) { var v = document.createElement('a'); v.className = 'ai-tela-v'; v.href = 'tutoriais.html#' + encodeURIComponent(comVideo.video); v.textContent = '\u25B6 Ver a vídeo-aula desta tela'; box.appendChild(v); }
+        arts.forEach(function (e) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'ai-tela-b'; b.textContent = e.titulo;
+          b.onclick = function () { fechar(); B.abrir('', e.id); };
+          box.appendChild(b);
+        });
+        var busca = document.createElement('button'); busca.type = 'button'; busca.className = 'ai-tela-b ai-tela-busca'; busca.textContent = '\uD83D\uDD0D Procurar outro assunto (Ctrl+K)';
+        busca.onclick = function () { fechar(); B.abrir(''); };
+        box.appendChild(busca);
+        area.appendChild(box);
+      }
+    } catch (e) {}
     if (!conversa.length) {
       area.appendChild(bolha('Olá! Sou o assistente do Sacramento ERP. Posso explicar onde fica cada tela e como usar. Experimente uma pergunta:', 'ai-a'));
       var sug = document.createElement('div');

@@ -243,7 +243,7 @@
         <div class="panel">
             <div class="aviso-info">
                 <i class="fas fa-circle-info" style="margin-top:3px;"></i>
-                <div><strong>Esta aba foi substituída pelo Calendário Fiscal oficial do sistema.</strong> A lista antiga era fixa (não gravava nada) e trazia prazos digitados à mão, que podiam ficar errados. O <strong>Calendário Fiscal</strong> controla obrigações por empresa, com prazos, status e comprovantes de transmissão gravados no banco.</div>
+                <div><strong>Prazos e obrigações ficam no Calendário Fiscal.</strong> Lá você controla as obrigações de cada empresa, com prazos, status e o comprovante de cada transmissão.</div>
             </div>
             <div class="atalhos">
                 <a class="atalho" href="calendario_fiscal.html"><strong><i class="fas fa-calendar-alt"></i> Abrir o Calendário Fiscal</strong><span>Obrigações, prazos, status e protocolos de transmissão.</span></a>
@@ -256,7 +256,7 @@
         <div class="panel">
             <div class="aviso-info">
                 <i class="fas fa-circle-info" style="margin-top:3px;"></i>
-                <div><strong>O protocolo de entregas desta aba foi desativado.</strong> Ele gerava um número aleatório e não guardava nada, então não servia como comprovante. A troca de documentos e balancetes com o cliente, com histórico e situação de cada item, é feita em <strong>Documentos Contábeis</strong>.</div>
+                <div><strong>A entrega de documentos é feita em Documentos Contábeis.</strong> Lá ficam o envio e o recebimento de documentos e balancetes com o cliente, com o histórico e a situação de cada item.</div>
             </div>
             <div class="atalhos">
                 <a class="atalho" href="documentos_contabeis.html"><strong><i class="fas fa-folder-open"></i> Abrir Documentos Contábeis</strong><span>Envio, recebimento e situação de cada documento.</span></a>
@@ -348,10 +348,13 @@ async function consultarCnpjAutomatico() {
         if(!response.ok) throw new Error("CNPJ não encontrado na base pública.");
         let r = await response.json();
 
-        document.getElementById('cli_cnpj').value = r.cnpj || rawCnpj;
+        document.getElementById('cli_cnpj').value = fmtCnpj(r.cnpj || rawCnpj);
+        // Regime pela Receita: MEI ou Simples Nacional quando a opção está ativa (Presumido/Real a Receita não informa)
+        const selReg = document.getElementById('cli_regime');
+        if (r.opcao_pelo_mei === true) selReg.value = 'MEI'; else if (r.opcao_pelo_simples === true) selReg.value = 'Simples Nacional';
         document.getElementById('cli_razao').value = r.razao_social || r.nome_fantasia || '';
         document.getElementById('cli_cnae').value = r.cnae_fiscal ? `${r.cnae_fiscal} - ${r.cnae_fiscal_descricao || ''}` : '';
-        document.getElementById('cli_endereco').value = `${r.logradouro || ''}, nº ${r.numero || 'S/N'} ${r.complemento || ''} - ${r.bairro || ''}`;
+        document.getElementById('cli_endereco').value = [[r.logradouro, 'nº ' + (r.numero || 'S/N')].filter(Boolean).join(', '), r.complemento, r.bairro].filter(Boolean).join(' - ');
         document.getElementById('cli_cidade').value = `${r.municipio || ''} - ${r.uf || ''}`;
 
         toast("Dados cadastrais obtidos e preenchidos automaticamente com sucesso!");

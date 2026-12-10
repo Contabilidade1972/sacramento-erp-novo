@@ -31,7 +31,7 @@
 
     if (!ehMaster) {
         if (!usuario.cliente_id) {
-            alert("Acesso negado: Utilizador sem empresa vinculada.");
+            alert("Acesso negado: Usuário sem empresa vinculada.");
             localStorage.removeItem('usuarioLogado');
             window.location.href = 'login.html';
             return;
@@ -42,7 +42,7 @@
     window.addEventListener('DOMContentLoaded', async () => {
         const elUserName = document.getElementById('userName');
         if (elUserName) {
-            elUserName.innerText = (usuario.nome || usuario.email || 'Utilizador').split('@')[0];
+            elUserName.innerText = (usuario.nome || usuario.email || 'Usuário').split('@')[0];
         }
 
         if (!ehMaster) {

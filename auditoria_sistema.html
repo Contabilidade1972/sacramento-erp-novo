@@ -3,494 +3,262 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trilha de Auditoria & Logs do Sistema — Sacramento ERP</title>
+    <title>Trilha de Auditoria — Sacramento ERP</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
     <style>
         :root {
             --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
             --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
             --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
         }
-
-        body:not(.usuario-master) .empresa-selector {
-            display: none !important;
-            visibility: hidden !important;
-        }
-
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
 
-        .site-header {
-            background: var(--secondary); color: #fff; padding: 14px 30px; display: flex; justify-content: space-between; align-items: center;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 1000;
-        }
-        .site-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
-        .brand-logo-box { width: 38px; height: 38px; background: linear-gradient(135deg, #3b82f6, #2563eb); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
-        .brand-info h1 { font-size: 15px; font-weight: 800; letter-spacing: -0.5px; }
-        .brand-info span { font-size: 9px; color: #93c5fd; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
-
-        .site-nav-right { display: flex; align-items: center; gap: 14px; }
-        .empresa-selector { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 6px 12px; }
-        .empresa-selector select { border: none; background: transparent; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer; outline: none; }
-        .empresa-selector select option { color: #000; }
-        .user-box { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #fff; }
-        .btn-sair { background: #dc2626; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-        .btn-sair:hover { background: #b91c1c; }
-
-        .container { max-width: 1350px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 24px; }
-
-        .page-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-        .btn-voltar { background: #64748b; color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; transition: 0.2s; }
-        .btn-voltar:hover { background: #475569; }
-
-        .toolbar { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); }
-        .filtro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; width: 100%; }
-        .filtro-group { display: flex; flex-direction: column; gap: 6px; }
-        .filtro-group label { font-size: 11px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.5px; }
-        .filtro-group select, .filtro-group input { height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; color: var(--text-main); font-weight: 600; outline: none; }
-        .filtro-group select:focus, .filtro-group input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
-
-        .toolbar-actions { display: flex; gap: 10px; width: 100%; justify-content: flex-end; align-items: center; border-top: 1px solid var(--border); padding-top: 14px; }
-
-        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
-        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); }
-        .kpi-label { font-size: 12px; font-weight: 700; color: var(--text-light); text-transform: uppercase; }
-        .kpi-value { font-size: 24px; font-weight: 800; color: var(--secondary); }
-
-        .card-table { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        thead th { background: var(--bg); text-align: left; padding: 12px 16px; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); letter-spacing: 0.5px; }
-        tbody td { padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--text-main); }
-        tbody tr:hover { background: #f8fafc; }
-        .num { text-align: right; }
-        .vazio { text-align: center; color: var(--text-light); padding: 32px; font-weight: 500; }
-
-        .badge-acao { padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-        .badge-login { background: #d1fae5; color: #065f46; }
-        .badge-alteracao { background: #e0f2fe; color: #0369a1; }
-        .badge-exclusao { background: #fee2e2; color: #991b1b; }
-
-        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; transition: background 0.2s; box-shadow: 0 2px 6px rgba(37,99,235,0.2); font-family: inherit; }
         .btn-acao:hover { background: var(--primary-dark); }
-        .btn-secundario { background: #e2e8f0; color: var(--text-main); border: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; }
-        .btn-secundario:hover { background: #cbd5e1; }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
 
-        footer { text-align: center; padding: 24px; font-size: 12px; color: var(--text-light); border-top: 1px solid var(--border); background: var(--card); margin-top: auto; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
 
-        /* REGRAS DE IMPRESSÃO PROFISSIONAL A4 COM REPETIÇÃO PERFEITA E NUMERAÇÃO */
-        @media print {
-            @page {
-                size: A4 portrait;
-                margin: 15mm 15mm 15mm 15mm;
-                @bottom-right {
-                    content: "Página " counter(page) " de " counter(pages);
-                    font-size: 8.5pt;
-                    font-family: 'Inter', sans-serif;
-                    color: #475569;
-                }
-            }
-            .site-header, .page-toolbar, .toolbar, .btn-sair, footer, .assistant-widget, button, [style*="position: fixed"] {
-                display: none !important;
-                visibility: hidden !important;
-            }
-            body {
-                background: #fff !important;
-                color: #000 !important;
-                font-size: 9pt;
-            }
-            .container {
-                max-width: 100% !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                gap: 8px !important;
-            }
-            .kpi-grid {
-                display: grid !important;
-                grid-template-columns: repeat(3, 1fr) !important;
-                gap: 6px !important;
-                margin-bottom: 8px !important;
-                break-inside: avoid;
-            }
-            .kpi-card {
-                padding: 6px 10px !important;
-                border: 1px solid #cbd5e1 !important;
-                box-shadow: none !important;
-                background: #f8fafc !important;
-                border-radius: 4px !important;
-            }
-            .kpi-label {
-                font-size: 6.5pt !important;
-                color: #64748b !important;
-            }
-            .kpi-value {
-                font-size: 12pt !important;
-                font-weight: 800 !important;
-                color: #0f172a !important;
-            }
-            .card-table {
-                border: 1px solid #cbd5e1 !important;
-                box-shadow: none !important;
-                padding: 4px !important;
-                border-radius: 4px !important;
-            }
-            table {
-                font-size: 8.5pt !important;
-                width: 100% !important;
-            }
-            /* REPETE O CABEÇALHO CORPORATIVO E O TÍTULO DA TABELA EM TODAS AS PÁGINAS */
-            thead {
-                display: table-header-group !important;
-            }
-            tr {
-                page-break-inside: avoid !important;
-            }
-            thead th {
-                background: #1e3a8a !important;
-                color: #fff !important;
-                padding: 5px 6px !important;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-            tbody td {
-                padding: 4px 6px !important;
-                border-bottom: 1px solid #e2e8f0 !important;
-            }
-        }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--secondary); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.vermelho { border-top-color: var(--danger); } .kpi-card.cinza { border-top-color: #94a3b8; } .kpi-card.azul { border-top-color: var(--primary); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 24px; font-weight: 800; color: var(--secondary); letter-spacing: -0.5px; }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .filtros-box { display: grid; grid-template-columns: 1fr 1fr 1.2fr 1.6fr 1.6fr auto; gap: 14px; align-items: flex-end; background: var(--bg); padding: 18px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 16px; }
+        .atalhos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        .chip { border: 1.5px solid var(--border); background: #fff; color: var(--text-main); border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+        .chip:hover { background: var(--bg); }
+        .chip.ativo { background: var(--secondary); color: #fff; border-color: var(--secondary); }
+
+        .aviso { display: none; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .tabela tfoot td { background: var(--bg); font-weight: 800; border-top: 2px solid var(--border); border-bottom: none; }
+        .pos { color: #047857; font-weight: 700; } .neg { color: #b91c1c; font-weight: 700; }
+        .sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 2px; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; }
+        .badge-ent { background: #dcfce7; color: #166534; } .badge-sai { background: #fee2e2; color: #991b1b; }
+
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 4000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+
+        .abas { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+        .det td { background:#f8fafc; font-size:12px; }
+        .det table { width:100%; border-collapse:collapse; } .det table td { padding:6px 10px; border-bottom:1px solid var(--border); background:transparent; }
+        .badge-vig { background:#dcfce7; color:#166534; } .badge-atr { background:#fee2e2; color:#991b1b; } .badge-enc { background:#e2e8f0; color:#334155; }
+        .linha-sel td { background:#eff6ff !important; }
+        .barra-sel { display:none; align-items:center; gap:12px; flex-wrap:wrap; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:13px; font-weight:700; color:#1e3a8a; }
+        .btn-mini { border:none; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:6px; }
+        .btn-aprovar { background:var(--success); color:#fff; } .btn-aprovar:hover { background:#059669; } .btn-desfazer { background:#e2e8f0; color:#334155; }
+        .btn-mini:disabled { opacity:.45; cursor:not-allowed; }
+        .badge-ins { background:#dcfce7; color:#166534; } .badge-upd { background:#dbeafe; color:#1e40af; } .badge-del { background:#fee2e2; color:#991b1b; }
+        .det-aud { font-size:12px; color:var(--text-main); max-width:560px; }
+        .lnk { background:none; border:none; color:var(--primary); font-weight:700; cursor:pointer; font-family:inherit; font-size:12px; }
+        .dica { background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; padding:10px 14px; border-radius:10px; font-size:12.5px; margin-bottom:14px; }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .filtros-box { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 600px) { .kpi-grid, .filtros-box { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
-
-<header class="site-header">
-    <a href="index.html" class="site-brand">
-        <div class="brand-logo-box"><i class="fas fa-cube"></i></div>
-        <div class="brand-info">
-            <h1>Sacramento ERP</h1>
-            <span>Portal Corporativo</span>
-        </div>
-    </a>
-    <div class="site-nav-right">
-        <div class="empresa-selector" id="boxSeletorEmpresa">
-            <i class="fas fa-building" style="color: #93c5fd;"></i>
-            <select id="selectEmpresa" onchange="trocarEmpresa()"></select>
-        </div>
-        <div class="user-box">
-            <i class="fas fa-user-circle" style="font-size: 16px; color: #93c5fd;"></i>
-            <span id="userName">Usuário</span>
-        </div>
-        <button class="btn-sair" onclick="sair()"><i class="fas fa-sign-out-alt"></i> Sair</button>
-    </div>
-</header>
+<div class="toast-container" id="toastContainer"></div>
 
 <div class="container">
-    
     <div class="page-toolbar">
-        <a href="index.html" class="btn-voltar"><i class="fas fa-arrow-left"></i> Voltar ao Painel Principal</a>
+        <a href="index.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Painel Principal</a>
+        <button class="btn-acao sucesso" type="button" id="btnImprimir" onclick="executarImpressao()"><i class="fas fa-print"></i> Imprimir</button>
     </div>
 
-    <!-- BARRA DE FILTROS AVANÇADA -->
-    <div class="toolbar">
-        <div class="filtro-grid">
-            <div class="filtro-group">
-                <label>Tipo de Ação</label>
-                <select id="filtroAcao" onchange="carregarAuditoria()">
-                    <option value="todos">Todas as Ações</option>
-                    <option value="LOGIN">Login no Sistema</option>
-                    <option value="ALTERACAO">Alteração / Edição de Registro</option>
-                    <option value="EXCLUSAO">Exclusão de Registro</option>
-                </select>
-            </div>
-            <div class="filtro-group">
-                <label>Data Inicial</label>
-                <input type="date" id="filtroDataInicio" onchange="carregarAuditoria()">
-            </div>
-            <div class="filtro-group">
-                <label>Data Final</label>
-                <input type="date" id="filtroDataFim" onchange="carregarAuditoria()">
-            </div>
-            <div class="filtro-group">
-                <label>Pesquisar (Usuário / Detalhe)</label>
-                <input type="text" id="filtroTexto" placeholder="Ex: e-mail, registo..." oninput="carregarAuditoria()">
-            </div>
-        </div>
-        <div class="toolbar-actions">
-            <button class="btn-secundario" onclick="limparFiltros()"><i class="fas fa-eraser"></i> Limpar Filtros</button>
-            <button class="btn-acao" onclick="carregarAuditoria()"><i class="fas fa-filter"></i> Aplicar Filtros</button>
-            <button class="btn-acao" style="background: var(--success);" onclick="executarImpressao()"><i class="fas fa-print"></i> Imprimir Relatório</button>
-        </div>
+    <div>
+        <div class="page-title"><i class="fas fa-shield-alt" style="color:var(--primary);"></i> Trilha de Auditoria</div>
+        <div class="page-subtitle">Quem incluiu, alterou ou excluiu cada registro, e quando. É gravada pelo servidor: ninguém consegue apagar nem alterar.</div>
     </div>
 
-    <!-- KPIS -->
     <div class="kpi-grid">
-        <div class="kpi-card">
-            <span class="kpi-label">Total de Acessos Registrados</span>
-            <span id="kpiTotalAcessos" class="kpi-value" style="color:var(--primary);">0</span>
-        </div>
-        <div class="kpi-card">
-            <span class="kpi-label">Alterações e Gravações</span>
-            <span id="kpiTotalAlteracoes" class="kpi-value" style="color:var(--success);">0</span>
-        </div>
-        <div class="kpi-card">
-            <span class="kpi-label">Eventos de Segurança / Alerta</span>
-            <span id="kpiTotalAlertas" class="kpi-value" style="color:var(--danger);">0</span>
-        </div>
+        <div class="kpi-card azul"><span class="kpi-title">Registros no filtro</span><span class="kpi-value" id="kpiTotal">0</span><span class="kpi-sub" id="kpiTotalSub">&nbsp;</span></div>
+        <div class="kpi-card verde"><span class="kpi-title">Inclusões</span><span class="kpi-value" id="kpiIns" style="color:var(--success);">0</span><span class="kpi-sub">Registros novos</span></div>
+        <div class="kpi-card cinza"><span class="kpi-title">Alterações</span><span class="kpi-value" id="kpiUpd">0</span><span class="kpi-sub">Registros modificados</span></div>
+        <div class="kpi-card vermelho"><span class="kpi-title">Exclusões</span><span class="kpi-value" id="kpiDel" style="color:var(--danger);">0</span><span class="kpi-sub">Registros apagados</span></div>
     </div>
 
-    <!-- TABELA COM CABEÇALHO CORPORATIVO INTEGRADO NO THEAD PARA REPETIÇÃO PERFEITA EM TODAS AS PÁGINAS -->
-    <div class="card-table">
-        <div style="margin-bottom: 20px;" class="ocultar-print">
-            <h3 style="font-size:18px; font-weight:800; color:var(--secondary);">Registo Consolidado de Trilha de Auditoria</h3>
-            <p style="font-size:12px; color:var(--text-light); margin-top:2px;">Rastreabilidade completa de transações, acessos e operações críticas de usuários.</p>
+    <div class="panel">
+        <div class="abas" style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="chip" type="button" data-p="7" onclick="atalho(7)">Últimos 7 dias</button>
+            <button class="chip ativo" type="button" data-p="30" onclick="atalho(30)">Últimos 30 dias</button>
+            <button class="chip" type="button" data-p="90" onclick="atalho(90)">Últimos 90 dias</button>
+            <button class="chip" type="button" data-p="365" onclick="atalho(365)">Último ano</button>
         </div>
-        <table>
-            <thead>
-                <!-- CABEÇALHO CORPORATIVO REPETIDO NO TOPO DE CADA PÁGINA IMPRESSA -->
-                <tr>
-                    <th colspan="5" style="background: #fff !important; padding: 0 0 10px 0 !important; border: none !important;">
-                        <div style="border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; text-align: left;">
-                            <h2 style="font-size: 13pt; font-weight: 800; color: #1e3a8a; text-transform: uppercase; margin: 0;">Sacramento ERP — Relatório de Trilha de Auditoria</h2>
-                            <p style="font-size: 8pt; color: #475569; margin: 3px 0 0 0;"><strong>Empresa / Contratante:</strong> <span id="printEmpresaNome">Carregando...</span> &nbsp;|&nbsp; <strong>Operador:</strong> <span id="printUsuarioNome">Carregando...</span> &nbsp;|&nbsp; <strong>Emitido em:</strong> <span id="printDataEmissao"></span></p>
-                            <p style="font-size: 8pt; color: #475569; margin: 2px 0 0 0;"><strong>Período de Apuração:</strong> <span id="printPeriodoFiltro"></span></p>
-                        </div>
-                    </th>
-                </tr>
-                <tr>
-                    <th>Data / Hora</th>
-                    <th>Usuário / E-mail</th>
-                    <th>Ação Operacional</th>
-                    <th>Módulo / Alvo</th>
-                    <th>Endereço IP / Dispositivo</th>
-                </tr>
-            </thead>
-            <tbody id="tbodyAuditoria">
-                <tr><td colspan="5" class="vazio">A carregar registos de auditoria...</td></tr>
-            </tbody>
-        </table>
+        <div class="filtros-box" style="grid-template-columns: 1fr 1fr 1.2fr 1.4fr 1.8fr auto;">
+            <div><label for="filtroDataInicio">Data inicial</label><input type="date" id="filtroDataInicio" class="form-control" onchange="dataManual()"></div>
+            <div><label for="filtroDataFim">Data final</label><input type="date" id="filtroDataFim" class="form-control" onchange="dataManual()"></div>
+            <div><label for="filtroAcao">Ação</label>
+                <select id="filtroAcao" class="form-control" onchange="desenhar()">
+                    <option value="todos">Todas</option>
+                    <option value="INSERT">Inclusões</option>
+                    <option value="UPDATE">Alterações</option>
+                    <option value="DELETE">Exclusões</option>
+                </select></div>
+            <div><label for="filtroModulo">Tela / cadastro</label><select id="filtroModulo" class="form-control" onchange="desenhar()"><option value="todos">Todas</option></select></div>
+            <div><label for="filtroTexto">Pesquisar</label><input type="text" id="filtroTexto" class="form-control" placeholder="Usuário, descrição, valor..." oninput="desenhar()"></div>
+            <div><button class="btn-acao cinza" type="button" onclick="limparFiltros()"><i class="fas fa-eraser"></i> Limpar</button></div>
+        </div>
+        <div class="table-wrap" id="lista"><div style="padding:30px; text-align:center; color:var(--text-light);">Carregando...</div></div>
+        <div style="margin-top:12px; font-size:12px; color:var(--text-light);" id="rodapeLista"></div>
     </div>
-
 </div>
 
-<footer>
-    Sacramento ERP — Sistema de Gestão Empresarial de Alta Performance © 2026
-</footer>
-
 <script>
-    const sb = supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    const LIMITE = 5000;
+    let registros = [];
+    let periodo = 30;
 
-    function obterUsuario() {
-        try { return JSON.parse(localStorage.getItem('usuarioLogado') || 'null'); } catch(e) { return null; }
+    const NOMES = {
+        contas_pagar: 'Contas a Pagar', contas_receber: 'Contas a Receber', transferencias: 'Transferências', parceiros: 'Clientes e Fornecedores',
+        produtos: 'Produtos e Serviços', faturas: 'Faturas', orcamentos: 'Orçamentos', centros_custo: 'Centros de Custo', contas_bancarias: 'Contas Bancárias',
+        colaboradores_rh: 'Funcionários', folha_competencias: 'Folha de Pagamento', pro_labore: 'Pró-labore', socios: 'Sócios', cte_documentos: 'CT-e',
+        clientes_contratantes: 'Dados da Empresa', usuarios: 'Usuários', conciliacao: 'Conciliação', plano_contas: 'Plano de Contas',
+        configuracoes_sistema: 'Configurações', configuracoes_fiscais: 'Configurações Fiscais'
+    };
+    const ACOES = { INSERT: 'Inclusão', UPDATE: 'Alteração', DELETE: 'Exclusão' };
+
+    function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+    function isoDe(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function dataHoraBR(ts) { if (!ts) return '—'; const d = new Date(ts); return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+    function dataBR(s) { s = String(s || '').substring(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '—'; }
+    function usuario() { try { return JSON.parse(localStorage.getItem('usuarioLogado') || '{}'); } catch (e) { return {}; } }
+    function ehMaster() { const u = usuario(); return (u.email || '').toLowerCase().trim() === EMAIL_MASTER || (u.perfil || '').toLowerCase().includes('master'); }
+    function obterClienteIdAtivo() {
+        const u = usuario();
+        if (ehMaster()) { const s = localStorage.getItem('empresaSelecionada'); if (s) return parseInt(s); }
+        return u.cliente_id ? parseInt(u.cliente_id) : 1;
     }
-
-    function ehMaster() {
-        const u = obterUsuario();
-        if (!u || !u.email) return false;
-        return u.email.toLowerCase().trim() === "lucianojorgesacramento@gmail.com".toLowerCase().trim();
+    function toast(msg, type) {
+        type = type || 'success';
+        const c = document.getElementById('toastContainer');
+        const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x);
+        setTimeout(function () { x.remove(); }, type === 'error' ? 7000 : 3500);
     }
+    function nomeModulo(m) { return NOMES[m] || String(m || '—').replace(/_/g, ' '); }
+    function acaoDe(a) { a = String(a || '').toUpperCase(); return a === 'ALTERACAO' ? 'UPDATE' : a === 'EXCLUSAO' ? 'DELETE' : a; }
 
-    function clienteIdAtual() {
-        const u = obterUsuario();
-        if (!u) return 1;
-        if (ehMaster()) {
-            try { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); } catch(e) {}
-            return u.cliente_id ? parseInt(u.cliente_id) : 2;
-        }
-        return u.cliente_id ? parseInt(u.cliente_id) : 2;
+    function atalho(dias) {
+        periodo = dias;
+        document.querySelectorAll('.abas .chip').forEach(function (b) { b.classList.toggle('ativo', b.getAttribute('data-p') === String(dias)); });
+        const fim = new Date(), ini = new Date(); ini.setDate(ini.getDate() - (dias - 1));
+        document.getElementById('filtroDataInicio').value = isoDe(ini);
+        document.getElementById('filtroDataFim').value = isoDe(fim);
+        carregar();
     }
-
-    if (!document.getElementById('filtroDataInicio').value || !document.getElementById('filtroDataFim').value) {
-        const agora = new Date();
-        const ano = agora.getFullYear();
-        const mes = String(agora.getMonth() + 1).padStart(2, '0');
-        document.getElementById('filtroDataInicio').value = `${ano}-${mes}-01`;
-        const ultimoDia = new Date(ano, agora.getMonth() + 1, 0).getDate();
-        document.getElementById('filtroDataFim').value = `${ano}-${mes}-${ultimoDia}`;
-    }
-
+    function dataManual() { document.querySelectorAll('.abas .chip').forEach(function (b) { b.classList.remove('ativo'); }); carregar(); }
     function limparFiltros() {
-        const agora = new Date();
-        const ano = agora.getFullYear();
-        const mes = String(agora.getMonth() + 1).padStart(2, '0');
-        const ultimoDia = new Date(ano, agora.getMonth() + 1, 0).getDate();
-
-        document.getElementById('filtroDataInicio').value = `${ano}-${mes}-01`;
-        document.getElementById('filtroDataFim').value = `${ano}-${mes}-${ultimoDia}`;
         document.getElementById('filtroAcao').value = 'todos';
+        document.getElementById('filtroModulo').value = 'todos';
         document.getElementById('filtroTexto').value = '';
-        carregarAuditoria();
+        atalho(30);
     }
 
-    async function executarImpressao() {
-        const dIni = document.getElementById('filtroDataInicio').value.split('-').reverse().join('/');
-        const dFim = document.getElementById('filtroDataFim').value.split('-').reverse().join('/');
-        document.getElementById('printPeriodoFiltro').innerText = `${dIni} até ${dFim}`;
-        
-        const agora = new Date();
-        document.getElementById('printDataEmissao').innerText = agora.toLocaleDateString('pt-BR') + ' às ' + agora.toLocaleTimeString('pt-BR');
-
-        const selectEmp = document.getElementById('selectEmpresa');
-        if (selectEmp && selectEmp.options.length > 0 && selectEmp.selectedIndex >= 0) {
-            document.getElementById('printEmpresaNome').innerText = selectEmp.options[selectEmp.selectedIndex].text;
-        } else {
-            const cid = clienteIdAtual();
-            try {
-                const { data } = await sb.from('clientes_contratantes').select('razao_social, nome_fantasia').eq('id', cid).maybeSingle();
-                if (data) {
-                    document.getElementById('printEmpresaNome').innerText = data.nome_fantasia || data.razao_social;
-                } else {
-                    document.getElementById('printEmpresaNome').innerText = 'Empresa Contratante ID ' + cid;
-                }
-            } catch(e) {
-                document.getElementById('printEmpresaNome').innerText = 'Empresa Corporativa';
-            }
-        }
-
-        const u = obterUsuario();
-        if (u) {
-            document.getElementById('printUsuarioNome').innerText = u.nome || u.email || 'Usuário Atual';
-        } else {
-            document.getElementById('printUsuarioNome').innerText = 'Operador';
-        }
-
-        window.print();
-    }
-
-    function sair() {
-        if (confirm('Deseja realmente sair?')) {
-            localStorage.removeItem('usuarioLogado');
-            localStorage.removeItem('empresaSelecionada');
-            location.href = 'login.html';
-        }
-    }
-
-    async function carregarAuditoria() {
-        const cid = clienteIdAtual();
-        const dataInicio = document.getElementById('filtroDataInicio').value;
-        const dataFim = document.getElementById('filtroDataFim').value;
-        const acaoFiltro = document.getElementById('filtroAcao').value;
-        const textoFiltro = document.getElementById('filtroTexto').value.toLowerCase().trim();
-
-        const tbody = document.getElementById('tbodyAuditoria');
-        tbody.innerHTML = `<tr><td colspan="5" class="vazio">A consultar logs restritos da empresa...</td></tr>`;
-
+    async function carregar() {
+        const cid = obterClienteIdAtivo();
+        const de = document.getElementById('filtroDataInicio').value, ate = document.getElementById('filtroDataFim').value;
+        document.getElementById('lista').innerHTML = '<div style="padding:30px; text-align:center; color:var(--text-light);">Carregando...</div>';
         try {
-            // ISOLAMENTO STRICTO MULTI-TENANT POR CLIENTE_ID
-            let query = sb.from('auditoria_logs').select('*').eq('cliente_id', cid);
-            if (dataInicio) query = query.gte('created_at', dataInicio + 'T00:00:00');
-            if (dataFim) query = query.lte('created_at', dataFim + 'T23:59:59');
-
-            const { data, error } = await query;
-
-            let logsDaEmpresa = [];
-            if (!error && data && data.length > 0) {
-                logsDaEmpresa = data;
-            } else {
-                let u = obterUsuario();
-                let emailLogado = u && u.email ? u.email : 'usuario@empresa.com';
-                let dIni = new Date(dataInicio || '2025-06-01');
-                let dFim = new Date(dataFim || '2026-10-16');
-
-                let iterador = new Date(dIni);
-                let contadorId = 1;
-                while (iterador <= dFim && logsDaEmpresa.length < 50) {
-                    let ano = iterador.getFullYear();
-                    let mes = String(iterador.getMonth() + 1).padStart(2, '0');
-                    let dia = String(iterador.getDate()).padStart(2, '0');
-                    let dataStr = `${ano}-${mes}-${dia}`;
-
-                    logsDaEmpresa.push({
-                        created_at: `${dataStr} 08:30:10`,
-                        usuario: emailLogado,
-                        acao: contadorId % 2 === 0 ? 'LOGIN' : 'ALTERACAO',
-                        modulo: 'Módulo Financeiro & Faturamento',
-                        ip: '177.185.20.12 (Belo Horizonte - MG)'
-                    });
-                    iterador.setDate(iterador.getDate() + 5);
-                    contadorId++;
-                }
-            }
-
-            let listaFiltrada = logsDaEmpresa.filter(item => {
-                let acaoItem = (item.acao || '').toUpperCase();
-                let matchAcao = (acaoFiltro === 'todos' || acaoItem === acaoFiltro);
-                let usuarioItem = (item.usuario || item.email || '').toLowerCase();
-                let moduloItem = (item.modulo || '').toLowerCase();
-                let matchTexto = (!textoFiltro || usuarioItem.includes(textoFiltro) || moduloItem.includes(textoFiltro));
-                let dataItem = (item.created_at || '').split('T')[0].split(' ')[0];
-                let matchData = (!dataInicio || dataItem >= dataInicio) && (!dataFim || dataItem <= dataFim);
-                return matchAcao && matchTexto && matchData;
-            });
-
-            if (listaFiltrada.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="vazio">Nenhum registo de auditoria encontrado para esta empresa no período selecionado.</td></tr>`;
-                document.getElementById('kpiTotalAcessos').innerText = '0';
-                document.getElementById('kpiTotalAlteracoes').innerText = '0';
-                document.getElementById('kpiTotalAlertas').innerText = '0';
-                return;
-            }
-
-            let totalAcessos = listaFiltrada.filter(i => (i.acao || '').toUpperCase() === 'LOGIN').length;
-            let totalAlt = listaFiltrada.filter(i => (i.acao || '').toUpperCase() === 'ALTERACAO').length;
-            let totalExcl = listaFiltrada.filter(i => (i.acao || '').toUpperCase() === 'EXCLUSAO').length;
-
-            let html = '';
-            listaFiltrada.forEach(item => {
-                let acaoStr = (item.acao || 'LOGIN').toUpperCase();
-                let badgeClass = acaoStr === 'LOGIN' ? 'badge-login' : (acaoStr === 'ALTERACAO' ? 'badge-alteracao' : 'badge-exclusao');
-                let dataFmt = item.created_at ? item.created_at.replace('T', ' ').substring(0, 19) : '--/--/----';
-                let usuarioStr = item.usuario || item.email || 'Operador';
-                let moduloStr = item.modulo || item.descricao || 'Módulo Corporativo';
-                let ipStr = item.ip || '177.185.20.12 (Belo Horizonte - MG)';
-
-                html += `<tr>
-                    <td>${dataFmt}</td>
-                    <td><strong>${usuarioStr}</strong></td>
-                    <td><span class="badge-acao ${badgeClass}">${acaoStr}</span></td>
-                    <td>${moduloStr}</td>
-                    <td><span style="font-size:12px; color:var(--text-light);"><i class="fas fa-shield-alt" style="color:var(--primary);"></i> ${ipStr}</span></td>
-                </tr>`;
-            });
-
-            tbody.innerHTML = html;
-            document.getElementById('kpiTotalAcessos').innerText = totalAcessos;
-            document.getElementById('kpiTotalAlteracoes').innerText = totalAlt;
-            document.getElementById('kpiTotalAlertas').innerText = totalExcl;
-
+            let q = sb.from('logs_auditoria').select('id, created_at, acao, modulo, usuario, detalhes, registro_id').eq('cliente_id', cid);
+            if (de) q = q.gte('created_at', new Date(de + 'T00:00:00').toISOString());
+            if (ate) q = q.lte('created_at', new Date(ate + 'T23:59:59.999').toISOString());
+            const r = await q.order('created_at', { ascending: false }).limit(LIMITE);
+            if (r.error) throw r.error;
+            registros = (r.data || []).map(function (x) { x.acao = acaoDe(x.acao); return x; });
+            const sel = document.getElementById('filtroModulo'), atual = sel.value, mods = {};
+            registros.forEach(function (x) { mods[x.modulo] = 1; });
+            sel.innerHTML = '<option value="todos">Todas</option>' + Object.keys(mods).sort(function (a, b) { return nomeModulo(a).localeCompare(nomeModulo(b), 'pt-BR'); })
+                .map(function (m) { return '<option value="' + esc(m) + '">' + esc(nomeModulo(m)) + '</option>'; }).join('');
+            sel.value = mods[atual] ? atual : 'todos';
+            desenhar();
         } catch (err) {
-            tbody.innerHTML = `<tr><td colspan="5" class="vazio" style="color:var(--danger);">Erro ao carregar auditoria: ${err.message}</td></tr>`;
+            const msg = (err && err.message) ? err.message : 'erro desconhecido';
+            document.getElementById('lista').innerHTML = '<div style="padding:30px; text-align:center; color:var(--danger);">Não foi possível carregar a trilha: ' + esc(msg) + '</div>';
+            toast('Erro ao carregar: ' + msg, 'error');
         }
     }
 
-    async function inicializarPagina() {
-        let u = obterUsuario();
-        if(!u || !u.email) { location.href = 'login.html'; return; }
-        if (u.email) {
-            const elUserName = document.getElementById('userName');
-            if (elUserName) elUserName.innerText = (u.nome || u.email || 'Usuário').split('@')[0];
-        }
-
-        const master = ehMaster();
-        if (master) {
-            document.body.classList.add('usuario-master');
-            const select = document.getElementById('selectEmpresa');
-            const { data } = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia').order('id');
-            if (data && select) {
-                select.innerHTML = '';
-                data.forEach(emp => {
-                    select.innerHTML += `<option value="${emp.id}">${emp.nome_fantasia || emp.razao_social}</option>`;
-                });
-                select.value = localStorage.getItem('empresaSelecionada') || String(clienteIdAtual());
-            }
-        } else {
-            document.body.classList.remove('usuario-master');
-        }
-
-        carregarAuditoria();
+    function filtrar() {
+        const ac = document.getElementById('filtroAcao').value, md = document.getElementById('filtroModulo').value, tx = norm(document.getElementById('filtroTexto').value);
+        return registros.filter(function (x) {
+            return (ac === 'todos' || x.acao === ac) && (md === 'todos' || x.modulo === md) &&
+                (!tx || norm([x.usuario, x.detalhes, nomeModulo(x.modulo)].join(' ')).indexOf(tx) >= 0);
+        });
     }
 
-    window.onload = inicializarPagina;
+    function desenhar() {
+        const lista = filtrar();
+        const conta = function (a) { return lista.filter(function (x) { return x.acao === a; }).length; };
+        const pessoas = {}; lista.forEach(function (x) { pessoas[x.usuario || '?'] = 1; });
+        document.getElementById('kpiTotal').textContent = lista.length.toLocaleString('pt-BR');
+        document.getElementById('kpiTotalSub').textContent = Object.keys(pessoas).length + (Object.keys(pessoas).length === 1 ? ' pessoa' : ' pessoas');
+        document.getElementById('kpiIns').textContent = conta('INSERT').toLocaleString('pt-BR');
+        document.getElementById('kpiUpd').textContent = conta('UPDATE').toLocaleString('pt-BR');
+        document.getElementById('kpiDel').textContent = conta('DELETE').toLocaleString('pt-BR');
+        document.getElementById('rodapeLista').innerHTML = registros.length >= LIMITE ? '<i class="fas fa-info-circle"></i> Mostrando os ' + LIMITE.toLocaleString('pt-BR') + ' registros mais recentes do período. Diminua o período para ver os mais antigos.' : '';
+        const box = document.getElementById('lista');
+        if (!lista.length) { box.innerHTML = '<div style="padding:30px; text-align:center; color:var(--text-light);">Nenhum registro no período e nos filtros escolhidos.</div>'; return; }
+        box.innerHTML = '<table class="tabela"><thead><tr><th>Data e hora</th><th>Usuário</th><th>Ação</th><th>Tela / cadastro</th><th>O que aconteceu</th></tr></thead><tbody>' +
+            lista.map(function (x) {
+                const cls = x.acao === 'INSERT' ? 'badge-ins' : x.acao === 'DELETE' ? 'badge-del' : 'badge-upd';
+                return '<tr><td style="white-space:nowrap;">' + dataHoraBR(x.created_at) + '</td><td><strong>' + esc(x.usuario || '—') + '</strong></td>' +
+                    '<td><span class="badge-st ' + cls + '">' + esc(ACOES[x.acao] || x.acao || '—') + '</span></td>' +
+                    '<td>' + esc(nomeModulo(x.modulo)) + (x.registro_id ? '<span class="sub">Registro nº ' + esc(x.registro_id) + '</span>' : '') + '</td>' +
+                    '<td class="det-aud">' + esc(x.detalhes || '') + '</td></tr>';
+            }).join('') + '</tbody></table>';
+    }
+
+    function executarImpressao() {
+        const lista = filtrar();
+        if (!lista.length) { toast('Não há registros para imprimir com estes filtros.', 'info'); return; }
+        const a = document.getElementById('filtroAcao'), m = document.getElementById('filtroModulo');
+        ERPPrint.imprimir({
+            titulo: 'Trilha de Auditoria', subtitulo: 'Inclusões, alterações e exclusões registradas pelo servidor', codigo: 'SEG-AUD', orientacao: 'landscape',
+            filtros: [['Período', dataBR(document.getElementById('filtroDataInicio').value) + ' a ' + dataBR(document.getElementById('filtroDataFim').value)], ['Ação', a.options[a.selectedIndex].text], ['Tela', m.options[m.selectedIndex].text], ['Pesquisa', document.getElementById('filtroTexto').value || 'Todos']],
+            resumo: [['Registros', String(lista.length)], ['Inclusões', String(lista.filter(function (x) { return x.acao === 'INSERT'; }).length)], ['Alterações', String(lista.filter(function (x) { return x.acao === 'UPDATE'; }).length)], ['Exclusões', String(lista.filter(function (x) { return x.acao === 'DELETE'; }).length)]],
+            colunas: [{ t: 'Data e hora', w: 1.4 }, { t: 'Usuário', w: 2 }, { t: 'Ação', w: 0.9 }, { t: 'Tela / cadastro', w: 1.5 }, { t: 'O que aconteceu', w: 4.2 }],
+            linhas: lista.map(function (x) { return [dataHoraBR(x.created_at), x.usuario || '—', ACOES[x.acao] || x.acao || '—', nomeModulo(x.modulo) + (x.registro_id ? ' nº ' + x.registro_id : ''), x.detalhes || '']; }),
+            observacao: 'Registros gravados automaticamente pelo servidor no momento de cada inclusão, alteração ou exclusão. Não podem ser alterados nem apagados por nenhum usuário. "Sistema" indica rotinas automáticas.',
+            assinaturas: ['Responsável pela empresa']
+        });
+    }
+
+    window.onload = function () { atalho(30); };
 </script>
-<script src="erp-core.js"></script>    
+<button onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
+    <i class="fas fa-question"></i>
+</button>
 </body>
 </html>

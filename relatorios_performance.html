@@ -99,7 +99,7 @@
             <div class="modal-title"><i class="fas fa-file-invoice" style="color:var(--primary);"></i> Dossier Executivo do Projeto</div>
             <button class="btn-secondary" onclick="fecharModal()"><i class="fas fa-times"></i> Fechar</button>
         </div>
-        <div id="conteudoModalDetalhes" style="font-size: 13px; line-height: 1.6;">A carregar detalhes...</div>
+        <div id="conteudoModalDetalhes" style="font-size: 13px; line-height: 1.6;">Carregando detalhes...</div>
         <div style="display:flex; justify-content: flex-end; gap: 10px; margin-top: 10px;">
             <button class="btn-acao" onclick="window.print()"><i class="fas fa-print"></i> Imprimir Dossier</button>
         </div>
@@ -182,7 +182,7 @@
             <span><i class="fas fa-hand-holding-usd"></i> Execução do Fomento por Projeto</span>
         </div>
         <div style="font-size:12px;color:var(--text-light);margin-bottom:8px;">Contratado e liberado são os totais do projeto. O gasto, o saldo e o gasto por rubrica respeitam o período filtrado acima.</div>
-        <div id="tabelaFomento" style="overflow-x:auto;">A carregar execução do fomento...</div>
+        <div id="tabelaFomento" style="overflow-x:auto;">Carregando execução do fomento...</div>
         <div id="gastoRubricaBox" style="margin-top:16px;"></div>
         <div style="margin-top:12px;"><button class="btn-secondary" onclick="imprimirGastoRubrica()"><i class="fas fa-print"></i> Imprimir gasto por rubrica</button></div>
     </div>
@@ -192,7 +192,7 @@
         <div class="panel-header">
             <span><i class="fas fa-table"></i> Matriz Consolidada de Performance por Projeto</span>
         </div>
-        <div id="tabelaPerformance" style="overflow-x:auto;">A carregar matriz analítica...</div>
+        <div id="tabelaPerformance" style="overflow-x:auto;">Carregando matriz analítica...</div>
     </div>
 </div>
 
@@ -221,16 +221,20 @@ setInterval(function(){
     document.getElementById('relogioTopo').textContent = d.toLocaleDateString('pt-BR') + ', ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'});
 }, 1000);
 
+function clienteIdRel(){ return (typeof window.clienteIdAtual === 'function') ? window.clienteIdAtual() : 1; }
+
 async function carregarDadosGerais(){
     try {
-        var pRes = await sb.from('projetos_pd').select('*');
-        var cRes = await sb.from('custos_pd').select('*');
-        var fRes = await sb.from('faturamento_pd').select('*');
-        var aRes = await sb.from('ativos_equipamentos').select('*');
+        // Sempre só a empresa selecionada (nunca misturar dados de empresas diferentes)
+        var cid = clienteIdRel();
+        var pRes = await sb.from('projetos_pd').select('*').eq('cliente_id', cid);
+        var cRes = await sb.from('custos_pd').select('*').eq('cliente_id', cid);
+        var fRes = await sb.from('faturamento_pd').select('*').eq('cliente_id', cid);
+        var aRes = await sb.from('ativos_equipamentos').select('*').eq('cliente_id', cid);
 
-        var apRes = await sb.from('aportes_pd').select('projeto_id,valor');
-        var ctRes = await sb.from('contratos_fomento').select('projeto_id,financiador,valor_total');
-        var rbRes = await sb.from('rubricas_pd').select('id,projeto_id,codigo,nome');
+        var apRes = await sb.from('aportes_pd').select('projeto_id,valor').eq('cliente_id', cid);
+        var ctRes = await sb.from('contratos_fomento').select('projeto_id,financiador,valor_total').eq('cliente_id', cid);
+        var rbRes = await sb.from('rubricas_pd').select('id,projeto_id,codigo,nome').eq('cliente_id', cid);
         aportesCache = apRes.data || [];
         contratosCache = ctRes.data || [];
         rubricasCache = rbRes.data || [];
@@ -482,7 +486,7 @@ function verDetalhes(projId){
             html += `<li style="padding:6px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between;"><span>${c.descricao} (${formatDataBR(c.data_gasto)})</span> <strong>R$ ${fmtBR(c.valor)}</strong></li>`;
         });
     } else {
-        html += '<li style="color:var(--text-light); padding:6px;">Nenhum custo registado para este projeto.</li>';
+        html += '<li style="color:var(--text-light); padding:6px;">Nenhum custo registrado para este projeto.</li>';
     }
     html += `</ul>`;
 

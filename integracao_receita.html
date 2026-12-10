@@ -69,7 +69,7 @@
         <div class="page-subtitle">Ligue o escritório ao Integra Contador do Serpro para consultar a Receita Federal sem abrir o e-CAC cliente por cliente.</div>
     </div>
 
-    <div class="aviso"><i class="fas fa-shield-halved"></i> <b>Segurança:</b> por enquanto a integração é <b>somente leitura</b>: o Sacramento <b>não envia nem transmite nada</b> à Receita. As chaves e o certificado ficam <b>criptografados no servidor</b> e nunca voltam para a tela. Quem cadastra é o administrador do escritório.</div>
+    <div class="aviso"><i class="fas fa-shield-halved"></i> <b>Segurança:</b> o Sacramento só fala com a Receita quando alguém do escritório pede, e sempre pede confirmação antes: hoje, a <b>declaração do Simples Nacional (PGDAS-D)</b> e o <b>DAS</b>, na tela Apuração do Simples Nacional. Para isso, cada cliente precisa ter dado a <b>procuração eletrônica</b> no e-CAC ao escritório (CNPJ) ou ao contador (CPF; veja o quadro Procurador). As chaves e o certificado ficam <b>criptografados no servidor</b> e nunca voltam para a tela. Quem cadastra é o administrador do escritório.</div>
 
     <div class="panel">
         <div class="panel-title"><i class="fas fa-plug"></i> Conexão do escritório</div>
@@ -78,6 +78,15 @@
             <tbody id="corpo"><tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-light);">Carregando...</td></tr></tbody>
         </table></div>
         <div class="dica">O certificado e-CNPJ A1 vale 1 ano. Perto do vencimento, renove o certificado e cadastre de novo aqui (substitui o anterior). O certificado precisa ser <b>o mesmo e-CNPJ usado na contratação</b> do Integra Contador.</div>
+    </div>
+
+    <div class="panel" id="painelProc">
+        <div class="panel-title"><i class="fas fa-user-tie"></i> Procurador (procurações no CPF)</div>
+        <div class="table-wrap"><table class="tabela">
+            <thead><tr><th>Procurador</th><th>Situação</th><th>e-CPF vence em</th><th style="text-align:right;">Ações</th></tr></thead>
+            <tbody id="corpoProc"><tr><td colspan="4" style="text-align:center; padding:20px; color:var(--text-light);">Carregando...</td></tr></tbody>
+        </table></div>
+        <div class="dica">Use quando os clientes deram a procuração do e-CAC ao <b>CPF do contador</b> (e não ao CNPJ do escritório). O sistema assina sozinho, com o e-CPF A1 guardado, o <b>Termo de Autorização</b> exigido pelo Serpro, e os envios saem em nome do procurador. Assim não é preciso refazer nenhuma procuração. Certificado A3 (cartão ou token) não serve aqui: é preciso o e-CPF A1.</div>
     </div>
 
     <div class="panel">
@@ -102,7 +111,7 @@
             <li>Na <b>Área do Cliente Serpro</b> (cliente.serpro.gov.br), copie a <b>Consumer Key</b> e a <b>Consumer Secret</b>.</li>
             <li>Tenha em mãos o arquivo do certificado e-CNPJ <b>A1</b> (.pfx ou .p12) e a senha dele.</li>
             <li>Clique em <b>Cadastrar / atualizar credenciais</b>, preencha, guarde e depois clique em <b>Testar conexão</b>.</li>
-            <li>Os clientes precisam ter dado a <b>autorização de acesso</b> (antiga procuração eletrônica) ao escritório no e-CAC. Essa parte é feita fora do Sacramento.</li>
+            <li>Os clientes precisam ter dado a <b>procuração eletrônica</b> no e-CAC ao escritório (CNPJ) <b>ou</b> ao contador (CPF). Se for ao CPF, cadastre o <b>e-CPF A1 do contador</b> no quadro <b>Procurador</b>. As procurações são feitas fora do Sacramento.</li>
         </ol>
     </details>
 </div>
@@ -122,6 +131,22 @@
     <div class="modal-rodape">
         <button class="btn-acao cinza" onclick="fecharNovo()">Cancelar</button>
         <button class="btn-acao sucesso" id="btnSalvar" onclick="salvar()"><i class="fas fa-lock"></i> Guardar com segurança</button>
+    </div>
+</div></div>
+
+<div class="modal-bg" id="modalProc"><div class="modal">
+    <h3><i class="fas fa-user-tie"></i> Procurador (e-CPF A1)</h3>
+    <div class="aviso" style="margin-bottom:14px;">Os dados vão direto ao servidor por conexão segura e ficam criptografados. <b>Nunca envie a senha ou o certificado por mensagem ou e-mail.</b></div>
+    <div class="grid">
+        <div><label>CPF do procurador</label><input id="p_cpf" class="form-control" placeholder="000.000.000-00" maxlength="14"></div>
+        <div><label>Nome completo</label><input id="p_nome" class="form-control" autocomplete="off"></div>
+        <div><label>Certificado e-CPF A1 (.pfx ou .p12)</label><input id="p_pfx" class="form-control" type="file" accept=".pfx,.p12" style="padding-top:9px;"></div>
+        <div><label>Senha do certificado</label><input id="p_senha" class="form-control" type="password" autocomplete="new-password" spellcheck="false"></div>
+    </div>
+    <div class="dica">O certificado precisa ser do <b>mesmo CPF</b> que recebeu as procurações no e-CAC. Depois de guardar, clique em <b>Testar procurador</b>.</div>
+    <div class="modal-rodape">
+        <button class="btn-acao cinza" onclick="fecharProc()">Cancelar</button>
+        <button class="btn-acao sucesso" id="btnSalvarProc" onclick="salvarProc()"><i class="fas fa-lock"></i> Guardar com segurança</button>
     </div>
 </div></div>
 
@@ -171,6 +196,42 @@
         tb.innerHTML = '<tr><td><b>' + esc(fmtCnpj(conf.cnpj_contratante)) + '</b></td><td>' + chipSituacao(conf) + '</td><td>' + avisoValidade(conf.validade) + '</td><td>' + dataHoraBR(conf.ultimo_teste_em) + '</td>' +
             '<td style="text-align:right; white-space:nowrap;"><button class="btn-acao btn-mini" onclick="testar(this)"><i class="fas fa-vial"></i> Testar conexão</button> <button class="btn-acao btn-mini alerta" onclick="remover()"><i class="fas fa-trash"></i> Remover</button></td></tr>';
     }
+    function fmtCpfMasc(c) { c = String(c || ''); return c.length === 11 ? c.slice(0, 3) + '.***.***-' + c.slice(9) : '—'; }
+    function renderProc() {
+        const tb = document.getElementById('corpoProc');
+        if (!conf) { tb.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:20px; color:var(--text-light);">Cadastre primeiro as credenciais do escritório.</td></tr>'; return; }
+        if (!conf.procurador_cpf) { tb.innerHTML = '<tr><td colspan="3" style="padding:18px; color:var(--text-light);">Nenhum procurador cadastrado. Só é preciso se as procurações dos clientes foram dadas ao CPF do contador.</td><td style="text-align:right;"><button class="btn-acao btn-mini sucesso" onclick="abrirProc()"><i class="fas fa-plus"></i> Cadastrar procurador</button></td></tr>'; return; }
+        const st = conf.procurador_status === 'ativa' ? '<span class="chip verde">Funcionando</span>' : conf.procurador_status === 'erro' ? '<span class="chip vermelho">Com erro</span><span class="sub">' + esc(conf.procurador_erro || '') + '</span>' : '<span class="chip amarelo">Não testado</span>';
+        tb.innerHTML = '<tr><td><b>' + esc(conf.procurador_nome || '') + '</b><span class="sub">CPF ' + fmtCpfMasc(conf.procurador_cpf) + '</span></td><td>' + st + '</td><td>' + avisoValidade(conf.procurador_validade) + '</td>' +
+            '<td style="text-align:right; white-space:nowrap;"><button class="btn-acao btn-mini" onclick="testarProc(this)"><i class="fas fa-vial"></i> Testar procurador</button> <button class="btn-acao btn-mini cinza" onclick="abrirProc()"><i class="fas fa-rotate"></i> Trocar</button> <button class="btn-acao btn-mini alerta" onclick="removerProc()"><i class="fas fa-trash"></i></button></td></tr>';
+    }
+    function abrirProc() { ['p_cpf', 'p_nome', 'p_senha'].forEach(function (i) { document.getElementById(i).value = ''; }); document.getElementById('p_pfx').value = ''; document.getElementById('modalProc').classList.add('on'); }
+    function fecharProc() { document.getElementById('modalProc').classList.remove('on'); document.getElementById('p_senha').value = ''; }
+    async function salvarProc() {
+        const bt = document.getElementById('btnSalvarProc'); bt.disabled = true;
+        try {
+            const pfx = await lerBase64(document.getElementById('p_pfx'));
+            if (!pfx) throw new Error('Escolha o arquivo do e-CPF (.pfx ou .p12).');
+            const r = await chamar({ acao: 'salvar_procurador', cliente_id: CID, cpf: document.getElementById('p_cpf').value, nome: document.getElementById('p_nome').value, pfx_base64: pfx, pfx_senha: document.getElementById('p_senha').value });
+            if (!r.ok) throw new Error(r.erro || 'Não foi possível salvar.');
+            fecharProc(); toast('Procurador guardado com segurança. Agora clique em Testar procurador.', 'success'); await carregar();
+        } catch (e) { toast(e.message || String(e), 'error'); }
+        finally { bt.disabled = false; }
+    }
+    async function testarProc(btn) {
+        btn.disabled = true; const t = btn.innerHTML; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testando';
+        try {
+            const r = await chamar({ acao: 'testar_procurador', cliente_id: CID });
+            if (r.ok) toast('O Serpro aceitou o Termo de Autorização do procurador. Os envios já podem sair em nome dele.', 'success');
+            else toast(r.erro || 'O teste falhou.', 'error');
+        } catch (e) { toast(e.message || String(e), 'error'); }
+        btn.disabled = false; btn.innerHTML = t; await carregar();
+    }
+    async function removerProc() {
+        if (!confirm('Remover o procurador? O e-CPF guardado será apagado e os envios voltam a sair em nome do escritório (CNPJ).')) return;
+        try { const r = await chamar({ acao: 'remover_procurador', cliente_id: CID }); if (!r.ok) throw new Error(r.erro || 'Erro'); toast('Procurador removido.', 'info'); await carregar(); }
+        catch (e) { toast(e.message || String(e), 'error'); }
+    }
     function renderUso(resumo, lista) {
         resumo = resumo || {};
         document.getElementById('kCham').textContent = resumo.chamadas || 0;
@@ -188,7 +249,7 @@
     async function carregar() {
         const r = await sb.rpc('integra_config_listar', { p_cliente: CID });
         if (r.error) { document.getElementById('corpo').innerHTML = '<tr><td colspan="5" style="padding:24px; color:var(--danger);">' + esc(r.error.message) + '</td></tr>'; return; }
-        conf = (r.data || [])[0] || null; document.getElementById('btnNovo').style.display = ''; render();
+        conf = (r.data || [])[0] || null; document.getElementById('btnNovo').style.display = ''; render(); renderProc();
         const h = new Date(); const ini = isoDia(new Date(h.getFullYear(), h.getMonth(), 1, 12)), fim = isoDia(h);
         document.getElementById('periodoUso').textContent = dataBR(ini) + ' a ' + dataBR(fim);
         const rs = await sb.rpc('integra_uso_resumo', { p_cliente: CID, p_ini: ini, p_fim: fim });

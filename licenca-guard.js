@@ -129,7 +129,7 @@
     /* ---------- faixa de aviso ---------- */
     function faixa(cor, icone, html, fechavel) {
         if (document.getElementById('faixaLicencaCore')) return;
-        var chave = 'faixaLicFechada_' + new Date().toISOString().slice(0, 10);
+        var chave = 'faixaLicFechada_' + new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
         if (fechavel) { try { if (sessionStorage.getItem(chave)) return; } catch (e) {} }
         var cores = { azul: ['#dbeafe', '#1e3a8a', '#3b82f6'], amarelo: ['#fef3c7', '#78350f', '#f59e0b'], vermelho: ['#fee2e2', '#7f1d1d', '#ef4444'], cinza: ['#e2e8f0', '#1e293b', '#64748b'] };
         var c = cores[cor] || cores.azul;
@@ -165,7 +165,7 @@
     /* ---------- bloqueio parcial: só consulta ---------- */
     function instalarSoConsulta() {
         if (LIVRES_PARCIAL.indexOf(pagina) > -1) return;
-        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registar|enviar)/i;
+        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registrar|enviar)/i;
         var LIVRES = /(imprimir|print|pdf|csv|excel|exportar|filtrar|buscar|pesquisar|voltar|fechar|cancelar|limpar|aplicar|visualizar|detalhe|consultar|sair)/i;
         var MSG = 'Acesso limitado (somente consulta) por pendência na licença. Fale com ' + contato() + '.';
         document.addEventListener('click', function (e) {

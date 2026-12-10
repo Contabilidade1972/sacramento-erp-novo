@@ -9,6 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth-guard.js"></script>
     <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
     <style>
         *{margin:0;padding:0;box-sizing:border-box}
         :root{--primary:#2563eb;--primary-dark:#1d4ed8;--secondary:#1e3a8a;--success:#10b981;--danger:#ef4444;--warning:#f59e0b;--bg:#f8fafc;--card:#ffffff;--text-main:#0f172a;--text-light:#64748b;--border:#e2e8f0}
@@ -68,7 +69,7 @@
         </div>
         <div class="card-header">
             <h3><i class="fas fa-warehouse" style="color:var(--primary)"></i> Auditoria de Estoque Físico e Alocação de Serviços / Horas</h3>
-            <button class="btn btn-success" onclick="window.print()"><i class="fas fa-print"></i> Imprimir Relatório Filtrado</button>
+            <button class="btn btn-success" onclick="imprimirEstoque()"><i class="fas fa-print"></i> Imprimir Relatório Filtrado</button>
         </div>
         
         <!-- BARRA DE FILTROS DO INVENTÁRIO -->
@@ -169,6 +170,22 @@ async function carregarInventario() {
     aplicarFiltros();
 }
 
+function imprimirEstoque() {
+    const lista = window.__listaEstoque || produtosCache;
+    if (!lista.length) { alert('Nenhum item para imprimir com estes filtros.'); return; }
+    const num = v => parseFloat(v) || 0, fmt = v => num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const t = document.getElementById('filtroTipo');
+    const totalCusto = lista.reduce((s, p) => s + num(p.preco_custo || p.custo_unitario) * num(p.estoque || p.saldo_estoque), 0);
+    ERPPrint.imprimir({
+        titulo: 'Inventário e Estoque', subtitulo: 'Saldo de produtos e serviços cadastrados', codigo: 'EST-INV', orientacao: 'landscape',
+        filtros: [['Tipo', t.options[t.selectedIndex].text], ['Busca', document.getElementById('filtroBusca').value || 'Todos']],
+        resumo: [['Itens', String(lista.length)], ['Estoque a custo', 'R$ ' + fmt(totalCusto)]],
+        colunas: [{ t: 'Código', w: 1 }, { t: 'Descrição', w: 3 }, { t: 'Tipo', w: 1.6 }, { t: 'Centro de custo', w: 1.6 }, { t: 'Unid.', w: 0.6 }, { t: 'Custo (R$)', w: 1, a: 'right' }, { t: 'Venda (R$)', w: 1, a: 'right' }, { t: 'Saldo', w: 0.8, a: 'right' }],
+        linhas: lista.map(p => [p.codigo_interno || p.codigo || '', p.descricao || '', p.tipo_item || p.tipo || '', p.centro_custo || '—', p.unidade_medida || p.unidade || 'UN', fmt(p.preco_custo || p.custo_unitario), fmt(p.preco_venda), num(p.estoque || p.saldo_estoque).toLocaleString('pt-BR')]),
+        assinaturas: ['Responsável pelo estoque', 'Conferência']
+    });
+}
+
 function aplicarFiltros() {
     let tipoFiltro = document.getElementById('filtroTipo').value;
     let buscaTxt = document.getElementById('filtroBusca').value.trim().toLowerCase();
@@ -185,6 +202,7 @@ function aplicarFiltros() {
         }
         return true;
     });
+    window.__listaEstoque = filtrados;
     let info = [];
     if(tipoFiltro !== 'todos') info.push(`Filtro: ${tipoFiltro}`);
     if(buscaTxt) info.push(`Busca: "${buscaTxt}"`);
@@ -216,8 +234,8 @@ function aplicarFiltros() {
             <td>${badgeTipo}</td>
             <td><span style="font-size:11px; color:var(--text-light);"><i class="fas fa-tags"></i> ${p.centro_custo || 'Não informado'}</span></td>
             <td>${p.unidade_medida || p.unidade || 'UN'}</td>
-            <td style="text-align:right;">R$ ${parseFloat(p.preco_custo || 0).toFixed(2)}</td>
-            <td style="text-align:right;">R$ ${parseFloat(p.preco_venda || 0).toFixed(2)}</td>
+            <td style="text-align:right;">R$ ${parseFloat(p.preco_custo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            <td style="text-align:right;">R$ ${parseFloat(p.preco_venda || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             <td style="text-align:center;">${labelSaldo}</td>
             <td style="text-align:right;">
                 <button class="btn btn-outline" style="padding:4px 8px; font-size:11px;" onclick="ajustarEstoque(${p.id}, ${qtdAtual})"><i class="fas fa-edit"></i> Ajustar</button>
