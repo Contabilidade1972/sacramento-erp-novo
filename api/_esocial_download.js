@@ -21,7 +21,8 @@ const NS_WS_DW = 'http://www.esocial.gov.br/servicos/empregador/download/solicit
 const ACAO = {
   empregador: NS_WS_ID + '/ServicoConsultarIdentificadoresEventos/ConsultarIdentificadoresEventosEmpregador',
   trabalhador: NS_WS_ID + '/ServicoConsultarIdentificadoresEventos/ConsultarIdentificadoresEventosTrabalhador',
-  download: NS_WS_DW + '/ServicoSolicitarDownloadEventos/SolicitarDownloadEventosPorId'
+  download: NS_WS_DW + '/ServicoSolicitarDownloadEventos/SolicitarDownloadEventosPorId',
+  downloadRecibo: NS_WS_DW + '/ServicoSolicitarDownloadEventos/SolicitarDownloadEventosPorNrRecibo'
 };
 const XSI = 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"';
 const so = function (s) { return String(s == null ? '' : s).replace(/\D/g, ''); };
@@ -52,6 +53,14 @@ function downloadPorId(p) {
   return '<eSocial xmlns="http://www.esocial.gov.br/schema/download/solicitacao/id/v1_0_0" ' + XSI + '><download>' + ideEmpregador(p.cnpj) +
     '<solicDownloadEvtsPorId>' + ids.map(function (i) { return tag('id', i); }).join('') + '</solicDownloadEvtsPorId></download></eSocial>';
 }
+// Totalizadores gerados pelo próprio eSocial (S-5001, S-5011, S-5013...) só saem pelo número do recibo
+function downloadPorRecibo(p) {
+  const recs = (p.recibos || []).filter(Boolean);
+  if (!recs.length || recs.length > 50) throw new Error('Peça de 1 a 50 recibos por vez.');
+  recs.forEach(function (r) { if (!/^[\d.\-]{5,40}$/.test(r)) throw new Error('Número de recibo inválido: ' + r); });
+  return '<eSocial xmlns="http://www.esocial.gov.br/schema/download/solicitacao/nrRecibo/v1_0_0" ' + XSI + '><download>' + ideEmpregador(p.cnpj) +
+    '<solicDownloadEventosPorNrRecibo>' + recs.map(function (r) { return tag('nrRec', r); }).join('') + '</solicDownloadEventosPorNrRecibo></download></eSocial>';
+}
 function assinar(xml, cred) {
   const b64 = String(cred.certPem).replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '');
   const sig = new SignedXml({ privateKey: cred.keyPem, publicCert: cred.certPem, signatureAlgorithm: 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256', canonicalizationAlgorithm: C14N,
@@ -66,6 +75,7 @@ function envelope(ns, metodo, campo, xml) {
 }
 function soapEmpregador(p, cred) { return envelope(NS_WS_ID, 'ConsultarIdentificadoresEventosEmpregador', 'consultaEventosEmpregador', assinar(consultaEmpregador(p), cred)); }
 function soapTrabalhador(p, cred) { return envelope(NS_WS_ID, 'ConsultarIdentificadoresEventosTrabalhador', 'consultaEventosTrabalhador', assinar(consultaTrabalhador(p), cred)); }
+function soapDownloadRecibo(p, cred) { return envelope(NS_WS_DW, 'SolicitarDownloadEventosPorNrRecibo', 'solicitacao', assinar(downloadPorRecibo(p), cred)); }
 function soapDownload(p, cred) { return envelope(NS_WS_DW, 'SolicitarDownloadEventosPorId', 'solicitacao', assinar(downloadPorId(p), cred)); }
 
 // ---- leitura das respostas ----
@@ -125,10 +135,21 @@ function resumoEvento(xml) {
     r.cpf = txt(xml, 'cpfTrab'); r.matricula = txt(xml, 'matricula'); r.desligamento = txt(xml, 'dtDeslig'); r.motivo = txt(xml, 'mtvDeslig');
   } else if (tipo === 'evtTSVTermino') {
     r.cpf = txt(xml, 'cpfTrab'); r.matricula = txt(xml, 'matricula'); r.termino = txt(xml, 'dtTerm');
+  } else if (tipo === 'evtCS') {
+    // S-5011: contribuições sociais consolidadas do mês (o que a empresa deve de INSS e terceiros, por código de receita)
+    r.creditos = todos(xml, 'infoCRContrib').map(function (c) { return { codigo: txt(c, 'tpCR'), valor: num(txt(c, 'vrCR')) }; });
+    r.totalDevido = Math.round(r.creditos.reduce(function (s, c) { return s + c.valor; }, 0) * 100) / 100;
+    r.baseCp = Math.round(todos(xml, 'basesCp').reduce(function (s, b) { return s + num(txt(b, 'vrBcCp00')); }, 0) * 100) / 100;
+  } else if (tipo === 'evtBasesTrab') {
+    r.cpf = txt(xml, 'cpfTrab');
+    r.baseCp = Math.round(todos(xml, 'infoBaseCS').reduce(function (s, b) { return s + num(txt(b, 'valor')); }, 0) * 100) / 100;
+  } else if (tipo === 'evtFGTS') {
+    r.baseFgts = Math.round(todos(xml, 'basePerApur').reduce(function (s, b) { return s + num(txt(b, 'remFGTS')); }, 0) * 100) / 100;
+    r.fgts = Math.round(todos(xml, 'basePerApur').reduce(function (s, b) { return s + num(txt(b, 'dpsFGTS')); }, 0) * 100) / 100;
   } else if (tipo === 'evtFechaEvPer') {
     r.semMovimento = !!txt(xml, 'compSemMovto');
   }
   return r;
 }
 
-module.exports = { URLS, ACAO, consultaEmpregador, consultaTrabalhador, downloadPorId, assinar, soapEmpregador, soapTrabalhador, soapDownload, lerIdentificadores, lerDownload, resumoEvento };
+module.exports = { URLS, ACAO, consultaEmpregador, consultaTrabalhador, downloadPorId, downloadPorRecibo, soapDownloadRecibo, assinar, soapEmpregador, soapTrabalhador, soapDownload, lerIdentificadores, lerDownload, resumoEvento };

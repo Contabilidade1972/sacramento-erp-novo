@@ -1,7 +1,7 @@
 // POST /api/esocial-historico — traz do eSocial os eventos já enviados (histórico da folha), sem enviar nada.
 //  { acao: 'listar', empresa_id, tpEvt: 'S-1200', perApur: 'AAAA-MM' }            -> identificadores dos eventos do mês
 //  { acao: 'trabalhador', empresa_id, cpf, dtIni: 'AAAA-MM-DD', dtFim: 'AAAA-MM-DD' } -> identificadores dos eventos do trabalhador
-//  { acao: 'baixar', empresa_id, ids: ['ID...'] }  (até 50)                         -> baixa, guarda e devolve o resumo de cada evento
+//  { acao: 'baixar', empresa_id, itens: [{ id: 'ID...', nrRec }] } (até 50; ou ids: ['ID...'])                         -> baixa, guarda e devolve o resumo de cada evento
 // Certificado: o do procurador (e-CPF) cadastrado em Integração com a Receita; sem procurador, o e-CNPJ do escritório.
 // Quem pode: quem lança o fiscal da empresa (contab_pode). O CNPJ vem do cadastro.
 const B = require('./_banco');
@@ -69,20 +69,33 @@ module.exports = async function (req, res) {
       return resp(res, 200, { ok: true, diag: diag, cd: l.cd, desc: l.desc, parcial: l.parcial, total: l.total, ids: l.ids.map(function (x) { return { id: x.id, nrRec: x.nrRec, ja: !!ja[x.id] }; }) });
     }
 
-    // baixar
-    const ids = Array.isArray(b.ids) ? b.ids.slice(0, 50) : [];
-    const r = await E.postSoap(url.download, D.ACAO.download, D.soapDownload({ cnpj: cnpj, ids: ids }, cred), cred);
-    const l = D.lerDownload(r.texto);
-    if (!l.ok) return resp(res, 200, { ok: false, cd: l.cd, erro: (l.desc || ('O eSocial respondeu ' + r.status)) + (l.ocorrencias && l.ocorrencias.length ? ' — ' + l.ocorrencias.join('; ') : '') });
+    // baixar: por identificador; os que o eSocial recusar pelo identificador (totalizadores) vão pelo número do recibo
+    const itens = (Array.isArray(b.itens) ? b.itens : (Array.isArray(b.ids) ? b.ids.map(function (i) { return { id: i }; }) : [])).slice(0, 50);
+    const recDe = {}; itens.forEach(function (x) { if (x.id && x.nrRec) recDe[x.id] = x.nrRec; });
+    const arquivos = [], falhas = [];
+    const r1 = await E.postSoap(url.download, D.ACAO.download, D.soapDownload({ cnpj: cnpj, ids: itens.map(function (x) { return x.id; }) }, cred), cred);
+    const l1 = D.lerDownload(r1.texto);
+    if (!l1.ok && !l1.arquivos.length) return resp(res, 200, { ok: false, cd: l1.cd, erro: (l1.desc || ('O eSocial respondeu ' + r1.status)) + (l1.ocorrencias && l1.ocorrencias.length ? ' — ' + l1.ocorrencias.join('; ') : '') });
+    const porRecibo = [];
+    l1.arquivos.forEach(function (a, i) {
+      if (a.xml && a.id) { arquivos.push(a); return; }
+      const idPed = a.id || (itens[i] && itens[i].id);
+      if (idPed && recDe[idPed]) porRecibo.push(recDe[idPed]); else falhas.push((idPed || '') + ' ' + (a.desc || a.cd || ''));
+    });
+    if (porRecibo.length) {
+      const r2 = await E.postSoap(url.download, D.ACAO.downloadRecibo, D.soapDownloadRecibo({ cnpj: cnpj, recibos: porRecibo }, cred), cred);
+      const l2 = D.lerDownload(r2.texto);
+      l2.arquivos.forEach(function (a, i) { if (a.xml && a.id) arquivos.push(Object.assign(a, { nrRec: a.nrRec || porRecibo[i] })); else falhas.push('Recibo ' + (porRecibo[i] || '') + ' ' + (a.desc || a.cd || '')); });
+      if (!l2.arquivos.length && !l2.ok) falhas.push('Recibos: ' + (l2.desc || ('resposta ' + r2.status)));
+    }
     const linhas = [], resumos = [];
-    l.arquivos.forEach(function (a) {
-      if (!a.xml || !a.id) return;
+    arquivos.forEach(function (a) {
       const s = D.resumoEvento(a.xml);
-      resumos.push(Object.assign({ id: a.id, nrRec: a.nrRec }, s));
-      linhas.push({ cliente_id: empresa, id_evento: a.id, nr_recibo: a.nrRec || null, tipo: s.evento, per_apur: s.perApur || null, cpf: s.cpf || null, resumo: s, xml: a.xml, baixado_por: email });
+      const nr = a.nrRec || (itens.find(function (x) { return x.id === a.id; }) || {}).nrRec || null;
+      resumos.push(Object.assign({ id: a.id, nrRec: nr }, s));
+      linhas.push({ cliente_id: empresa, id_evento: a.id, nr_recibo: nr, tipo: s.evento, per_apur: s.perApur || null, cpf: s.cpf || null, resumo: s, xml: a.xml, baixado_por: email });
     });
     if (linhas.length) await B.sbFetch('/rest/v1/esocial_historico?on_conflict=cliente_id,id_evento', { method: 'POST', service: true, prefer: 'resolution=merge-duplicates,return=minimal', body: linhas });
-    const falhas = l.arquivos.filter(function (a) { return !a.xml; }).map(function (a) { return (a.id || '') + ' ' + (a.desc || a.cd || ''); });
     return resp(res, 200, { ok: true, baixados: resumos.length, falhas: falhas, resumos: resumos });
   } catch (e) {
     return resp(res, 200, { ok: false, erro: B.msgSegura(e) });
