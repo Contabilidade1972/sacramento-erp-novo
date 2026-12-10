@@ -80,9 +80,10 @@ module.exports = async function (req, res) {
     l1.arquivos.forEach(function (a, i) {
       if (a.xml && a.id) { arquivos.push(a); return; }
       const idPed = a.id || (itens[i] && itens[i].id);
-      if (idPed && recDe[idPed]) porRecibo.push(recDe[idPed]); else falhas.push((idPed || '') + ' ' + (a.desc || a.cd || ''));
+      if (idPed && recDe[idPed] && b.tentar_recibo === true) porRecibo.push(recDe[idPed]); else falhas.push((idPed || '') + ' ' + (a.desc || a.cd || ''));
     });
-    if (porRecibo.length) {
+    // pelo recibo só quando pedido (gasta um dos poucos pedidos diários do eSocial; os totalizadores do governo costumam não estar disponíveis)
+    if (porRecibo.length && b.tentar_recibo === true) {
       const r2 = await E.postSoap(url.download, D.ACAO.downloadRecibo, D.soapDownloadRecibo({ cnpj: cnpj, recibos: porRecibo }, cred), cred);
       const l2 = D.lerDownload(r2.texto);
       l2.arquivos.forEach(function (a, i) { if (a.xml && a.id) arquivos.push(Object.assign(a, { nrRec: a.nrRec || porRecibo[i] })); else falhas.push('Recibo ' + (porRecibo[i] || '') + ' ' + (a.desc || a.cd || '')); });
