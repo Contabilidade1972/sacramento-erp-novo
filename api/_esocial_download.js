@@ -48,7 +48,7 @@ function consultaTrabalhador(p) {
 function downloadPorId(p) {
   const ids = (p.ids || []).filter(Boolean);
   if (!ids.length || ids.length > 50) throw new Error('Peça de 1 a 50 eventos por vez.');
-  ids.forEach(function (i) { if (!/^ID\d{34}$/.test(i)) throw new Error('Identificador de evento inválido: ' + i); });
+  ids.forEach(function (i) { if (!/^ID\d{20,40}$/.test(i)) throw new Error('Identificador de evento inválido: ' + i); });
   return '<eSocial xmlns="http://www.esocial.gov.br/schema/download/solicitacao/id/v1_0_0" ' + XSI + '><download>' + ideEmpregador(p.cnpj) +
     '<solicDownloadEvtsPorId>' + ids.map(function (i) { return tag('id', i); }).join('') + '</solicDownloadEvtsPorId></download></eSocial>';
 }
