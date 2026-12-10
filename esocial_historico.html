@@ -148,7 +148,7 @@
         <div class="panel-title"><span class="t"><i class="fas fa-calendar-days" style="color:var(--primary);"></i> Folha declarada mês a mês</span>
             <span class="acoes"><button class="btn-acao cinza" type="button" onclick="imprimirMeses()"><i class="fas fa-print"></i> Imprimir</button></span></div>
         <div class="table-wrap"><table class="tabela">
-            <thead><tr><th>Mês</th><th class="num">Trabalhadores</th><th class="num">Deles, sócios</th><th class="num">Líquido pago (S-1210)</th><th>Fechamento</th></tr></thead>
+            <thead><tr><th>Mês</th><th class="num">Trabalhadores</th><th class="num">Deles, sócios</th><th class="num">Líquido pago (S-1210)</th><th class="num">INSS devido (S-5011)</th><th class="num">FGTS (S-5013)</th><th>Fechamento</th></tr></thead>
             <tbody id="tbMes"></tbody>
         </table></div>
         <div class="dica">Trabalhadores com remuneração informada no S-1200 do mês; líquido pago conforme os pagamentos informados no S-1210 do mês. Os eventos completos ficam guardados para a conferência.</div>
@@ -241,6 +241,8 @@
             if (s.evento === 'evtRemun') { x.cpfs[s.cpf] = true; if ((s.categorias || []).some(function (c) { return CAT_SOCIO.indexOf(c) >= 0; })) x.socios[s.cpf] = true; }
             if (s.evento === 'evtPgtos') (s.pagamentos || []).forEach(function (g) { x.liq += Number(g.liquido || 0); });
             if (s.evento === 'evtFechaEvPer') x.fechado = s.semMovimento ? 'Sem movimento' : 'Fechado';
+            if (s.evento === 'evtCS') x.inss = (x.inss || 0) + Number(s.totalDevido || 0);
+            if (s.evento === 'evtFGTS') x.fgts = (x.fgts || 0) + Number(s.fgts || 0);
         });
         return Object.keys(m).sort().reverse().map(function (k) { return Object.assign({ mes: k }, m[k]); });
     }
@@ -251,8 +253,8 @@
         }).join('') : '<tr><td colspan="8" style="text-align:center; color:var(--text-light); padding:26px;">Nada trazido ainda.</td></tr>';
         const ms = meses();
         document.getElementById('tbMes').innerHTML = ms.length ? ms.map(function (x) {
-            return '<tr><td><b>' + mesBR(x.mes) + '</b></td><td class="num">' + Object.keys(x.cpfs).length + '</td><td class="num">' + Object.keys(x.socios).length + '</td><td class="num"><b>' + brl(x.liq) + '</b></td><td>' + (x.fechado || '—') + '</td></tr>';
-        }).join('') : '<tr><td colspan="5" style="text-align:center; color:var(--text-light); padding:26px;">Nada trazido ainda.</td></tr>';
+            return '<tr><td><b>' + mesBR(x.mes) + '</b></td><td class="num">' + Object.keys(x.cpfs).length + '</td><td class="num">' + Object.keys(x.socios).length + '</td><td class="num"><b>' + brl(x.liq) + '</b></td><td class="num">' + (x.inss != null ? brl(x.inss) : '—') + '</td><td class="num">' + (x.fgts != null ? brl(x.fgts) : '—') + '</td><td>' + (x.fechado || '—') + '</td></tr>';
+        }).join('') : '<tr><td colspan="7" style="text-align:center; color:var(--text-light); padding:26px;">Nada trazido ainda.</td></tr>';
     }
     async function chamar(corpo) {
         const s = await sb.auth.getSession(); const tk = s && s.data && s.data.session ? s.data.session.access_token : '';
@@ -260,10 +262,10 @@
         catch (e) { return { ok: false, erro: 'Sem conexão com o servidor.' }; }
     }
     async function baixarIds(ids, st) {
-        const novos = ids.filter(function (x) { return !x.ja; }).map(function (x) { return x.id; });
+        const novos = ids.filter(function (x) { return !x.ja; }).map(function (x) { return { id: x.id, nrRec: x.nrRec }; });
         let n = 0; const problemas = [];
         for (let i = 0; i < novos.length; i += 50) {
-            const j = await chamar({ acao: 'baixar', ids: novos.slice(i, i + 50) });
+            const j = await chamar({ acao: 'baixar', itens: novos.slice(i, i + 50) });
             if (!j.ok) { problemas.push(j.erro); break; }
             n += j.baixados; (j.falhas || []).forEach(function (f) { problemas.push(f); });
         }
@@ -319,8 +321,8 @@
         const ms = meses(); if (!ms.length) { toast('Nada para imprimir.', 'info'); return; }
         ERPPrint.imprimir({ titulo: 'Histórico do eSocial — folha mês a mês', subtitulo: 'Remunerações informadas no S-1200 (fonte: eSocial)', codigo: 'FOL-ESOC-MES', orientacao: 'portrait', empresa: nomeEmp(), cnpj: cnpjEmp(),
             filtros: [['Empresa', nomeEmp()]],
-            colunas: [{ t: 'Mês', w: 1 }, { t: 'Trabalhadores', w: 1.2, a: 'r' }, { t: 'Deles, sócios', w: 1.2, a: 'r' }, { t: 'Líquido pago (S-1210)', w: 1.8, a: 'r' }, { t: 'Fechamento', w: 1.3 }],
-            linhas: ms.map(function (x) { return { c: [mesBR(x.mes), String(Object.keys(x.cpfs).length), String(Object.keys(x.socios).length), brl(x.liq), x.fechado || ''] }; }),
+            colunas: [{ t: 'Mês', w: 1 }, { t: 'Trabalhadores', w: 1.2, a: 'r' }, { t: 'Deles, sócios', w: 1.2, a: 'r' }, { t: 'Líquido pago (S-1210)', w: 1.6, a: 'r' }, { t: 'INSS devido (S-5011)', w: 1.6, a: 'r' }, { t: 'FGTS (S-5013)', w: 1.3, a: 'r' }, { t: 'Fechamento', w: 1.2 }],
+            linhas: ms.map(function (x) { return { c: [mesBR(x.mes), String(Object.keys(x.cpfs).length), String(Object.keys(x.socios).length), brl(x.liq), x.inss != null ? brl(x.inss) : '', x.fgts != null ? brl(x.fgts) : '', x.fechado || ''] }; }),
             observacao: 'Trabalhadores do S-1200 e líquido pago do S-1210, como enviados ao eSocial.', assinaturas: ['Contador responsável'] });
     }
     async function iniciar() {
