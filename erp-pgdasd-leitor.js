@@ -12,6 +12,7 @@
 
     function num(s) { return Number(String(s).replace(/\./g, '').replace(',', '.')); }
     function comp(mm, aaaa) { return aaaa + '-' + mm; }
+    function mesMenos(c, d) { let a = parseInt(c.slice(0, 4), 10), m = parseInt(c.slice(5, 7), 10) - 1 - d; a += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return a + '-' + String(m + 1).padStart(2, '0'); }
     // pares "MM/AAAA valor" dentro de um trecho
     function pares(trecho) {
         const out = {}; const re = /(\d{2})\/(\d{4})\s*:?\s*(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*,\d{2})/g; let m;
@@ -28,8 +29,8 @@
 
     function ler(texto) {
         const t = String(texto || '').replace(/ /g, ' ');
-        const r = { pa: null, numero: null, rpa: null, anteriores: {}, folhas: {}, avisos: [] };
-        const mPa = /Per[ií]odo\s+de\s+Apura[çc][ãa]o[^0-9]{0,30}(\d{2})\/(\d{4})/i.exec(t);
+        const r = { pa: null, numero: null, rpa: null, rbt12: null, anteriores: {}, folhas: {}, avisos: [] };
+        const mPa = /Per[ií]odo\s+de\s+Apura[çc][ãa]o[^0-9]{0,30}(?:\d{2}\/)?(\d{2})\/(\d{4})/i.exec(t);
         if (mPa) r.pa = comp(mPa[1], mPa[2]);
         const mNum = /(?:N[º°o.]*\s*(?:da\s+)?Declara[çc][ãa]o|Declara[çc][ãa]o\s*n[º°o.]*)[^0-9]{0,10}(\d{17})/i.exec(t);
         if (mNum) r.numero = mNum[1];
@@ -38,6 +39,10 @@
         const vals = (tRpa.match(/-?\d{1,3}(?:\.\d{3})*,\d{2}/g) || []).map(num);
         if (vals.length >= 3) r.rpa = { interno: vals[0], externo: vals[1], total: vals[2] };
         else if (vals.length >= 1) r.rpa = { interno: vals[0], externo: 0, total: vals[0] };
+        // RBT12 informado pela própria declaração (serve para conferir a leitura dos meses)
+        const tRbt = fatia(t, /Receita\s+bruta\s+acumulada\s+nos\s+doze\s+meses\s+anteriores/i, [/proporcionalizada/i, /RBT12p/]);
+        const vRbt = tRbt.match(/-?\d{1,3}(?:\.\d{3})*,\d{2}/);
+        if (vRbt) r.rbt12 = num(vRbt[0]);
         // Receitas brutas anteriores
         const tAnt = fatia(t, /Receitas\s+Brutas\s+Anteriores/i, [/Folhas?\s+de\s+Sal[áa]rios\s+Anteriores/i, /\n\s*3[.)]\s/]);
         if (tAnt) {
@@ -51,6 +56,13 @@
         const tFol = fatia(t, /Folhas?\s+de\s+Sal[áa]rios\s+Anteriores/i, [/\n\s*2\.4[.)]?\s/, /\n\s*3[.)]\s/, /Valor\s+Informado/i]);
         if (tFol) r.folhas = pares(tFol);
         if (!r.pa) r.avisos.push('Não achei o período de apuração no PDF.');
+        if (r.pa && r.rbt12 != null && Object.keys(r.anteriores).length) {
+            // até 12/2026: os 12 meses anteriores ao PA; a partir de 01/2027: os 12 meses antes do mês anterior
+            const des = r.pa >= '2027-01' ? 1 : 0; let soma = 0, faltam = 0;
+            for (let i = 12 + des; i >= 1 + des; i--) { const c = mesMenos(r.pa, i); const a = r.anteriores[c]; if (!a) faltam++; else soma += Number(a.interno || 0) + Number(a.externo || 0); }
+            soma = Math.round(soma * 100) / 100; r.rbt12_conferido = !faltam && Math.abs(soma - r.rbt12) < 0.02;
+            if (!faltam && !r.rbt12_conferido) r.avisos.push('A soma dos 12 meses lidos (' + soma.toFixed(2) + ') não bate com o RBT12 da declaração (' + r.rbt12.toFixed(2) + '): confira os valores.');
+        }
         if (!r.rpa) r.avisos.push('Não achei a receita do período no PDF.');
         if (!Object.keys(r.anteriores).length) r.avisos.push('Não achei as receitas brutas anteriores no PDF.');
         return r;
