@@ -36,4 +36,16 @@ async function nomeContratante(cid) {
   return (r && r[0] && (r[0].razao_social || r[0].nome_fantasia)) || '';
 }
 
-module.exports = { aadDe, carregarConfig, abrirCred, registrarUso, abrirProcurador, nomeContratante };
+// Escritorio cujas credenciais atendem a empresa (usado quando quem pede e o Master):
+// a propria empresa, se ela tiver credenciais; senao a contabilidade vinculada (ativa, com permissao de lancar) que tiver.
+async function escritorioDaEmpresa(empresa) {
+  const proprio = await B.sbFetch('/rest/v1/integra_contador_config?cliente_id=eq.' + empresa + '&select=cliente_id', { service: true });
+  if (Array.isArray(proprio) && proprio.length) return empresa;
+  const v = await B.sbFetch('/rest/v1/vinculos_contador?empresa_cliente_id=eq.' + empresa + '&pode_contabilizar=eq.true&select=contador_cliente_id,status', { service: true });
+  const ids = (Array.isArray(v) ? v : []).filter(function (x) { return String(x.status || '').toLowerCase() === 'ativo'; }).map(function (x) { return x.contador_cliente_id; });
+  if (!ids.length) return null;
+  const cf = await B.sbFetch('/rest/v1/integra_contador_config?cliente_id=in.(' + ids.join(',') + ')&select=cliente_id', { service: true });
+  return Array.isArray(cf) && cf.length ? cf[0].cliente_id : null;
+}
+
+module.exports = { escritorioDaEmpresa, aadDe, carregarConfig, abrirCred, registrarUso, abrirProcurador, nomeContratante };
