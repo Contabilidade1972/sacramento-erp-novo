@@ -36,6 +36,8 @@ module.exports = {
       fala: 'Escolha em qual conta do sistema o extrato vai cair.' },
     { acao: async c => { await c.clicar('#corpo button.btn-mini.sucesso'); await c.esperar(2500); },
       fala: 'Escolha o período e clique em Buscar extrato. Os lançamentos que já existiam não são duplicados.' },
+    { acao: async c => { await c.destacar('#corpo a.btn-mini', 1500); await c.clicar('#corpo a.btn-mini'); await c.esperar(1500); await c.legenda('Para ver ou imprimir o extrato, clique em Ver / imprimir extrato: a Conciliação abre já nessa conta.'); await c.destacar('#selectConta', 1500); await c.esperar(1300); },
+      fala: 'Para ver ou imprimir o extrato, clique em Ver, imprimir extrato. A conciliação bancária abre já nessa conta, com o botão de imprimir.' },
     { acao: async c => { await c.cartao('Dica', 'Conexões bancárias', 'O certificado do Inter vale 1 ano. Perto do vencimento, cadastre o novo com o mesmo apelido.'); },
       fala: 'Dica. O certificado do Inter vale um ano. Perto do vencimento, gere um novo e cadastre com o mesmo apelido.', legenda: '' }
   ]

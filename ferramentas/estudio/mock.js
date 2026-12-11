@@ -92,7 +92,7 @@ function instalar(context, opts) {
       let p = decodeURIComponent(u.pathname); if (p === '/') p = '/index.html';
       const f = path.join(ERP, p);
       if (fs.existsSync(f) && fs.statSync(f).isFile()) return route.fulfill({ path: f, contentType: MIME[path.extname(f)] || 'application/octet-stream' });
-      if (p.startsWith('/api/')) { log.push('API ' + p); const h = (opts.apis || {})[p]; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(h ? h(req) : { ok: true }) }); }
+      if (p.startsWith('/api/')) { log.push('API ' + p); const h = (opts.apis || {})[p]; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(h ? h(req, banco.db) : { ok: true }) }); }
       return route.fulfill({ status: 404, body: 'nao encontrado' });
     }
 
