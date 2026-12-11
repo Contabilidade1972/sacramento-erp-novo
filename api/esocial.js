@@ -200,15 +200,23 @@ module.exports = async function (req, res) {
       return resp(res, 200, { ok: true, guardadas: Array.isArray(gs) ? gs : [] });
     }
     if (acao === 'guardar_senha') {
-      // confere a senha abrindo o certificado (e se ele é desta empresa) e só então guarda, criptografada
+      // confere a senha abrindo o arquivo do cofre e se ele é do titular cadastrado (CNPJ ou CPF); só então guarda, criptografada.
+      // Assim a senha é digitada uma única vez por certificado, até o vencimento (igual aos sistemas contábeis com A1).
       if (!String(b.senha || '')) return resp(res, 400, { ok: false, erro: 'Digite a senha do certificado.' });
-      const er = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=cnpj', { service: true });
-      const e0 = Array.isArray(er) ? er[0] : null;
-      if (!e0 || soDig(e0.cnpj).length !== 14) return resp(res, 404, { ok: false, erro: 'Empresa sem CNPJ cadastrado.' });
-      let c;
-      try { c = await abrirCertificado(cid, b.certificado_id, String(b.senha), e0.cnpj); }
-      catch (e) { return resp(res, 400, { ok: false, erro: msgSegura(e) }); }
-      await guardarSenha(cid, c.certId, c._senha, await B.emailDoToken(token));
+      const certId = parseInt(b.certificado_id, 10);
+      if (!certId) return resp(res, 400, { ok: false, erro: 'Escolha o certificado.' });
+      const cr = await B.sbFetch('/rest/v1/certificados_digitais?id=eq.' + certId + '&cliente_id=eq.' + cid + '&select=id,tipo,validade_fim,pfx_path,cnpj_cpf_titular', { service: true });
+      const cert = Array.isArray(cr) ? cr[0] : null;
+      if (!cert || !cert.pfx_path) return resp(res, 400, { ok: false, erro: 'Esse certificado não está guardado no cofre.' });
+      if (cert.tipo !== 'A1') return resp(res, 400, { ok: false, erro: 'Só certificados A1 têm senha guardada.' });
+      if (cert.validade_fim && new Date(cert.validade_fim + 'T23:59:59') < new Date()) return resp(res, 400, { ok: false, erro: 'Certificado vencido.' });
+      let aberto;
+      try { aberto = N.abrirPfx(await baixarCofre(cert.pfx_path), String(b.senha)); }
+      catch (e) { return resp(res, 400, { ok: false, erro: 'A senha não abre o arquivo deste certificado. Confira a senha.' }); }
+      const cn = (aberto.cert.subject.getField('CN') || {}).value || ''; const m = cn.match(/:(\d{11}|\d{14})$/);
+      const docCad = soDig(cert.cnpj_cpf_titular);
+      if (!m || (docCad && m[1] !== docCad)) return resp(res, 400, { ok: false, erro: 'O arquivo do cofre não é do titular cadastrado. Senha não guardada.' });
+      await guardarSenha(cid, certId, String(b.senha), await B.emailDoToken(token));
       return resp(res, 200, { ok: true });
     }
     if (acao === 'esquecer_senha') {
