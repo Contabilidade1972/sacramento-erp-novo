@@ -268,8 +268,18 @@
             return '<tr data-mes="' + k + '"><td><b>' + mesBR(k) + '</b></td><td class="num"><input class="form-control pc-rec" style="text-align:right;" value="' + brl(x.merc + x.serv) + '"></td><td class="num"><input class="form-control pc-exc" style="text-align:right;" value="0,00"></td><td class="num"><input class="form-control pc-icms" style="text-align:right;" value="' + brl(x.icms) + '"></td><td class="num"><input class="form-control pc-pr" style="text-align:right;" value="0,00"></td><td class="num"><input class="form-control pc-cr" style="text-align:right;" value="0,00"></td><td class="num pc-pis">—</td><td class="num pc-cof">—</td><td class="pc-venc">—</td></tr>';
         }).join('');
     }
+    let anteriores = {}, recalc = null, faltando = [];
+    async function carregarAnteriores() {
+        anteriores = {};
+        const ano = document.getElementById('lpAno').value, tri = Number(document.getElementById('lpTri').value);
+        if (tri === 1) return;
+        const per = []; for (let q = 1; q < tri; q++) per.push(ano + '-T' + q);
+        const r = await sb.from('lucro_presumido_apuracoes').select('periodo,detalhe').eq('cliente_id', emp).in('periodo', per);
+        ((r && r.data) || []).forEach(function (x) { if (x.detalhe && x.detalhe.entrada) anteriores[Number(x.periodo.slice(-1))] = x.detalhe.entrada; });
+    }
     async function carregarPeriodo() {
         document.getElementById('boxRes').style.display = 'none'; ultimo = null;
+        await carregarAnteriores();
         const r = await sb.from('lucro_presumido_apuracoes').select('*').eq('cliente_id', emp).eq('periodo', periodo()).maybeSingle();
         if (r && r.data && r.data.detalhe && r.data.detalhe.entrada) {
             const e = r.data.detalhe.entrada; document.getElementById('tbRec').innerHTML = '';
@@ -289,19 +299,34 @@
                  demaisReceitas: parseBR(document.getElementById('lpDemais').value), irrfRetido: parseBR(document.getElementById('lpIrrf').value), csllRetida: parseBR(document.getElementById('lpCsllRet').value) };
     }
     function calcular() {
-        let r; try { r = ERPPresumido.irpjCsll(entrada()); } catch (e) { toast(e.message, 'error'); return; }
+        let r, ent = entrada();
+        try {
+            const T = {}; Object.keys(anteriores).forEach(function (q) { T[q] = anteriores[q]; }); T[ent.trimestre] = ent;
+            const a = ERPPresumido.anoCalendario({ ano: ent.ano, trimestres: T });
+            r = a.trimestres[ent.trimestre]; recalc = ent.trimestre === 4 ? a.recalculo : null;
+            faltando = []; for (let q = 1; q < ent.trimestre; q++) if (!anteriores[q]) faltando.push(q);
+        } catch (e) { toast(e.message, 'error'); return; }
         ultimo = r;
-        let h = '<div class="table-wrap"><table class="tabela"><thead><tr><th>Atividade</th><th class="num">Receita</th><th class="num">Acima de R$ 1,25 mi</th><th class="num">Base IRPJ</th><th class="num">Base CSLL</th></tr></thead><tbody>';
+        let h = '<div class="table-wrap"><table class="tabela"><thead><tr><th>Atividade</th><th class="num">Receita</th><th class="num">Sujeito ao acréscimo (IRPJ)</th><th class="num">Base IRPJ</th><th class="num">Base CSLL</th></tr></thead><tbody>';
         r.linhas.forEach(function (l) { h += '<tr><td>' + esc(l.nome) + '<span class="sub">IRPJ ' + brl(l.pIrpj) + '% · CSLL ' + brl(l.pCsll) + '%</span></td><td class="num">' + brl(l.receita) + '</td><td class="num">' + (l.excedenteLC224 ? brl(l.excedenteLC224) : '—') + '</td><td class="num">' + brl(l.baseIrpj) + '</td><td class="num">' + brl(l.baseCsll) + '</td></tr>'; });
         if (r.demaisReceitas) h += '<tr><td>Receitas financeiras, ganhos de capital e outras (100%)</td><td class="num">' + brl(r.demaisReceitas) + '</td><td class="num">—</td><td class="num">' + brl(r.demaisReceitas) + '</td><td class="num">' + brl(r.demaisReceitas) + '</td></tr>';
         h += '</tbody><tfoot><tr><td>Total</td><td class="num">' + brl(r.receitaTrimestre) + '</td><td class="num">' + brl(r.excedenteLC224) + '</td><td class="num">' + brl(r.baseIrpj) + '</td><td class="num">' + brl(r.baseCsll) + '</td></tr></tfoot></table></div>';
         h += '<div class="form-grid" style="margin-top:14px; grid-template-columns:repeat(2,1fr);">';
-        h += '<div class="aviso azul" style="display:block;"><b>IRPJ</b><br>15% da base: R$ ' + brl(r.irpjNormal) + '<br>Adicional de 10% (base acima de R$ 60.000): R$ ' + brl(r.adicionalIrpj) + '<br>(−) IRRF retido: R$ ' + brl(r.irrfRetido) + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.irpj) + '</b></div>';
-        h += '<div class="aviso azul" style="display:block;"><b>CSLL</b><br>9% da base: R$ ' + brl(r.csllDevida) + '<br>' + (r.csllComAcrescimo ? 'Com o acréscimo da LC 224/2025' : 'Sem o acréscimo da LC 224/2025 neste trimestre') + '<br>(−) CSLL retida: R$ ' + brl(r.csllRetida) + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.csll) + '</b></div></div>';
+        h += '<div class="aviso azul" style="display:block;"><b>IRPJ</b><br>15% da base: R$ ' + brl(r.irpjNormal) + '<br>Adicional de 10% (base acima de R$ 60.000): R$ ' + brl(r.adicionalIrpj) + '<br>(−) IRRF retido: R$ ' + brl(r.irrfRetido) + (r.deducaoIrpj ? '<br>(−) Pago a mais nos trimestres anteriores: R$ ' + brl(r.deducaoIrpj) : '') + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.irpj) + '</b></div>';
+        h += '<div class="aviso azul" style="display:block;"><b>CSLL</b><br>9% da base: R$ ' + brl(r.csllDevida) + '<br>' + (r.csllComAcrescimo ? 'Com o acréscimo da LC 224/2025' : 'Sem o acréscimo da LC 224/2025 neste trimestre') + '<br>(−) CSLL retida: R$ ' + brl(r.csllRetida) + (r.deducaoCsll ? '<br>(−) Paga a mais nos trimestres anteriores: R$ ' + brl(r.deducaoCsll) : '') + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.csll) + '</b></div></div>';
         h += '<div class="table-wrap" style="margin-top:14px;"><table class="tabela"><thead><tr><th>DARF</th><th>Código</th><th class="num">Valor</th><th>Vencimento (quota única)</th><th>Em quotas</th></tr></thead><tbody>';
         r.darf.forEach(function (d) { h += '<tr><td><b>' + d.tributo + '</b></td><td>' + d.codigo + '</td><td class="num">' + brl(d.valor) + '</td><td>' + dataBR(d.vencimento) + '</td><td class="sub" style="display:table-cell;">' + d.quotas.map(function (q) { return q.n + 'ª: R$ ' + brl(q.valor) + ' até ' + dataBR(q.vencimento) + (q.juros ? ' + juros' : ''); }).join('<br>') + '</td></tr>'; });
         h += '</tbody></table></div>';
-        if (r.excedenteLC224 > 0) h += '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-triangle-exclamation"></i><span>A receita do trimestre passou de R$ 1.250.000: o excedente teve os percentuais acrescidos em 10% (LC 224/2025). Se a receita do ano terminar abaixo de R$ 5 milhões, confira com a contabilidade o ajuste nos períodos seguintes.</span></div>';
+        if (r.excedenteLC224 > 0 || r.excedenteCsll > 0) h += '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-triangle-exclamation"></i><span>Parte da receita passou do limite do ano (R$ 1.250.000 por trimestre, somando o que sobrou dos trimestres anteriores): sobre ela os percentuais foram acrescidos em 10% (LC 224/2025; IN RFB 2.305/2025 com a redação da IN 2.306/2026). Sujeito ao acréscimo: IRPJ R$ ' + brl(r.excedenteLC224) + ' · CSLL R$ ' + brl(r.excedenteCsll) + '.</span></div>';
+        if (faltando.length) h += '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-circle-info"></i><span>Sem apuração salva do(s) trimestre(s) ' + faltando.map(function (q) { return q + 'º'; }).join(', ') + ' deste ano. O limite da LC 224 foi conferido como se não houvesse receita neles. Salve primeiro os trimestres anteriores para o cálculo ficar certo.</span></div>';
+        if (recalc && recalc.linhas.length) {
+            h += '<div class="aviso azul" style="display:block; margin-top:12px;"><b>Conferência do ano (4º trimestre)</b> — receita do ano: R$ ' + brl(recalc.receitaAno) + '. Os trimestres anteriores foram refeitos com o limite anual (IN RFB 2.305/2025, art. 15, § 5º):';
+            h += '<div class="table-wrap" style="margin-top:8px;"><table class="tabela"><thead><tr><th>Trimestre</th><th class="num">IRPJ antes</th><th class="num">IRPJ refeito</th><th class="num">CSLL antes</th><th class="num">CSLL refeita</th><th class="num">Pago a mais</th></tr></thead><tbody>';
+            recalc.linhas.forEach(function (l) { h += '<tr><td>' + l.trimestre + 'º</td><td class="num">' + brl(l.irpjAntes) + '</td><td class="num">' + brl(l.irpjDepois) + '</td><td class="num">' + brl(l.csllAntes) + '</td><td class="num">' + brl(l.csllDepois) + '</td><td class="num">' + brl(l.difIrpj + l.difCsll) + '</td></tr>'; });
+            h += '</tbody></table></div>';
+            if (r.saldoCredorIrpj || r.saldoCredorCsll) h += '<b>O valor pago a mais é maior que o imposto do 4º trimestre.</b> Sobra para pedir restituição ou compensar (PER/DCOMP, com Selic a partir de janeiro): IRPJ R$ ' + brl(r.saldoCredorIrpj) + ' · CSLL R$ ' + brl(r.saldoCredorCsll) + '.';
+            h += '</div>';
+        }
         document.getElementById('memoria').innerHTML = h; document.getElementById('boxRes').style.display = '';
         // PIS/Cofins de cada mês
         pisCalc = [];
@@ -331,6 +356,7 @@
         if (!ultimo) { toast('Calcule primeiro.', 'info'); return; }
         const linhas = ultimo.linhas.map(function (l) { return { c: [l.nome + ' (IRPJ ' + brl(l.pIrpj) + '% · CSLL ' + brl(l.pCsll) + '%)', brl(l.receita), l.excedenteLC224 ? brl(l.excedenteLC224) : '—', brl(l.baseIrpj), brl(l.baseCsll)] }; });
         if (ultimo.demaisReceitas) linhas.push({ c: ['Receitas financeiras, ganhos de capital e outras', brl(ultimo.demaisReceitas), '—', brl(ultimo.demaisReceitas), brl(ultimo.demaisReceitas)] });
+        if (ultimo.deducaoIrpj || ultimo.deducaoCsll) linhas.push({ c: ['(−) Pago a mais nos trimestres anteriores (IN RFB 2.305, art. 15, § 5º)', '', '', 'IRPJ ' + brl(ultimo.deducaoIrpj), 'CSLL ' + brl(ultimo.deducaoCsll)] });
         ultimo.darf.forEach(function (d) { linhas.push({ c: ['DARF ' + d.tributo + ' (código ' + d.codigo + '), vencimento ' + dataBR(d.vencimento), '', '', '', 'R$ ' + brl(d.valor)] }); });
         pisCalc.filter(function (p) { return !p.extinto; }).forEach(function (p) { linhas.push({ c: ['PIS/Cofins ' + mesBR(p.competencia) + ' (8109 / 2172), vencimento ' + dataBR(p.darf[0].vencimento), brl(p.base), '', 'PIS ' + brl(p.pis), 'Cofins ' + brl(p.cofins)] }); });
         ERPPrint.imprimir({ titulo: 'Apuração do Lucro Presumido', subtitulo: ultimo.trimestre + 'º trimestre de ' + ultimo.ano + ' — IRPJ ' + 'R$ ' + brl(ultimo.irpj) + ' · CSLL R$ ' + brl(ultimo.csll), codigo: 'FIS-PRESUMIDO', orientacao: 'landscape', empresa: nomeEmp(), cnpj: cnpjEmp(),
@@ -340,7 +366,9 @@
     async function iniciar() {
         const anoAtual = new Date().getFullYear(), sa = document.getElementById('lpAno');
         for (let a = anoAtual + 1; a >= anoAtual - 5; a--) sa.innerHTML += '<option value="' + a + '"' + (a === anoAtual ? ' selected' : '') + '>' + a + '</option>';
-        const m = new Date().getMonth(); document.getElementById('lpTri').value = String(Math.max(1, Math.ceil(m / 3) || 4));
+        const m = new Date().getMonth();   // abre no trimestre a fechar (o último encerrado); em janeiro, o 4º do ano anterior
+        if (m === 0) sa.value = String(anoAtual - 1);
+        document.getElementById('lpTri').value = String(m === 0 ? 4 : Math.max(1, Math.ceil(m / 3)));
         try { await descobrirContexto(); await carregarTudo(); } catch (err) { toast('Erro ao iniciar: ' + (err.message || err), 'error'); }
     }
     window.onload = iniciar;
