@@ -191,6 +191,12 @@
         </div>
 
         <div>
+            <label>Projeto vinculado (opcional)</label>
+            <select id="projeto_id" class="form-control"><option value="">— Nenhum (uso geral do P&D) —</option></select>
+            <div style="font-size:11px; color:var(--text-light); margin-top:-6px; margin-bottom:10px;">Ligue o equipamento ao projeto que o comprou: ele passa a aparecer nos Relatórios de Performance e no dossiê do projeto.</div>
+        </div>
+
+        <div>
             <label>Especificações / Localização Física *</label>
             <input id="especificacoes" class="form-control" placeholder="Descreva o modelo, número de série e sala/departamento físico...">
         </div>
@@ -341,6 +347,14 @@ function formatDataBR(d){if(!d)return '—';var p=String(d).substring(0,10).spli
 // ---------- Centros de custo (vêm do cadastro da empresa) ----------
 function ehCentroPD(txt){ return /p\s*&\s*d|pesquisa\s+e\s+desenvolvimento/i.test(String(txt || '')); }
 function rotuloCentro(cc){ return (cc.codigo || cc.id || '') + ' - ' + (cc.nome || cc.descricao || 'Centro de custo'); }
+
+async function carregarProjetos(){
+    var sel = document.getElementById('projeto_id'); if(!sel) return;
+    var r = await window.sbFiltro('projetos_pd');
+    var lista = (r && r.data) || [];
+    lista.sort(function(a,b){ return String(a.codigo||a.nome||'').localeCompare(String(b.codigo||b.nome||'')); });
+    sel.innerHTML = '<option value="">— Nenhum (uso geral do P&D) —</option>' + lista.map(function(p){ return '<option value="'+esc(p.id)+'">'+esc((p.codigo ? p.codigo + ' - ' : '') + (p.nome || p.titulo || ('Projeto ' + p.id)))+'</option>'; }).join('');
+}
 
 async function carregarCentros(){
     var r = await window.sbFiltro('centros_custo');
@@ -493,6 +507,7 @@ function editarAtivo(id){
     document.getElementById('data_aquisicao').value=a.data_aquisicao||'';
     document.getElementById('status_ativo').value=a.status_ativo||'operacional';
     document.getElementById('especificacoes').value=a.especificacoes||'';
+    document.getElementById('projeto_id').value=a.projeto_id?String(a.projeto_id):'';
     document.getElementById('tituloForm').innerHTML='<i class="fas fa-edit" style="color:var(--primary)"></i> Editando ativo patrimonial';
     document.getElementById('btnSalvar').innerHTML='<i class="fas fa-sync-alt"></i> Atualizar ativo';
     document.getElementById('btnCancelar').style.display='inline-flex';
@@ -508,6 +523,7 @@ function cancelarEdicao(){
     document.getElementById('data_aquisicao').value='';
     document.getElementById('status_ativo').value='operacional';
     document.getElementById('especificacoes').value='';
+    document.getElementById('projeto_id').value='';
     document.getElementById('tituloForm').innerHTML='<i class="fas fa-plus-circle" style="color:var(--success)"></i> Cadastrar novo equipamento de P&D';
     document.getElementById('btnSalvar').innerHTML='<i class="fas fa-save"></i> Salvar ativo';
     document.getElementById('btnCancelar').style.display='none';
@@ -535,7 +551,8 @@ async function salvarAtivo(){
         valor_aquisicao: valor,
         data_aquisicao: data,
         status_ativo: document.getElementById('status_ativo').value,
-        especificacoes: espec
+        especificacoes: espec,
+        projeto_id: document.getElementById('projeto_id').value || null
     };
     var editId=document.getElementById('edit_id').value;
     var btn=document.getElementById('btnSalvar'); btn.disabled=true;
@@ -572,6 +589,7 @@ async function inicializarPagina(){
     else document.body.classList.remove('usuario-master');
 
     await carregarCentros();
+    await carregarProjetos();
     await carregarAtivos();
 }
 window.onload=inicializarPagina;

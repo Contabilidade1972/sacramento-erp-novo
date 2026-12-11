@@ -26,7 +26,13 @@ O Sacramento ERP deve permitir que uma contabilidade (como a da Flavia, com 25 a
 - Pacote docs/sql/2026-12-10-seguranca-escrita-contabil.sql: apuracoes_impostos, lancamentos_contabeis e configuracoes_fiscais só gravam com contab_pode (antes a própria empresa gravava direto no banco); esocial_envios, pro_labore e assinaturas_documentos só para logados; funções de gatilho fora da API. Aplicado e testado na homologação.
 - Aviso "senha vazada" do Supabase: recurso só do plano pago; fica como está.
 
-## Para ligar o PGDAS-D de verdade
+## Feito em 10/12/2026 (noite)
+- Conexões Bancárias: botão "Ver / imprimir extrato" (produção, PR #92).
+- Vídeo-aulas novas (estúdio automático, voz Piper): DCTFWeb, Monitor da Receita, Histórico do eSocial, Relatórios de Performance; regravadas: Conexões Bancárias e P&D 5 (Ativos). Vídeos no sacramento-tutoriais; catálogo e ajuda no ramo aulas-2026-12-10.
+- Ativos de P&D: campo opcional "Projeto vinculado" (coluna projeto_id já existia nos dois bancos; antes nenhuma tela preenchia, e o relatório mostrava ativos zerados por projeto). Ramo pd-ativo-projeto.
+- eSocial oficial: só depois de a Flavia dizer o mês em que o Sacramento assume (hoje ela envia por outro programa).
+- Telas ainda sem vídeo-aula: só as do Master (licenças, clientes, identidade visual).
+ de verdade
 1. Contratar o Integra Contador na Loja Serpro com um e-CNPJ (o Serpro não aceita e-CPF; serve o da SCEII, só como conta de cobrança).
 2. Cadastrar as credenciais em Integração com a Receita e testar.
 3. Cadastrar o e-CPF A1 da Flavia no quadro "Procurador" e testar (as procurações ficam como estão, no CPF dela).
