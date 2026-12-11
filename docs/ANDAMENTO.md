@@ -31,7 +31,8 @@ O Sacramento ERP deve permitir que uma contabilidade (como a da Flavia, com 25 a
 - Vídeo-aulas novas (estúdio automático, voz Piper): DCTFWeb, Monitor da Receita, Histórico do eSocial, Relatórios de Performance; regravadas: Conexões Bancárias e P&D 5 (Ativos). Vídeos no sacramento-tutoriais; catálogo e ajuda no ramo aulas-2026-12-10.
 - Ativos de P&D: campo opcional "Projeto vinculado" (coluna projeto_id já existia nos dois bancos; antes nenhuma tela preenchia, e o relatório mostrava ativos zerados por projeto). Ramo pd-ativo-projeto.
 - eSocial oficial: só depois de a Flavia dizer o mês em que o Sacramento assume (hoje ela envia por outro programa).
-- Telas ainda sem vídeo-aula: só as do Master (licenças, clientes, identidade visual).
+- Telas do Master (licenças, clientes, identidade visual) ficam SEM vídeo-aula de propósito: o catálogo é visto por todos os clientes e mostraria ferramentas de administração e o e-mail do Master.
+- Agendamento do extrato do Inter (Cron Jobs da Vercel): migrar para Schedules só quando sair do beta.
  de verdade
 1. Contratar o Integra Contador na Loja Serpro com um e-CNPJ (o Serpro não aceita e-CPF; serve o da SCEII, só como conta de cobrança).
 2. Cadastrar as credenciais em Integração com a Receita e testar.
