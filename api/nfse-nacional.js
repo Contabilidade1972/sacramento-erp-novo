@@ -58,11 +58,16 @@ module.exports = async function (req, res) {
     const acao = limpa(b.acao);
     const cid = parseInt(b.cliente_id, 10);
     if (!cid) return resp(res, 400, { ok: false, erro: 'Empresa não informada.' });
-    if (!(await B.podeGerir(token, cid))) return resp(res, 403, { ok: false, erro: 'Somente o administrador da empresa pode emitir NFS-e Nacional.' });
+    // Pode emitir: o administrador da própria empresa (ou o Master) ou a contabilidade vinculada com as
+    // permissões "Emitir nota fiscal" e "Usar certificado digital" (função nfse_pode_emitir no banco).
+    const daEmpresa = await B.podeGerir(token, cid);
+    let pode = daEmpresa;
+    if (!pode) { try { pode = (await B.sbFetch('/rest/v1/rpc/nfse_pode_emitir', { method: 'POST', token: token, body: { p_cliente: cid } })) === true; } catch (e) { pode = false; } }
+    if (!pode) return resp(res, 403, { ok: false, erro: 'Sem permissão para emitir NFS-e desta empresa. O administrador da empresa emite, ou a contabilidade com as permissões "Emitir nota fiscal" e "Usar certificado digital".' });
     const amb = ambienteAtual();
 
     if (acao === 'listar') {
-      const rows = await B.sbFetch('/rest/v1/nfse_nacional_emitidas?cliente_id=eq.' + cid + '&order=criado_em.desc&limit=100&select=id,ambiente,serie,numero,status,chave_acesso,tomador_nome,tomador_doc,valor,descricao,mensagem,criado_em', { service: true });
+      const rows = await B.sbFetch('/rest/v1/nfse_nacional_emitidas?cliente_id=eq.' + cid + '&order=criado_em.desc&limit=100&select=id,ambiente,serie,numero,status,chave_acesso,tomador_nome,tomador_doc,valor,descricao,mensagem,criado_em,criado_por,emitido_por', { service: true });
       return resp(res, 200, { ok: true, ambiente: amb, notas: rows || [] });
     }
     if (acao === 'xml') {
@@ -191,7 +196,7 @@ module.exports = async function (req, res) {
         simples: optante ? Number(n.aliquota_simples) : null, ibscbs: d.ibscbs && d.ibscbs.CST ? d.ibscbs : null, xml: xml });
     }
     const email = await B.emailDoToken(token);
-    const reg = { cliente_id: cid, ambiente: amb, serie: serie, numero: numero, status: 'processando', tomador_doc: soDig(T.documento), tomador_nome: d.tomador.nome, valor: d.servico.valor, descricao: d.servico.descricao, criado_por: email };
+    const reg = { cliente_id: cid, ambiente: amb, serie: serie, numero: numero, status: 'processando', tomador_doc: soDig(T.documento), tomador_nome: d.tomador.nome, valor: d.servico.valor, descricao: d.servico.descricao, criado_por: email, emitido_por: daEmpresa ? 'empresa' : 'contabilidade' };
     let linha;
     try { linha = await B.sbFetch('/rest/v1/nfse_nacional_emitidas', { method: 'POST', service: true, prefer: 'return=representation', body: reg }); }
     catch (e) { return resp(res, 409, { ok: false, erro: 'Outra emissão estava em andamento. Tente novamente.' }); }
