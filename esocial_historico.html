@@ -125,6 +125,7 @@
                 <li>Para cada mês, o sistema busca o fechamento da folha (S-1299), que mostra se o mês foi fechado e se foi sem movimento.</li>
                 <li>O eSocial só entrega os eventos de cada pessoa pelo CPF. O sistema usa os CPFs dos funcionários e sócios já cadastrados no Sacramento e os que você digitar. Para cada CPF ele traz a remuneração (S-1200), os pagamentos (S-1210), a admissão (S-2200), o início de sócio ou autônomo (S-2300) e o desligamento (S-2299).</li>
                 <li>Usa o certificado do contador procurador (o mesmo da Integração com a Receita). A procuração do e-CAC precisa incluir o eSocial.</li>
+                <li><b>Veio de outro sistema (ex.: Domínio)?</b> Exporte de lá os eventos validados do eSocial (arquivos de envio e de retorno) e use "Importar arquivos". Entram só os eventos que o eSocial aceitou, com o número do recibo, cada um na empresa do seu CNPJ. Não gasta os pedidos diários do eSocial.</li>
                 <li>O eSocial permite só <b>10 pedidos de download por dia</b> para cada empresa (cada um com até 50 eventos). O sistema primeiro junta tudo e depois baixa em lotes de 50. Se aparecer o aviso de limite, continue no dia seguinte: o que já veio fica guardado e não é pedido de novo.</li>
             </ul>
         </div>
@@ -135,6 +136,13 @@
         <div><label for="hiCpfs">CPFs dos trabalhadores e sócios (um por linha)</label>
             <textarea id="hiCpfs" class="form-control" rows="3" placeholder="O sistema já inclui os CPFs dos funcionários e sócios cadastrados. Acrescente aqui os que faltarem."></textarea></div>
         <div id="status" class="dica">Escolha a empresa e os meses e clique em Trazer do eSocial.</div>
+    </div>
+    <div class="panel no-print" id="boxImportar">
+        <div class="panel-title"><span class="t"><i class="fas fa-file-import" style="color:var(--primary);"></i> Importar arquivos de outro sistema (ex.: Domínio)</span>
+            <span class="acoes"><button class="btn-acao" type="button" id="btnImportar" onclick="importarArquivos()"><i class="fas fa-file-import"></i> Importar arquivos</button></span></div>
+        <div><label for="impArq">Arquivos XML de envio e de retorno do eSocial (pode selecionar todos de uma vez, de várias empresas)</label>
+            <input type="file" id="impArq" class="form-control" multiple accept=".xml,text/xml"></div>
+        <div id="impStatus" class="dica">Use para trazer o histórico que o sistema anterior já enviou. Só entram os eventos aceitos pelo eSocial (que têm o arquivo de retorno com o recibo). Cada evento vai para a empresa do CNPJ que está nele. Nada é enviado ao governo.</div>
     </div>
     <div class="panel">
         <div class="panel-title"><span class="t"><i class="fas fa-users" style="color:var(--primary);"></i> Trabalhadores encontrados</span>
@@ -212,6 +220,7 @@
         document.getElementById('infoPerm').innerHTML = podeEditar ? '<i class="fas fa-circle-check" style="color:var(--success);"></i> Você pode trazer o histórico desta empresa. CNPJ: <b>' + esc(fmtDoc(cnpjEmp()) || 'não cadastrado') + '</b>'
             : '<i class="fas fa-eye" style="color:var(--warning);"></i> Somente consulta do que já foi trazido.';
         document.getElementById('boxAcoes').style.display = podeEditar ? '' : 'none';
+        document.getElementById('boxImportar').style.display = podeEditar ? '' : 'none';
         await carregarEventos();
     }
     async function carregarEventos() {
@@ -329,6 +338,95 @@
             colunas: [{ t: 'Mês', w: 1 }, { t: 'Trabalhadores', w: 1.2, a: 'r' }, { t: 'Deles, sócios', w: 1.2, a: 'r' }, { t: 'Líquido pago (S-1210)', w: 1.6, a: 'r' }, { t: 'INSS devido (S-5011)', w: 1.6, a: 'r' }, { t: 'FGTS (S-5013)', w: 1.3, a: 'r' }, { t: 'Fechamento', w: 1.2 }],
             linhas: ms.map(function (x) { return { c: [mesBR(x.mes), String(Object.keys(x.cpfs).length), String(Object.keys(x.socios).length), brl(x.liq), x.inss != null ? brl(x.inss) : '', x.fgts != null ? brl(x.fgts) : '', x.fechado || ''] }; }),
             observacao: 'Trabalhadores do S-1200 e líquido pago do S-1210, como enviados ao eSocial.', assinaturas: ['Contador responsável'] });
+    }
+
+    // ---------- importar arquivos de outro sistema (envio + retorno do eSocial) ----------
+    function lerTexto(f) {
+        return f.arrayBuffer().then(function (buf) {
+            const u = new Uint8Array(buf);
+            if (u[0] === 0xFF && u[1] === 0xFE) return new TextDecoder('utf-16le').decode(u.subarray(2));
+            if (u[0] === 0xFE && u[1] === 0xFF) return new TextDecoder('utf-16be').decode(u.subarray(2));
+            if (u.length > 1 && u[1] === 0 && u[0] === 0x3C) return new TextDecoder('utf-16le').decode(u);
+            return new TextDecoder('utf-8').decode(u);
+        });
+    }
+    // devolve cada bloco <evento Id="..."> ... </evento> com o seu conteúdo
+    function blocosEvento(t) {
+        const r = [], re = /<evento\s+Id="(ID\d{34})"\s*>/g; let m;
+        while ((m = re.exec(t))) {
+            const ini = m.index + m[0].length; let prof = 1, k = ini; const reT = /<(\/?)evento(\s[^>]*)?>/g; reT.lastIndex = ini; let n, fim = -1;
+            while ((n = reT.exec(t))) { if (n[1]) { prof--; if (!prof) { fim = n.index; break; } } else prof++; }
+            if (fim < 0) break;
+            r.push({ id: m[1], corpo: t.slice(ini, fim) });
+            re.lastIndex = fim;
+        }
+        return r;
+    }
+    function xmlInterno(corpo) {
+        const i = corpo.indexOf('<eSocial'); const j = corpo.lastIndexOf('</eSocial>');
+        return i >= 0 && j > i ? corpo.slice(i, j + 10).trim() : '';
+    }
+    function raizInsc(xml) { const m = /<ideEmpregador>\s*<tpInsc>\d<\/tpInsc>\s*<nrInsc>(\d+)<\/nrInsc>/.exec(xml); return m ? m[1].slice(0, 8) : ''; }
+    async function importarArquivos() {
+        if (ocupado) return;
+        const fs = Array.from(document.getElementById('impArq').files || []);
+        const st = document.getElementById('impStatus');
+        if (!fs.length) { toast('Escolha os arquivos XML.', 'error'); return; }
+        ocupado = true; const btn = document.getElementById('btnImportar'); btn.disabled = true;
+        try {
+            const envio = {}, recibo = {}, totais = [];
+            for (let i = 0; i < fs.length; i++) {
+                if (i % 25 === 0) st.textContent = 'Lendo os arquivos... ' + i + ' de ' + fs.length;
+                const t = await lerTexto(fs[i]);
+                const ehRetorno = /retornoProcessamentoLoteEventos|<retornoEvento/.test(t);
+                blocosEvento(t).forEach(function (b) {
+                    if (ehRetorno) {
+                        const cd = (/<processamento>\s*<cdResposta>(\d+)<\/cdResposta>/.exec(b.corpo) || [])[1];
+                        const nr = (/<nrRecibo>([\d.]+)<\/nrRecibo>/.exec(b.corpo) || [])[1];
+                        if (cd === '201' || cd === '202') recibo[b.id] = nr || '';
+                        const reTot = /<tot\s[^>]*>([\s\S]*?)<\/tot>/g; let m;
+                        while ((m = reTot.exec(b.corpo))) { const x = xmlInterno(m[1]); const idt = (/<evt\w+\s+Id="(ID\d{34})"/.exec(x) || [])[1]; if (x && idt) totais.push({ id: idt, nrRec: null, xml: x }); }
+                    } else {
+                        const x = xmlInterno(b.corpo); if (x) envio[b.id] = x;
+                    }
+                });
+            }
+            const itens = [];
+            Object.keys(envio).forEach(function (id) { if (recibo[id] !== undefined) itens.push({ id: id, nrRec: recibo[id] || null, xml: envio[id] }); });
+            totais.forEach(function (t) { itens.push(t); });
+            const semRetorno = Object.keys(envio).filter(function (id) { return recibo[id] === undefined; }).length;
+            // separa por empresa pelo CNPJ que está no evento
+            const porEmp = {}, semEmpresa = {};
+            itens.forEach(function (it) {
+                const r = raizInsc(it.xml); const e = empresas.find(function (x) { return soDig(x.cnpj).slice(0, 8) === r; });
+                if (e) (porEmp[e.id] = porEmp[e.id] || []).push(it); else semEmpresa[r] = (semEmpresa[r] || 0) + 1;
+            });
+            let ok = 0; const recus = [], resumo = [];
+            const ids = Object.keys(porEmp);
+            for (let k = 0; k < ids.length; k++) {
+                const eid = parseInt(ids[k]), lista = porEmp[eid]; let n = 0;
+                for (let i = 0; i < lista.length;) {
+                    const lote = []; let tam = 0;
+                    while (i < lista.length && lote.length < 100 && tam + lista[i].xml.length < 300000) { tam += lista[i].xml.length; lote.push(lista[i]); i++; }
+                    if (!lote.length) { recus.push(lista[i].id + ' (arquivo grande demais)'); i++; continue; }
+                    st.textContent = 'Gravando ' + (empresas.find(function (x) { return x.id === eid; }) || {}).nome + '...';
+                    const s = await sb.auth.getSession(); const tk = s && s.data && s.data.session ? s.data.session.access_token : '';
+                    const r = await fetch('/api/esocial-historico', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ acao: 'importar', empresa_id: eid, itens: lote }) });
+                    const j = await r.json().catch(function () { return { ok: false, erro: 'Resposta inválida do servidor.' }; });
+                    if (!j.ok) { recus.push((empresas.find(function (x) { return x.id === eid; }) || {}).nome + ': ' + (j.erro || 'erro')); break; }
+                    n += j.importados || 0; (j.recusados || []).forEach(function (x) { recus.push(x); });
+                }
+                ok += n; resumo.push(esc((empresas.find(function (x) { return x.id === eid; }) || {}).nome) + ': ' + n);
+            }
+            const semE = Object.keys(semEmpresa);
+            st.innerHTML = '<b>' + ok + ' evento(s) gravados</b> (os que já existiam não são duplicados).<br>' + resumo.join(' · ') +
+                (semRetorno ? '<br>' + semRetorno + ' evento(s) sem arquivo de retorno ficaram de fora (não há prova de que o eSocial aceitou).' : '') +
+                (semE.length ? '<br>CNPJ sem empresa no sistema (ou sem permissão): ' + semE.map(function (r) { return r + ' (' + semEmpresa[r] + ')'; }).join(', ') : '') +
+                (recus.length ? '<br><b>Atenção:</b><br>' + recus.slice(0, 20).map(esc).join('<br>') : '');
+            toast(ok + ' evento(s) importados.');
+            await carregarEventos();
+        } catch (e) { st.textContent = 'Erro: ' + (e.message || e); toast('Erro ao importar: ' + (e.message || e), 'error'); }
+        ocupado = false; btn.disabled = false;
     }
     async function iniciar() {
         const h = new Date(); const ant = somaMes(h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'), -1);

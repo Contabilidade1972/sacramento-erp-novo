@@ -2,6 +2,7 @@
 //  { acao: 'listar', empresa_id, tpEvt: 'S-1200', perApur: 'AAAA-MM' }            -> identificadores dos eventos do mês
 //  { acao: 'trabalhador', empresa_id, cpf, dtIni: 'AAAA-MM-DD', dtFim: 'AAAA-MM-DD' } -> identificadores dos eventos do trabalhador
 //  { acao: 'baixar', empresa_id, itens: [{ id: 'ID...', nrRec }] } (até 50; ou ids: ['ID...'])                         -> baixa, guarda e devolve o resumo de cada evento
+//  { acao: 'importar', empresa_id, itens: [{ id: 'ID...', nrRec, xml }] }                                             -> guarda eventos já aceitos pelo eSocial vindos de arquivos de outro sistema (ex.: Domínio); não fala com o governo
 // Certificado: o do procurador (e-CPF) cadastrado em Integração com a Receita; sem procurador, o e-CNPJ do escritório.
 // Quem pode: quem lança o fiscal da empresa (contab_pode). O CNPJ vem do cadastro.
 const B = require('./_banco');
@@ -13,7 +14,7 @@ function resp(res, code, obj) { res.statusCode = code; res.setHeader('Content-Ty
 function lerCorpo(req) {
   return new Promise(function (resolve, reject) {
     if (req.body && typeof req.body === 'object') return resolve(req.body);
-    let s = ''; req.on('data', function (d) { s += d; if (s.length > 50000) { reject(new Error('Corpo grande demais.')); req.destroy(); } });
+    let s = ''; req.on('data', function (d) { s += d; if (s.length > 400000) { reject(new Error('Corpo grande demais.')); req.destroy(); } });
     req.on('end', function () { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(new Error('Pedido inválido.')); } });
     req.on('error', reject);
   });
@@ -29,7 +30,7 @@ module.exports = async function (req, res) {
     if (!token) return resp(res, 401, { ok: false, erro: 'Faça login novamente.' });
     const b = await lerCorpo(req);
     const empresa = parseInt(b.empresa_id, 10);
-    if (!empresa || ['listar', 'trabalhador', 'baixar'].indexOf(b.acao) < 0) return resp(res, 400, { ok: false, erro: 'Pedido inválido.' });
+    if (!empresa || ['listar', 'trabalhador', 'baixar', 'importar'].indexOf(b.acao) < 0) return resp(res, 400, { ok: false, erro: 'Pedido inválido.' });
 
     if ((await rpcUsuario(token, 'contab_pode', { p_cliente: empresa })) !== true) return resp(res, 403, { ok: false, erro: 'Somente a contabilidade responsável por esta empresa pode trazer o histórico do eSocial.' });
     let escritorio = parseInt(await rpcUsuario(token, 'app_cliente_id', {}), 10);
@@ -40,6 +41,25 @@ module.exports = async function (req, res) {
     const emps = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + empresa + '&select=cnpj,cnpj_cpf', { service: true });
     const cnpj = soDig((emps && emps[0] && (emps[0].cnpj_cpf || emps[0].cnpj)) || '');
     if (cnpj.length !== 14) return resp(res, 400, { ok: false, erro: 'A empresa não tem CNPJ válido no cadastro.' });
+
+    if (b.acao === 'importar') {
+      // Eventos já processados pelo eSocial, lidos dos arquivos de envio/retorno de outro sistema. Só guarda; não envia nada.
+      const itensI = (Array.isArray(b.itens) ? b.itens : []).slice(0, 200);
+      const linhasI = [], recusados = [];
+      itensI.forEach(function (it) {
+        const id = String(it && it.id || ''), xml = String(it && it.xml || '');
+        if (!/^ID\d{34}$/.test(id) || xml.length > 200000) { recusados.push(id + ' (identificador inválido)'); return; }
+        if (xml.indexOf('Id="' + id + '"') < 0 || !/<evt\w+\s/.test(xml)) { recusados.push(id + ' (o arquivo não corresponde ao evento)'); return; }
+        const ie = /<ideEmpregador>\s*<tpInsc>(\d)<\/tpInsc>\s*<nrInsc>(\d+)<\/nrInsc>/.exec(xml);
+        const raiz = ie ? ie[2] : '';
+        if (!raiz || cnpj.indexOf(raiz.slice(0, 8)) !== 0 || (raiz.length === 14 && raiz !== cnpj)) { recusados.push(id + ' (é de outro CNPJ)'); return; }
+        const s = D.resumoEvento(xml);
+        const nr = /^[\d.]{5,40}$/.test(String(it.nrRec || '')) ? String(it.nrRec) : null;
+        linhasI.push({ cliente_id: empresa, id_evento: id, nr_recibo: nr, tipo: s.evento, per_apur: s.perApur || null, cpf: s.cpf || null, resumo: Object.assign(s, { origem: 'arquivo' }), xml: xml, baixado_por: email + ' (importado de arquivo)' });
+      });
+      if (linhasI.length) await B.sbFetch('/rest/v1/esocial_historico?on_conflict=cliente_id,id_evento', { method: 'POST', service: true, prefer: 'resolution=ignore-duplicates,return=minimal', body: linhasI });
+      return resp(res, 200, { ok: true, importados: linhasI.length, recusados: recusados });
+    }
 
     const cfg = await C.carregarConfig(escritorio);
     if (!cfg) return resp(res, 400, { ok: false, erro: 'O escritório ainda não cadastrou o certificado em Integração com a Receita.' });
