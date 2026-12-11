@@ -122,6 +122,7 @@
 .import-box { background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:12px; color:#1e3a8a; }
 .form-row { grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
 .b-cofre { background:#dbeafe; color:#1e40af; margin-left:6px; }
+.b-senha { background:#dcfce7; color:#166534; margin-left:6px; }
 .modal-fundo { position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:5000; display:none; align-items:center; justify-content:center; padding:16px; }
 .modal-caixa { background:#fff; border-radius:16px; padding:24px; max-width:520px; width:100%; box-shadow:0 20px 50px rgba(0,0,0,.25); }
 .modal-caixa h3 { color:var(--secondary); font-size:16px; margin-bottom:6px; }
@@ -222,7 +223,7 @@
                 <tbody id="tbodyCert"><tr><td colspan="7" class="empty-state">Carregando...</td></tr></tbody>
             </table>
         </div>
-        <div style="font-size:11px; color:var(--text-light); margin-top:10px;">A senha do certificado nunca é guardada pelo sistema. Para certificados A1 você pode guardar o arquivo no cofre (protegido pela senha do próprio certificado) e assinar documentos sem procurar o arquivo a cada vez.</div>
+        <div style="font-size:11px; color:var(--text-light); margin-top:10px;">Para certificados A1, guarde o arquivo no cofre e marque "Guardar a senha": a senha é digitada <strong>uma única vez</strong> e fica criptografada no servidor (ninguém consegue lê-la, nem pela tela). Daí em diante, até o vencimento, a emissão de notas e os envios (eSocial etc.) não pedem mais a senha.</div>
     </div>
 </div>
 
@@ -230,11 +231,12 @@
     <div class="modal-caixa">
         <h3><i class="fas fa-key"></i> Guardar certificado A1 no cofre</h3>
         <p id="cofreTitulo"></p>
-        <p>O arquivo continua protegido pela <strong>senha do próprio certificado</strong>, que o sistema <u>nunca</u> guarda. Aqui ela serve só para conferir, agora, que o arquivo abre e é o certificado certo. Depois, para assinar, basta escolher o certificado na lista e digitar a senha.</p>
-        <label>Arquivo do certificado (.pfx ou .p12) *</label>
-        <input type="file" id="cofreArq" class="form-control" accept=".pfx,.p12">
+        <p id="cofreExplica">A senha confere, agora, que o arquivo abre e é o certificado certo. Com a opção abaixo marcada, ela fica <strong>guardada criptografada</strong> no servidor e não é pedida de novo até o vencimento do certificado.</p>
+        <div id="cofreArqBox"><label>Arquivo do certificado (.pfx ou .p12) *</label>
+        <input type="file" id="cofreArq" class="form-control" accept=".pfx,.p12"></div>
         <label>Senha do certificado *</label>
-        <input type="password" id="cofreSenha" class="form-control" autocomplete="new-password" placeholder="Usada apenas para conferir; não é guardada">
+        <input type="password" id="cofreSenha" class="form-control" autocomplete="new-password" placeholder="Senha do certificado">
+        <label style="display:flex; gap:8px; align-items:center; text-transform:none; font-size:12px; margin-top:6px;"><input type="checkbox" id="cofreGuardarSenha" checked> Guardar a senha (criptografada) — não pedir mais até o vencimento</label>
         <div class="modal-msg" id="cofreMsg"></div>
         <div style="display:flex; gap:10px; justify-content:flex-end;">
             <button class="btn-secondary" onclick="fecharCofre()">Cancelar</button>
@@ -351,6 +353,7 @@ async function carregarCertificados(){
     var r = await sb.from('certificados_digitais').select('*').eq('cliente_id', cid).order('validade_fim', { ascending: true });
     if (r.error) { tb.innerHTML = '<tr><td colspan="7" class="empty-state" style="color:var(--danger);">Erro ao carregar: ' + esc(r.error.message) + '</td></tr>'; return; }
     certCache = r.data || [];
+    await carregarSenhasGuardadas(cid);
     renderResumo();
     renderTabela();
 }
@@ -411,11 +414,11 @@ function renderTabela(){
         var s = situacaoDe(c);
         var tr = document.createElement('tr');
         tr.innerHTML = '<td><strong>' + esc(c.nome_titular) + '</strong><br><small style="color:var(--text-light)">' + esc(c.titular_tipo) + (c.emissor ? ' · ' + esc(c.emissor) : '') + '</small></td>' +
-            '<td>' + esc(fmtDoc(c.cnpj_cpf_titular)) + '</td><td>' + esc(c.tipo) + (c.pfx_path ? '<span class="badge b-cofre" title="Arquivo guardado no cofre"><i class="fas fa-lock"></i> No cofre</span>' : '') + '</td><td>' + fmtData(c.validade_fim) + '</td>' +
+            '<td>' + esc(fmtDoc(c.cnpj_cpf_titular)) + '</td><td>' + esc(c.tipo) + (c.pfx_path ? '<span class="badge b-cofre" title="Arquivo guardado no cofre"><i class="fas fa-lock"></i> No cofre</span>' : '') + (c.pfx_path && senhasGuardadas[c.id] ? '<span class="badge b-senha" title="Senha guardada criptografada: não é pedida até o vencimento"><i class="fas fa-check"></i> Senha guardada</span>' : '') + '</td><td>' + fmtData(c.validade_fim) + '</td>' +
             '<td><span class="badge ' + s.classe + '">' + esc(s.rotulo) + '</span></td><td>' + esc(c.local_guarda || '—') + '</td>' +
             '<td style="text-align:right; white-space:nowrap;">' +
             (c.tipo === 'A1' ? (c.pfx_path
-                ? '<button class="btn-secondary" data-a="tirar" style="padding:6px 10px;" title="Remover o arquivo do cofre"><i class="fas fa-unlock"></i></button> '
+                ? (senhasGuardadas[c.id] ? '' : '<button class="btn-secondary" data-a="senha" style="padding:6px 10px; color:#166534;" title="Guardar a senha deste certificado (digitada uma vez só)"><i class="fas fa-key"></i></button> ') + '<button class="btn-secondary" data-a="tirar" style="padding:6px 10px;" title="Remover o arquivo do cofre"><i class="fas fa-unlock"></i></button> '
                 : '<button class="btn-secondary" data-a="cofre" style="padding:6px 10px; color:var(--primary);" title="Guardar o arquivo .pfx no cofre"><i class="fas fa-key"></i></button> ') : '') +
             '<button class="btn-secondary" data-a="edit" style="padding:6px 10px;" title="Editar"><i class="fas fa-edit"></i></button> ' +
             '<button class="btn-secondary" data-a="del" style="padding:6px 10px; color:var(--danger);" title="Excluir"><i class="fas fa-trash"></i></button></td>';
@@ -425,6 +428,7 @@ function renderTabela(){
                 if (a === 'edit') editarCertificado(c.id);
                 else if (a === 'del') excluirCertificado(c.id);
                 else if (a === 'cofre') abrirCofre(c.id);
+                else if (a === 'senha') abrirCofre(c.id, true);
                 else if (a === 'tirar') removerDoCofre(c.id);
             };
         });
@@ -518,9 +522,23 @@ function normSerie(v){ return String(v || '').toLowerCase().replace(/[^0-9a-f]/g
 function lerBinario(file){
     return new Promise(function(ok, err){ var r = new FileReader(); r.onload = function(){ ok(r.result); }; r.onerror = function(){ err(r.error); }; r.readAsBinaryString(file); });
 }
-function abrirCofre(id){
+var senhasGuardadas = {}, cofreSoSenha = false;
+async function apiCert(corpo){
+    var s = await sb.auth.getSession(); var tk = s && s.data && s.data.session ? s.data.session.access_token : '';
+    var r = await fetch('/api/esocial', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + tk }, body: JSON.stringify(corpo) });
+    var j = null; try { j = await r.json(); } catch (e) {} if (!j) throw new Error('Erro ' + r.status); return j;
+}
+async function carregarSenhasGuardadas(cid){
+    senhasGuardadas = {};
+    try { var j = await apiCert({ acao:'senhas_guardadas', cliente_id: cid }); (j.guardadas || []).forEach(function(g){ senhasGuardadas[g.certificado_id] = g; }); } catch (e) {}
+}
+function abrirCofre(id, soSenha){
     var c = certCache.filter(function(x){ return String(x.id) === String(id); })[0]; if (!c) return;
-    cofreId = c.id;
+    cofreId = c.id; cofreSoSenha = !!soSenha;
+    document.getElementById('cofreArqBox').style.display = cofreSoSenha ? 'none' : '';
+    document.getElementById('cofreGuardarSenha').checked = true;
+    document.getElementById('cofreGuardarSenha').parentNode.style.display = cofreSoSenha ? 'none' : 'flex';
+    document.getElementById('btnCofre').innerHTML = cofreSoSenha ? '<i class="fas fa-key"></i> Conferir e guardar a senha' : '<i class="fas fa-lock"></i> Conferir e guardar';
     document.getElementById('cofreTitulo').textContent = c.nome_titular + (c.cnpj_cpf_titular ? ' — ' + fmtDoc(c.cnpj_cpf_titular) : '') + ' (válido até ' + fmtData(c.validade_fim) + ')';
     document.getElementById('cofreArq').value = ''; document.getElementById('cofreSenha').value = '';
     document.getElementById('cofreMsg').textContent = '';
@@ -531,6 +549,16 @@ async function confirmarCofre(){
     var msg = document.getElementById('cofreMsg'); msg.style.color = '#b91c1c'; msg.textContent = '';
     var c = certCache.filter(function(x){ return String(x.id) === String(cofreId); })[0]; if (!c) return;
     var f = document.getElementById('cofreArq').files[0], senha = document.getElementById('cofreSenha').value;
+    if (cofreSoSenha) {
+        if (!senha) { msg.textContent = 'Digite a senha do certificado.'; return; }
+        var bs = document.getElementById('btnCofre'); bs.disabled = true;
+        try {
+            var js = await apiCert({ acao:'guardar_senha', cliente_id: window.clienteIdAtual(), certificado_id: c.id, senha: senha });
+            if (!js.ok) throw new Error(js.erro || 'Não consegui guardar a senha.');
+            fecharCofre(); toast('Senha guardada. Este certificado não vai mais pedir senha até o vencimento.'); carregarCertificados();
+        } catch (e) { msg.textContent = e.message || String(e); document.getElementById('cofreSenha').value = ''; }
+        bs.disabled = false; return;
+    }
     if (!f) { msg.textContent = 'Escolha o arquivo .pfx ou .p12.'; return; }
     if (!/\.(pfx|p12)$/i.test(f.name)) { msg.textContent = 'O arquivo precisa ser .pfx ou .p12.'; return; }
     if (f.size > 1024 * 1024) { msg.textContent = 'Arquivo grande demais para ser um certificado (máximo 1 MB).'; return; }
@@ -559,8 +587,13 @@ async function confirmarCofre(){
         if (up.error) throw new Error('Não consegui guardar o arquivo: ' + up.error.message);
         var at = await sb.from('certificados_digitais').update({ pfx_path: caminho, pfx_enviado_em: new Date().toISOString(), atualizado_em: new Date().toISOString() }).eq('id', c.id).eq('cliente_id', cid);
         if (at.error) { try { await sb.storage.from(BUCKET_COFRE).remove([caminho]); } catch (e2) {} throw new Error('Não consegui registrar o arquivo no cadastro: ' + at.error.message); }
+        var avisoSenha = '';
+        if (document.getElementById('cofreGuardarSenha').checked) {
+            try { var jg = await apiCert({ acao:'guardar_senha', cliente_id: cid, certificado_id: c.id, senha: senha }); avisoSenha = jg.ok ? ' Senha guardada: não será pedida de novo até o vencimento.' : ' (A senha não foi guardada: ' + (jg.erro || 'erro') + ')'; }
+            catch (e3) { avisoSenha = ' (A senha não foi guardada: ' + (e3.message || e3) + ')'; }
+        }
         fecharCofre();
-        toast('Certificado guardado no cofre. Agora ele aparece na tela de assinatura.');
+        toast('Certificado guardado no cofre.' + avisoSenha);
         carregarCertificados();
     } catch (e) {
         msg.textContent = e.message || String(e);
