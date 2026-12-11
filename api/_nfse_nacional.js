@@ -7,10 +7,13 @@ const forge = require('node-forge');
 const { SignedXml } = require('xml-crypto');
 
 const NS = 'http://www.sped.fazenda.gov.br/nfse';
+// Leiaute 1.02 (NT 009). Na produção o governo mantém dois endereços em paralelo: /SefinNacional (leiaute 1.01) e /v2 (leiaute 1.02).
+// A produção restrita (testes) já está no leiaute 1.02. Os endereços podem ser trocados pelas variáveis do servidor, sem mexer no código.
 const URLS = {
-  homologacao: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
-  producao: 'https://sefin.nfse.gov.br/SefinNacional'
+  homologacao: process.env.NFSE_BASE_HOMOLOGACAO || 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
+  producao: process.env.NFSE_BASE_PRODUCAO || 'https://sefin.nfse.gov.br/v2'
 };
+const VERSAO_DPS = '1.02';
 
 function so(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
 function zpad(s, n) { return so(s).padStart(n, '0').slice(-n); }
@@ -26,7 +29,8 @@ function idDps(d) {
 // d = { ambiente, serie, numero, dataEmissao(Date), optanteSimples(bool), aliquotaSimples,
 //       prestador{cnpj, inscricaoMunicipal, telefone, email, codigoMunicipio},
 //       tomador{cpf|cnpj, nome, codigoMunicipio, cep, logradouro, numero, complemento, bairro, telefone, email},
-//       servico{codigoTribNac, codigoTribMun, descricao, valor, issRetido} }
+//       servico{codigoTribNac, codigoTribMun, descricao, valor, issRetido, cnbs},
+//       ibscbs{cIndOp, CST, cClassTrib, indFinal} (opcional: grupo da reforma tributária, facultativo em 2026) }
 function validar(d) {
   var erros = [];
   if (!d || !d.prestador || !d.tomador || !d.servico) return ['Dados incompletos.'];
@@ -39,6 +43,12 @@ function validar(d) {
   if (!(Number(d.servico.valor) > 0)) erros.push('Valor do servico deve ser maior que zero.');
   if (!(Number(d.numero) > 0)) erros.push('Numero da DPS obrigatorio.');
   if (d.optanteSimples && !(Number(d.aliquotaSimples) > 0)) erros.push('Informe a aliquota total do Simples (percentual).');
+  var R = d.ibscbs;
+  if (R && (R.CST || R.cClassTrib || R.cIndOp)) {
+    if (so(R.CST).length !== 3) erros.push('IBS/CBS: o CST deve ter 3 digitos.');
+    if (so(R.cClassTrib).length !== 6) erros.push('IBS/CBS: a classificacao tributaria (cClassTrib) deve ter 6 digitos.');
+    if (R.cIndOp && so(R.cIndOp).length !== 6) erros.push('IBS/CBS: o indicador da operacao (cIndOp) deve ter 6 digitos.');
+  }
   return erros;
 }
 
@@ -51,7 +61,7 @@ function montarDpsXml(d) {
   var id = idDps(d);
   var P = d.prestador, T = d.tomador, S = d.servico;
   var tpAmb = d.ambiente === 'producao' ? '1' : '2';
-  var x = '<DPS xmlns="' + NS + '" versao="1.01"><infDPS Id="' + id + '">';
+  var x = '<DPS xmlns="' + NS + '" versao="' + VERSAO_DPS + '"><infDPS Id="' + id + '">';
   x += tag('tpAmb', tpAmb) + tag('dhEmi', iso + '-03:00') + tag('verAplic', 'sacramento-1.0') + tag('serie', String(Number(d.serie))) + tag('nDPS', String(Number(d.numero)));
   x += tag('dCompet', iso.slice(0, 10)) + tag('tpEmit', '1') + tag('finNFSe', '0') + tag('cLocEmi', zpad(P.codigoMunicipio, 7));
   x += '<prest>' + tag('CNPJ', zpad(P.cnpj, 14)) + tag('IM', so(P.inscricaoMunicipal)) + tag('fone', so(P.telefone)) + tag('email', P.email);
@@ -61,11 +71,19 @@ function montarDpsXml(d) {
     x += '<end><endNac>' + tag('cMun', zpad(T.codigoMunicipio, 7)) + tag('CEP', zpad(T.cep, 8)) + '</endNac>' + tag('xLgr', T.logradouro) + tag('nro', T.numero || 'S/N') + tag('xCpl', T.complemento) + tag('xBairro', T.bairro) + '</end>';
   }
   x += tag('fone', so(T.telefone)) + tag('email', T.email) + '</toma>';
+  // indDest (obrigatorio no leiaute 1.02): 0 = o tomador (adquirente) e tambem o destinatario do servico
+  x += tag('indDest', '0');
   x += '<serv><locPrest>' + tag('cLocPrestacao', zpad(P.codigoMunicipio, 7)) + '</locPrest>';
   x += '<cServ>' + tag('cTribNac', zpad(S.codigoTribNac, 6)) + tag('cTribMun', S.codigoTribMun) + (S.cnbs ? tag('cNBS', S.cnbs) : '') + tag('xDescServ', S.descricao) + '</cServ></serv>';
   x += '<valores><vServPrest>' + tag('vServ', dec2(S.valor)) + '</vServPrest>';
   x += '<trib><tribMun>' + tag('tribISSQN', '1') + tag('tpRetISSQN', S.issRetido ? '2' : '1') + '</tribMun>';
   x += '<totTrib>' + (d.optanteSimples ? tag('pTotTribSN', dec2(d.aliquotaSimples)) : '<pTotTrib>' + tag('pTotTribFed', '0.00') + tag('pTotTribEst', '0.00') + tag('pTotTribMun', '0.00') + '</pTotTrib>') + '</totTrib></trib></valores>';
+  // Grupo IBSCBS (reforma tributária). Facultativo em 2026; enviado quando a empresa informa CST e cClassTrib.
+  var R = d.ibscbs;
+  if (R && so(R.CST).length === 3 && so(R.cClassTrib).length === 6) {
+    x += '<IBSCBS>' + (R.indFinal === '1' || R.indFinal === 1 || R.indFinal === true ? tag('indFinal', '1') : '') + (so(R.cIndOp).length === 6 ? tag('cIndOp', so(R.cIndOp)) : '');
+    x += '<valores><trib>' + tag('CST', so(R.CST)) + tag('cClassTrib', so(R.cClassTrib)) + '</trib></valores></IBSCBS>';
+  }
   x += '</infDPS></DPS>';
   return { xml: x, id: id };
 }
@@ -145,7 +163,7 @@ function montarCancelamentoXml(p) {
   var dt = p.data instanceof Date ? p.data : new Date();
   var iso = new Date(dt.getTime() - 3 * 3600 * 1000 - 60000).toISOString().slice(0, 19);
   var id = 'PRE' + chave + '101101';
-  var x = '<pedRegEvento xmlns="' + NS + '" versao="1.01"><infPedReg Id="' + id + '">';
+  var x = '<pedRegEvento xmlns="' + NS + '" versao="' + VERSAO_DPS + '"><infPedReg Id="' + id + '">';
   x += tag('tpAmb', p.ambiente === 'producao' ? '1' : '2') + tag('verAplic', 'sacramento-1.0') + tag('dhEvento', iso + '-03:00');
   x += tag('CNPJAutor', zpad(p.cnpjAutor, 14)) + tag('chNFSe', chave);
   x += '<e101101>' + tag('xDesc', 'Cancelamento de NFS-e') + tag('cMotivo', cod) + tag('xMotivo', mot) + '</e101101>';
@@ -199,4 +217,4 @@ async function consultar(ambiente, chave, cred) {
   return { ok: r.status === 200 && !!j.chaveAcesso, status: r.status, chaveAcesso: j.chaveAcesso || null, nfseXml: j.nfseXmlGZipB64 ? descompactar(j.nfseXmlGZipB64) : null, mensagem: j.mensagem || null };
 }
 
-module.exports = { URLS, NS, validar, idDps, montarDpsXml, abrirPfx, assinarDps, compactar, descompactar, emitir, consultar, cancelar, montarCancelamentoXml, assinarEvento };
+module.exports = { URLS, NS, VERSAO_DPS, validar, idDps, montarDpsXml, abrirPfx, assinarDps, compactar, descompactar, emitir, consultar, cancelar, montarCancelamentoXml, assinarEvento };
