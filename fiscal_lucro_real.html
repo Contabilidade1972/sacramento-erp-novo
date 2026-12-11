@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Apuração do Lucro Real — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
+    <script src="erp-presumido.js"></script>
+    <script src="erp-lucroreal.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: inherit; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao.perigo { background: var(--danger); box-shadow: none; }
+        .btn-acao.perigo:hover { background: #dc2626; }
+        .btn-acao:disabled { opacity: .55; cursor: not-allowed; }
+        .btn-mini { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--border); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.amarelo { border-top-color: var(--warning); } .kpi-card.vermelho { border-top-color: var(--danger); } .kpi-card.azul { border-top-color: var(--primary); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 26px; font-weight: 800; color: var(--secondary); }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        textarea.form-control { height: 64px; padding: 10px 14px; resize: vertical; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .form-control:disabled { background: #f1f5f9; color: #64748b; }
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: flex-end; }
+        .form-grid .span2 { grid-column: span 2; } .form-grid .span4 { grid-column: span 4; }
+        .dica { font-size: 11.5px; color: var(--text-light); margin-top: 6px; line-height: 1.5; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela tfoot td { font-weight: 800; background: #eef2ff; border-top: 2px solid var(--secondary); }
+        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 2px; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; white-space: nowrap; }
+        .st-calculada { background: #fef3c7; color: #92400e; } .st-fechada { background: #dcfce7; color: #166534; }
+        .acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+
+        .abas { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
+        .aba { background: none; border: none; padding: 11px 18px; font-size: 13px; font-weight: 700; color: var(--text-light); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+        .aba:hover { color: var(--primary); }
+        .aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+        .painel-aba { display: none; flex-direction: column; gap: 18px; }
+        .painel-aba.ativa { display: flex; }
+        .barra-emp { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+        .barra-emp .f { min-width: 260px; flex: 1; }
+
+        .aviso { border-radius: 10px; padding: 10px 14px; font-size: 12.8px; line-height: 1.5; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; }
+        .aviso.amarelo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+        .aviso.vermelho { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .ajuda-aba { background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 14px 18px; }
+        .ajuda-aba > .ah { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 800; font-size: 13.5px; color: #92400e; }
+        .ajuda-aba .ac { font-size: 13px; line-height: 1.6; color: #451a03; margin-top: 10px; }
+        .ajuda-aba .ac p { margin: 0 0 8px; }
+        .ajuda-aba .ac ul { margin: 4px 0 8px 18px; }
+        .ajuda-aba .ac li { margin-bottom: 4px; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 5000; padding: 16px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 6000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .btn-voltar-fixo { position: fixed; left: 20px; bottom: 24px; z-index: 900; background: var(--secondary); color: #fff; border: none; border-radius: 999px; padding: 12px 20px; font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(30,58,138,.4); }
+        .btn-voltar-fixo:hover { background: var(--primary-dark); }
+        @media print { .btn-voltar-fixo, .ajuda-aba { display: none !important; } }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .span4 { grid-column: span 2; } }
+        @media (max-width: 600px) { .kpi-grid, .form-grid { grid-template-columns: 1fr; } .form-grid .span2, .form-grid .span4 { grid-column: span 1; } }
+
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+<a href="modulo_contabil.html" class="btn-voltar-fixo no-print" title="Voltar ao Módulo Contábil"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+<datalist id="dlAdicoes"><option value="Multas punitivas (fiscais e de trânsito)"><option value="Brindes"><option value="Doações não dedutíveis"><option value="Provisões não dedutíveis (contingências, férias sem encargos etc.)"><option value="Despesas sem comprovação ou não necessárias à atividade"><option value="Alimentação de sócios e dirigentes"><option value="Resultado negativo de equivalência patrimonial"><option value="Excesso de juros sobre capital próprio"></datalist>
+<datalist id="dlExclusoes"><option value="Dividendos recebidos (lucros de participações)"><option value="Resultado positivo de equivalência patrimonial"><option value="Reversão de provisões adicionadas antes"><option value="Juros sobre capital próprio pagos (se contabilizados no PL)"><option value="Incentivos da Lei do Bem (P&D)"></datalist>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_contabil.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+        <a href="fiscal_notas.html" class="btn-acao cinza"><i class="fas fa-file-code"></i> Notas Fiscais (XML)</a>
+        <a href="fiscal_presumido.html" class="btn-acao cinza"><i class="fas fa-scale-balanced"></i> Lucro Presumido</a>
+        <a href="dre.html" class="btn-acao cinza"><i class="fas fa-chart-line"></i> DRE</a>
+    </div>
+    <div>
+        <div class="page-title"><i class="fas fa-building-columns" style="color:var(--primary);"></i> Apuração do Lucro Real</div>
+        <div class="page-subtitle">Estimativa mensal, lucro real trimestral ou anual (adições, exclusões e prejuízo fiscal) e PIS/Cofins não cumulativos com créditos</div>
+    </div>
+
+    <div class="barra-emp no-print">
+        <div class="f"><label for="selEmpresa">Empresa</label><select id="selEmpresa" class="form-control" onchange="trocarEmpresa()"></select></div>
+        <div style="min-width:110px;"><label for="lrAno">Ano</label><select id="lrAno" class="form-control" onchange="carregarAba()"></select></div>
+        <div style="min-width:220px;"><label for="lrObrig">Situação da empresa</label><select id="lrObrig" class="form-control" onchange="guardarObrig()"><option value="optante">Optante pelo Lucro Real</option><option value="obrigada">Obrigada ao Lucro Real</option></select></div>
+        <div id="infoPerm" class="dica" style="flex:2; min-width:240px;"></div>
+    </div>
+
+    <div class="ajuda-aba no-print">
+        <div class="ah" onclick="var c=document.getElementById('ajLr');c.style.display=c.style.display==='none'?'':'none';"><span><i class="fas fa-circle-question"></i> Como funciona?</span><i class="fas fa-chevron-down"></i></div>
+        <div class="ac" id="ajLr" style="display:none;">
+            <p>No <b>Lucro Real</b>, o IRPJ e a CSLL incidem sobre o <b>lucro contábil ajustado</b>: resultado antes dos impostos + adições − exclusões − compensação de prejuízos de anos anteriores (no máximo <b>30%</b> do lucro ajustado).</p>
+            <ul>
+                <li><b>Anual com estimativa mensal:</b> todo mês paga-se uma estimativa sobre a receita (os mesmos percentuais do presumido). Com um <b>balancete</b> do ano até o mês, dá para <b>suspender</b> ou <b>reduzir</b> a estimativa se o lucro real acumulado mostrar imposto menor. Em dezembro faz-se o <b>ajuste anual</b>, descontando as estimativas pagas.</li>
+                <li><b>Trimestral:</b> apura-se o lucro real de cada trimestre, com vencimento no último dia útil do mês seguinte e até 3 quotas.</li>
+                <li><b>IRPJ:</b> 15% + adicional de 10% sobre o que passar de R$ 20.000 por mês do período. <b>CSLL:</b> 9%.</li>
+                <li><b>Códigos:</b> "obrigada" (receita acima de R$ 78 milhões, bancos, factoring, renda do exterior etc.) usa IRPJ 2362 / 0220 / 2430; "optante" usa 5993 / 3373 / 2456. CSLL: 2484 (estimativa), 6012 (trimestral) e 6773 (ajuste anual).</li>
+                <li><b>PIS/Cofins não cumulativos:</b> 1,65% e 7,6% sobre a receita, descontando créditos sobre compras para revenda, insumos, energia, aluguéis pagos a empresas, depreciação e fretes (códigos 6912 e 5856, dia 25). Receitas financeiras: 0,65% e 4%. O ICMS sai da base das vendas e dos créditos. <b>Deixam de existir em 2027</b> (CBS).</li>
+            </ul>
+            <p>O cálculo é de apoio e deve ser conferido pela contabilidade antes do pagamento. O LALUR e o LACS oficiais são entregues na ECF.</p>
+        </div>
+    </div>
+
+    <div class="abas no-print">
+        <button class="aba ativa" data-aba="est" onclick="abrirAba('est')"><i class="fas fa-calendar-day"></i> Estimativa do mês</button>
+        <button class="aba" data-aba="lr" onclick="abrirAba('lr')"><i class="fas fa-book"></i> Lucro real (trimestre ou ano)</button>
+        <button class="aba" data-aba="pc" onclick="abrirAba('pc')"><i class="fas fa-percent"></i> PIS/Cofins não cumulativos</button>
+        <button class="aba" data-aba="hist" onclick="abrirAba('hist')"><i class="fas fa-clock-rotate-left"></i> Apurações salvas</button>
+    </div>
+
+    <!-- ESTIMATIVA -->
+    <div class="painel-aba ativa" id="aba-est">
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-coins" style="color:var(--primary);"></i> Receitas do mês por atividade</span>
+                <span class="acoes no-print"><button class="btn-acao cinza" type="button" onclick="estPelasNotas()"><i class="fas fa-rotate"></i> Refazer pelas notas</button>
+                <button class="btn-acao cinza" type="button" onclick="estAddLinha()"><i class="fas fa-plus"></i> Adicionar atividade</button></span></div>
+            <div class="form-grid" style="margin-bottom:14px;"><div><label for="estMes">Mês</label><select id="estMes" class="form-control" onchange="carregarAba()"></select></div></div>
+            <div class="table-wrap"><table class="tabela"><thead><tr><th>Atividade (percentual da estimativa)</th><th class="num">IRPJ</th><th class="num">CSLL</th><th class="num">Receita do mês (R$)</th><th class="no-print"></th></tr></thead><tbody id="tbEst"></tbody></table></div>
+            <div class="form-grid" style="margin-top:14px;">
+                <div><label for="estDemais">Receitas financeiras, ganhos de capital e outras (R$)</label><input id="estDemais" class="form-control" inputmode="decimal" placeholder="0,00"></div>
+                <div><label for="estIrrf">IRRF retido no mês (R$)</label><input id="estIrrf" class="form-control" inputmode="decimal" placeholder="0,00"></div>
+                <div><label for="estCsllRet">CSLL retida no mês (R$)</label><input id="estCsllRet" class="form-control" inputmode="decimal" placeholder="0,00"></div>
+                <div><label><input type="checkbox" id="estUsarBal" onchange="document.getElementById('boxBal').style.display=this.checked?'':'none'" style="vertical-align:middle;"> Usar balancete (suspender ou reduzir)</label></div>
+            </div>
+            <div id="boxBal" style="display:none; margin-top:14px;" class="aviso azul">
+                <div style="width:100%;">
+                    <div class="form-grid">
+                        <div><label for="balLucro">Lucro real acumulado do ano até o mês (R$)</label><input id="balLucro" class="form-control" inputmode="decimal" placeholder="já com adições, exclusões e compensação"></div>
+                        <div><label for="balBaseCs">Base da CSLL acumulada (R$; vazio = igual)</label><input id="balBaseCs" class="form-control" inputmode="decimal"></div>
+                        <div><label for="balIrPago">IRPJ de estimativas já pagas no ano (R$)</label><input id="balIrPago" class="form-control" inputmode="decimal"></div>
+                        <div><label for="balCsPago">CSLL de estimativas já pagas no ano (R$)</label><input id="balCsPago" class="form-control" inputmode="decimal"></div>
+                        <div><label for="balIrrf">IRRF retido no ano até o mês (R$)</label><input id="balIrrf" class="form-control" inputmode="decimal"></div>
+                        <div><label for="balCsRet">CSLL retida no ano até o mês (R$)</label><input id="balCsRet" class="form-control" inputmode="decimal"></div>
+                    </div>
+                    <div class="dica">As estimativas pagas são somadas das apurações salvas dos meses anteriores (confira). O balancete precisa estar transcrito no Livro Diário e, depois, no LALUR/ECF (Lei 8.981/1995, art. 35).</div>
+                </div>
+            </div>
+            <div style="margin-top:14px;"><button class="btn-acao" type="button" onclick="calcEst()"><i class="fas fa-calculator"></i> Calcular estimativa</button></div>
+            <div id="estOrigem" class="dica"></div>
+        </div>
+        <div class="panel" id="boxEstRes" style="display:none;">
+            <div class="panel-title"><span class="t"><i class="fas fa-receipt" style="color:var(--primary);"></i> Estimativa do mês</span>
+                <span class="acoes no-print"><button class="btn-acao sucesso btnSalvar" type="button" onclick="salvar('estimativa')"><i class="fas fa-floppy-disk"></i> Salvar</button>
+                <button class="btn-acao cinza" type="button" onclick="imprimir('estimativa')"><i class="fas fa-print"></i> Imprimir</button></span></div>
+            <div id="estMemoria"></div>
+        </div>
+    </div>
+
+    <!-- LUCRO REAL -->
+    <div class="painel-aba" id="aba-lr">
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-book" style="color:var(--primary);"></i> Lucro real do período (LALUR e LACS)</span></div>
+            <div class="form-grid">
+                <div><label for="lrTipo">Período</label><select id="lrTipo" class="form-control" onchange="lrTipoMudou()"><option value="trimestral">Trimestral</option><option value="anual">Anual (ajuste de dezembro)</option></select></div>
+                <div id="boxLrTri"><label for="lrTri">Trimestre</label><select id="lrTri" class="form-control" onchange="carregarAba()"><option value="1">1º (jan–mar)</option><option value="2">2º (abr–jun)</option><option value="3">3º (jul–set)</option><option value="4">4º (out–dez)</option></select></div>
+                <div class="span2"><label for="lrLucro">Resultado contábil antes do IRPJ e da CSLL (R$; prejuízo com sinal de menos)</label><input id="lrLucro" class="form-control" inputmode="decimal" placeholder="valor da DRE do período"></div>
+            </div>
+            <div class="form-grid" style="margin-top:16px; grid-template-columns:1fr 1fr;">
+                <div>
+                    <div class="panel-title" style="margin-bottom:8px;"><span class="t" style="font-size:13px;">Adições</span><button class="btn-acao btn-mini cinza no-print" type="button" onclick="ajAdd('tbAd')"><i class="fas fa-plus"></i> Adicionar</button></div>
+                    <div class="table-wrap"><table class="tabela"><thead><tr><th>Descrição</th><th class="num">Valor (R$)</th><th>CSLL?</th><th class="no-print"></th></tr></thead><tbody id="tbAd"></tbody></table></div>
+                </div>
+                <div>
+                    <div class="panel-title" style="margin-bottom:8px;"><span class="t" style="font-size:13px;">Exclusões</span><button class="btn-acao btn-mini cinza no-print" type="button" onclick="ajAdd('tbEx')"><i class="fas fa-plus"></i> Adicionar</button></div>
+                    <div class="table-wrap"><table class="tabela"><thead><tr><th>Descrição</th><th class="num">Valor (R$)</th><th>CSLL?</th><th class="no-print"></th></tr></thead><tbody id="tbEx"></tbody></table></div>
+                </div>
+            </div>
+            <div class="form-grid" style="margin-top:16px;">
+                <div><label for="lrPrej">Prejuízo fiscal a compensar (saldo anterior, R$)</label><input id="lrPrej" class="form-control" inputmode="decimal"></div>
+                <div><label for="lrBaseNeg">Base negativa da CSLL a compensar (R$)</label><input id="lrBaseNeg" class="form-control" inputmode="decimal"></div>
+                <div><label for="lrIrrf">IRRF retido no período (R$)</label><input id="lrIrrf" class="form-control" inputmode="decimal"></div>
+                <div><label for="lrCsllRet">CSLL retida no período (R$)</label><input id="lrCsllRet" class="form-control" inputmode="decimal"></div>
+                <div id="boxEstPagas1"><label for="lrEstIr">Estimativas de IRPJ pagas no ano (R$)</label><input id="lrEstIr" class="form-control" inputmode="decimal"></div>
+                <div id="boxEstPagas2"><label for="lrEstCs">Estimativas de CSLL pagas no ano (R$)</label><input id="lrEstCs" class="form-control" inputmode="decimal"></div>
+                <div><button class="btn-acao" type="button" onclick="calcLr()" style="width:100%;"><i class="fas fa-calculator"></i> Calcular</button></div>
+            </div>
+            <div id="lrOrigem" class="dica"></div>
+        </div>
+        <div class="panel" id="boxLrRes" style="display:none;">
+            <div class="panel-title"><span class="t"><i class="fas fa-receipt" style="color:var(--primary);"></i> IRPJ e CSLL do período</span>
+                <span class="acoes no-print"><button class="btn-acao sucesso btnSalvar" type="button" onclick="salvar('lr')"><i class="fas fa-floppy-disk"></i> Salvar</button>
+                <button class="btn-acao cinza" type="button" onclick="imprimir('lr')"><i class="fas fa-print"></i> Imprimir</button></span></div>
+            <div id="lrMemoria"></div>
+        </div>
+    </div>
+
+    <!-- PIS/COFINS -->
+    <div class="painel-aba" id="aba-pc">
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-percent" style="color:var(--primary);"></i> PIS e Cofins não cumulativos do mês</span>
+                <span class="acoes no-print"><button class="btn-acao cinza" type="button" onclick="pcPelasNotas()"><i class="fas fa-rotate"></i> Refazer pelas notas</button></span></div>
+            <div class="form-grid">
+                <div><label for="pcMes">Mês</label><select id="pcMes" class="form-control" onchange="carregarAba()"></select></div>
+                <div><label for="pcRec">Receita tributada (R$)</label><input id="pcRec" class="form-control" inputmode="decimal"></div>
+                <div><label for="pcExc">Exclusões (R$)</label><input id="pcExc" class="form-control" inputmode="decimal" placeholder="devoluções, cancelamentos, IPI, ICMS-ST"></div>
+                <div><label for="pcIcms">ICMS destacado nas vendas (R$)</label><input id="pcIcms" class="form-control" inputmode="decimal"></div>
+                <div><label for="pcFin">Receitas financeiras (R$)</label><input id="pcFin" class="form-control" inputmode="decimal"></div>
+                <div><label for="pcNaoTrib">Receitas sem PIS/Cofins (exportação, alíquota zero, isentas) (R$)</label><input id="pcNaoTrib" class="form-control" inputmode="decimal"></div>
+                <div><label for="pcPisRet">PIS retido (R$)</label><input id="pcPisRet" class="form-control" inputmode="decimal"></div>
+                <div><label for="pcCofRet">Cofins retida (R$)</label><input id="pcCofRet" class="form-control" inputmode="decimal"></div>
+            </div>
+            <div class="panel-title" style="margin:16px 0 8px;"><span class="t" style="font-size:13px;">Créditos (base de cálculo)</span><button class="btn-acao btn-mini cinza no-print" type="button" onclick="credAdd()"><i class="fas fa-plus"></i> Adicionar crédito</button></div>
+            <div class="table-wrap"><table class="tabela"><thead><tr><th>Tipo de crédito</th><th class="num">Base (R$)</th><th class="no-print"></th></tr></thead><tbody id="tbCred"></tbody></table></div>
+            <div class="form-grid" style="margin-top:14px;">
+                <div><label for="pcIcmsCred">ICMS destacado nas compras com crédito (R$)</label><input id="pcIcmsCred" class="form-control" inputmode="decimal"></div>
+                <div><label for="pcSaldoPis">Saldo credor de PIS de meses anteriores (R$)</label><input id="pcSaldoPis" class="form-control" inputmode="decimal"></div>
+                <div><label for="pcSaldoCof">Saldo credor de Cofins de meses anteriores (R$)</label><input id="pcSaldoCof" class="form-control" inputmode="decimal"></div>
+                <div><button class="btn-acao" type="button" onclick="calcPc()" style="width:100%;"><i class="fas fa-calculator"></i> Calcular</button></div>
+            </div>
+            <div id="pcOrigem" class="dica"></div>
+        </div>
+        <div class="panel" id="boxPcRes" style="display:none;">
+            <div class="panel-title"><span class="t"><i class="fas fa-receipt" style="color:var(--primary);"></i> PIS e Cofins do mês</span>
+                <span class="acoes no-print"><button class="btn-acao sucesso btnSalvar" type="button" onclick="salvar('piscofins')"><i class="fas fa-floppy-disk"></i> Salvar</button>
+                <button class="btn-acao cinza" type="button" onclick="imprimir('piscofins')"><i class="fas fa-print"></i> Imprimir</button></span></div>
+            <div id="pcMemoria"></div>
+        </div>
+    </div>
+
+    <!-- HISTÓRICO -->
+    <div class="painel-aba" id="aba-hist">
+        <div class="panel">
+            <div class="panel-title"><span class="t"><i class="fas fa-clock-rotate-left" style="color:var(--primary);"></i> Apurações salvas desta empresa</span></div>
+            <div class="table-wrap"><table class="tabela"><thead><tr><th>Tipo</th><th>Período</th><th class="num">IRPJ</th><th class="num">CSLL</th><th class="num">PIS</th><th class="num">Cofins</th><th>Salva por</th></tr></thead><tbody id="tbHist"></tbody></table></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    let U = {}, ehMaster = false, meuId = 0, empresas = [], emp = 0, podeEditar = false, aba = 'est', res = { estimativa: null, lr: null, piscofins: null }, ent = { estimativa: null, lr: null, piscofins: null };
+    const TIPO_NOME = { estimativa: 'Estimativa mensal', trimestral: 'Lucro real trimestral', anual: 'Ajuste anual', piscofins: 'PIS/Cofins não cumulativos' };
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function toast(msg, type) { type = type || 'success'; const c = document.getElementById('toastContainer'); const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x); setTimeout(function () { x.remove(); }, type === 'error' ? 8000 : 3500); }
+    function soDig(s) { return String(s || '').replace(/\D/g, ''); }
+    function fmtDoc(d) { d = soDig(d); if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'); return d; }
+    function brl(v) { return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function parseBR(s) { s = String(s == null ? '' : s).trim(); if (!s) return 0; if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? n : 0; }
+    function dataBR(d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—'; }
+    function mesBR(m) { return m ? m.slice(5, 7) + '/' + m.slice(0, 4) : ''; }
+    function nomeDe(id) { const e = empresas.find(function (x) { return x.id === id; }); return e ? e.nome : ('Empresa ' + id); }
+    function cnpjDe(id) { const e = empresas.find(function (x) { return x.id === id; }); return e ? (e.cnpj || '') : ''; }
+    function nomeEmp() { return nomeDe(emp); } function cnpjEmp() { return cnpjDe(emp); }
+    async function rpc(fn, args) { const r = await sb.rpc(fn, args); if (r.error) throw new Error(r.error.message); return r.data; }
+
+    // ---------- contexto (mesma regra das outras telas fiscais) ----------
+    async function descobrirContexto() {
+        try { U = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch (e) { U = {}; }
+        ehMaster = (U.email || '').toLowerCase().trim() === EMAIL_MASTER || (U.perfil || '').toLowerCase().includes('master');
+        let ativa = U.cliente_id ? parseInt(U.cliente_id) : 1;
+        if (ehMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) ativa = parseInt(sel); }
+        meuId = U.cliente_id_origem ? parseInt(U.cliente_id_origem) : ativa;
+        let ids = [];
+        if (ehMaster) {
+            const r = await sb.from('clientes_contratantes').select('id').order('id');
+            ids = ((r && r.data) || []).map(function (x) { return x.id; });
+            emp = ativa;
+        } else {
+            ids = [meuId];
+            const rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar, pode_contabilizar').eq('contador_cliente_id', meuId);
+            ((rv && rv.data) || []).forEach(function (v) {
+                if (String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_contabilizar) ids.push(parseInt(v.empresa_cliente_id));
+            });
+            emp = meuId;
+        }
+        ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        const rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia, cnpj').in('id', ids);
+        const nomes = {};
+        ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = { nome: e.nome_fantasia || e.razao_social || ('Empresa ' + e.id), cnpj: e.cnpj || '' }; });
+        empresas = ids.map(function (id) { return { id: id, nome: (nomes[id] && nomes[id].nome) || ('Empresa ' + id), cnpj: (nomes[id] && nomes[id].cnpj) || '' }; });
+        if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
+        const sel = document.getElementById('selEmpresa');
+        sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + (e.id === meuId ? ' (minha empresa)' : '') + '</option>'; }).join('');
+        sel.value = String(emp);
+        if (empresas.length === 1) sel.disabled = true;
+    }
+
+
+
+    function ano() { return Number(document.getElementById('lrAno').value); }
+    function obrigada() { return document.getElementById('lrObrig').value === 'obrigada'; }
+    function guardarObrig() { try { localStorage.setItem('lr_obrig_' + emp, document.getElementById('lrObrig').value); } catch (e) {} }
+    function lerObrig() { let v = 'optante'; try { v = localStorage.getItem('lr_obrig_' + emp) || 'optante'; } catch (e) {} document.getElementById('lrObrig').value = v; }
+    function comp(mes) { return ano() + '-' + String(mes).padStart(2, '0'); }
+    function v(id) { return parseBR(document.getElementById(id).value); }
+    function setv(id, x) { document.getElementById(id).value = x ? brl(x) : ''; }
+    async function trocarEmpresa() { emp = parseInt(document.getElementById('selEmpresa').value); await carregarTudo(); }
+    async function carregarTudo() {
+        try { podeEditar = !!(await rpc('contab_pode', { p_cliente: emp })); } catch (e) { podeEditar = false; }
+        document.getElementById('infoPerm').innerHTML = podeEditar
+            ? '<i class="fas fa-circle-check" style="color:var(--success);"></i> Você pode <b>calcular e salvar</b> as apurações desta empresa. CNPJ: <b>' + esc(fmtDoc(cnpjEmp()) || 'não cadastrado') + '</b>'
+            : '<i class="fas fa-eye" style="color:var(--warning);"></i> Somente <b>consulta</b>: a apuração é feita pela contabilidade.';
+        document.querySelectorAll('.btnSalvar').forEach(function (b) { b.style.display = podeEditar ? '' : 'none'; });
+        lerObrig(); await carregarAba();
+    }
+    function abrirAba(a) {
+        aba = a;
+        document.querySelectorAll('.aba').forEach(function (b) { b.classList.toggle('ativa', b.dataset.aba === a); });
+        document.querySelectorAll('.painel-aba').forEach(function (p) { p.classList.toggle('ativa', p.id === 'aba-' + a); });
+        carregarAba();
+    }
+    async function carregarAba() {
+        try {
+            if (aba === 'est') await carregarEst();
+            else if (aba === 'lr') await carregarLr();
+            else if (aba === 'pc') await carregarPc();
+            else await carregarHist();
+        } catch (e) { toast('Erro ao carregar: ' + (e.message || e), 'error'); }
+    }
+    async function buscar(tipo, periodo) { const r = await sb.from('lucro_real_apuracoes').select('*').eq('cliente_id', emp).eq('tipo', tipo).eq('periodo', periodo).maybeSingle(); return (r && r.data) || null; }
+    async function notasDe(meses) {
+        const r = await sb.from('fiscal_notas').select('competencia,direcao,situacao,valor_total,valor_produtos,valor_servicos,valor_icms').eq('cliente_id', emp).in('competencia', meses).limit(20000);
+        return ((r && r.data) || []).filter(function (n) { return n.situacao !== 'cancelada'; });
+    }
+
+    // ---------- estimativa ----------
+    function opcoesAtiv(sel) { return ERPLucroReal.ATIVIDADES.map(function (a) { return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.nome) + '</option>'; }).join(''); }
+    function estAddLinha(ativ, valor) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td><select class="form-control es-ativ" onchange="pctLinha(this)">' + opcoesAtiv(ativ || 'servicos') + '</select></td><td class="num es-pi"></td><td class="num es-pc"></td>' +
+            '<td class="num"><input class="form-control es-val" style="text-align:right; max-width:200px; margin-left:auto;" inputmode="decimal" value="' + (valor ? brl(valor) : '') + '"></td>' +
+            '<td class="no-print"><button class="btn-acao btn-mini cinza" type="button" onclick="this.closest(\'tr\').remove()"><i class="fas fa-trash"></i></button></td>';
+        document.getElementById('tbEst').appendChild(tr); pctLinha(tr.querySelector('select'));
+    }
+    function pctLinha(sel) { const a = ERPLucroReal.ATIVIDADES.find(function (x) { return x.id === sel.value; }); const tr = sel.closest('tr'); tr.querySelector('.es-pi').textContent = brl(a.irpj).replace(/,00$/, '') + '%'; tr.querySelector('.es-pc').textContent = brl(a.csll).replace(/,00$/, '') + '%'; }
+    async function estPelasNotas() {
+        const mes = Number(document.getElementById('estMes').value), ns = (await notasDe([comp(mes)])).filter(function (n) { return n.direcao === 'saida'; });
+        let merc = 0, serv = 0; ns.forEach(function (n) { const s = Number(n.valor_servicos || 0), p = Number(n.valor_produtos || 0); if (!s && !p) serv += Number(n.valor_total || 0); else { serv += s; merc += p; } });
+        document.getElementById('tbEst').innerHTML = '';
+        if (merc > 0) estAddLinha('comercio', merc); if (serv > 0) estAddLinha('servicos', serv); if (!merc && !serv) estAddLinha('servicos', 0);
+        document.getElementById('estOrigem').textContent = ns.length + ' nota(s) de saída do mês. Confira a atividade de cada linha.';
+    }
+    async function somarEstimativasAnteriores(ateMes) {
+        const per = []; for (let m = 1; m < ateMes; m++) per.push(comp(m));
+        if (!per.length) return { irpj: 0, csll: 0, meses: 0 };
+        const r = await sb.from('lucro_real_apuracoes').select('periodo,irpj,csll').eq('cliente_id', emp).eq('tipo', 'estimativa').in('periodo', per);
+        const l = (r && r.data) || [];
+        return { irpj: l.reduce(function (s, x) { return s + Number(x.irpj || 0); }, 0), csll: l.reduce(function (s, x) { return s + Number(x.csll || 0); }, 0), meses: l.length };
+    }
+    async function carregarEst() {
+        document.getElementById('boxEstRes').style.display = 'none'; res.estimativa = null;
+        const mes = Number(document.getElementById('estMes').value), salvo = await buscar('estimativa', comp(mes));
+        const pagas = await somarEstimativasAnteriores(mes);
+        if (salvo && salvo.detalhe && salvo.detalhe.entrada) {
+            const e = salvo.detalhe.entrada; document.getElementById('tbEst').innerHTML = '';
+            (e.receitas || []).forEach(function (x) { estAddLinha(x.atividade, x.valor); });
+            setv('estDemais', e.demaisReceitas); setv('estIrrf', e.irrfRetido); setv('estCsllRet', e.csllRetida);
+            const b = e.balancete; document.getElementById('estUsarBal').checked = !!b; document.getElementById('boxBal').style.display = b ? '' : 'none';
+            if (b) { setv('balLucro', b.lucroAjustadoAcumulado); setv('balBaseCs', b.baseCsllAcumulada); setv('balIrPago', b.irpjPagoAno); setv('balCsPago', b.csllPagaAno); setv('balIrrf', b.irrfAno); setv('balCsRet', b.csllRetidaAno); }
+            document.getElementById('estOrigem').textContent = 'Estimativa salva em ' + new Date(salvo.atualizado_em || salvo.criado_em).toLocaleString('pt-BR') + '.';
+            calcEst();
+        } else {
+            ['estDemais', 'estIrrf', 'estCsllRet', 'balLucro', 'balBaseCs', 'balIrrf', 'balCsRet'].forEach(function (id) { setv(id, 0); });
+            document.getElementById('estUsarBal').checked = false; document.getElementById('boxBal').style.display = 'none';
+            await estPelasNotas();
+        }
+        if (!salvo) { setv('balIrPago', pagas.irpj); setv('balCsPago', pagas.csll); }
+    }
+    function entradaEst() {
+        const receitas = Array.from(document.querySelectorAll('#tbEst tr')).map(function (tr) { return { atividade: tr.querySelector('.es-ativ').value, valor: parseBR(tr.querySelector('.es-val').value) }; }).filter(function (x) { return x.valor > 0; });
+        const e = { ano: ano(), mes: Number(document.getElementById('estMes').value), obrigada: obrigada(), receitas: receitas, demaisReceitas: v('estDemais'), irrfRetido: v('estIrrf'), csllRetida: v('estCsllRet') };
+        if (document.getElementById('estUsarBal').checked && document.getElementById('balLucro').value.trim() !== '') {
+            e.balancete = { lucroAjustadoAcumulado: v('balLucro'), baseCsllAcumulada: document.getElementById('balBaseCs').value.trim() === '' ? null : v('balBaseCs'), irpjPagoAno: v('balIrPago'), csllPagaAno: v('balCsPago'), irrfAno: v('balIrrf'), csllRetidaAno: v('balCsRet') };
+        }
+        return e;
+    }
+    function tabDarf(darf, quotas) {
+        let h = '<div class="table-wrap" style="margin-top:14px;"><table class="tabela"><thead><tr><th>DARF</th><th>Código</th><th class="num">Valor</th><th>Vencimento</th>' + (quotas ? '<th>Em quotas</th>' : '') + '</tr></thead><tbody>';
+        darf.forEach(function (d) { h += '<tr><td><b>' + d.tributo + '</b></td><td>' + d.codigo + '</td><td class="num">' + brl(d.valor) + '</td><td>' + dataBR(d.vencimento) + '</td>' + (quotas ? '<td class="sub" style="display:table-cell;">' + (d.quotas || []).map(function (q) { return q.n + 'ª: R$ ' + brl(q.valor) + ' até ' + dataBR(q.vencimento) + (q.juros ? ' + juros' : ''); }).join('<br>') + '</td>' : '') + '</tr>'; });
+        return h + '</tbody></table></div>';
+    }
+    function calcEst() {
+        let r, e = entradaEst(); try { r = ERPLucroReal.estimativaMensal(e); } catch (x) { toast(x.message, 'error'); return; }
+        res.estimativa = r; ent.estimativa = e;
+        let h = '<div class="table-wrap"><table class="tabela"><thead><tr><th>Atividade</th><th class="num">Receita</th><th class="num">Base IRPJ</th><th class="num">Base CSLL</th></tr></thead><tbody>';
+        r.linhas.forEach(function (l) { h += '<tr><td>' + esc(l.nome) + '<span class="sub">IRPJ ' + brl(l.pIrpj) + '% · CSLL ' + brl(l.pCsll) + '%</span></td><td class="num">' + brl(l.receita) + '</td><td class="num">' + brl(l.baseIrpj) + '</td><td class="num">' + brl(l.baseCsll) + '</td></tr>'; });
+        if (r.demaisReceitas) h += '<tr><td>Receitas financeiras, ganhos de capital e outras (100%)</td><td class="num">' + brl(r.demaisReceitas) + '</td><td class="num">' + brl(r.demaisReceitas) + '</td><td class="num">' + brl(r.demaisReceitas) + '</td></tr>';
+        h += '</tbody><tfoot><tr><td>Total</td><td class="num">' + brl(r.receita) + '</td><td class="num">' + brl(r.baseIrpj) + '</td><td class="num">' + brl(r.baseCsll) + '</td></tr></tfoot></table></div>';
+        h += '<div class="form-grid" style="margin-top:14px; grid-template-columns:repeat(2,1fr);">';
+        h += '<div class="aviso azul" style="display:block;"><b>Pela receita</b><br>IRPJ 15%: R$ ' + brl(r.irpjNormal) + ' · adicional (acima de R$ 20.000): R$ ' + brl(r.adicionalIrpj) + '<br>IRPJ a pagar: R$ ' + brl(r.porReceita.irpj) + '<br>CSLL 9%: R$ ' + brl(r.csllDevida) + ' · a pagar: R$ ' + brl(r.porReceita.csll) + '</div>';
+        if (r.balancete) h += '<div class="aviso azul" style="display:block;"><b>Pelo balancete (acumulado do ano)</b><br>Lucro real acumulado: R$ ' + brl(r.balancete.lucroAjustadoAcumulado) + '<br>IRPJ do ano: R$ ' + brl(r.balancete.irpjAcumulado) + ' → falta pagar R$ ' + brl(r.balancete.irpjDevidoBalancete) + '<br>CSLL do ano: R$ ' + brl(r.balancete.csllAcumulada) + ' → falta pagar R$ ' + brl(r.balancete.csllDevidaBalancete) + '</div>';
+        else h += '<div class="aviso azul" style="display:block;"><b>Sem balancete</b><br>Paga-se a estimativa pela receita. Marque "Usar balancete" se o lucro do ano estiver menor que a estimativa.</div>';
+        h += '</div>';
+        const forma = { receita: 'Estimativa pela receita bruta.', reducao: 'Estimativa <b>reduzida</b> pelo balancete.', suspensao: 'Estimativa <b>suspensa</b> pelo balancete (nada a pagar neste mês).' }[r.forma];
+        h += '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-circle-info"></i><span>' + forma + '</span></div>';
+        h += tabDarf(r.darf, false);
+        document.getElementById('estMemoria').innerHTML = h; document.getElementById('boxEstRes').style.display = '';
+    }
+
+    // ---------- lucro real ----------
+    function ajAdd(tb, d, valor, csll) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td><input class="form-control aj-d" list="' + (tb === 'tbAd' ? 'dlAdicoes' : 'dlExclusoes') + '" value="' + esc(d || '') + '"></td><td class="num"><input class="form-control aj-v" style="text-align:right; max-width:150px; margin-left:auto;" inputmode="decimal" value="' + (valor ? brl(valor) : '') + '"></td>' +
+            '<td style="text-align:center;"><input type="checkbox" class="aj-c"' + (csll === false ? '' : ' checked') + ' title="Vale também para a CSLL"></td><td class="no-print"><button class="btn-acao btn-mini cinza" type="button" onclick="this.closest(\'tr\').remove()"><i class="fas fa-trash"></i></button></td>';
+        document.getElementById(tb).appendChild(tr);
+    }
+    function lerAj(tb) { return Array.from(document.querySelectorAll('#' + tb + ' tr')).map(function (tr) { return { descricao: tr.querySelector('.aj-d').value.trim(), valor: parseBR(tr.querySelector('.aj-v').value), csll: tr.querySelector('.aj-c').checked }; }).filter(function (x) { return x.valor > 0; }); }
+    function lrTipoMudou() { const an = document.getElementById('lrTipo').value === 'anual'; document.getElementById('boxLrTri').style.display = an ? 'none' : ''; document.getElementById('boxEstPagas1').style.display = an ? '' : 'none'; document.getElementById('boxEstPagas2').style.display = an ? '' : 'none'; carregarAba(); }
+    function perLr() { return document.getElementById('lrTipo').value === 'anual' ? String(ano()) : ano() + '-T' + document.getElementById('lrTri').value; }
+    async function carregarLr() {
+        document.getElementById('boxLrRes').style.display = 'none'; res.lr = null;
+        const tipo = document.getElementById('lrTipo').value, salvo = await buscar(tipo, perLr());
+        document.getElementById('tbAd').innerHTML = ''; document.getElementById('tbEx').innerHTML = '';
+        if (salvo && salvo.detalhe && salvo.detalhe.entrada) {
+            const e = salvo.detalhe.entrada;
+            setv('lrLucro', e.lucroAntesIR); if (e.lucroAntesIR && e.lucroAntesIR < 0) document.getElementById('lrLucro').value = '-' + brl(Math.abs(e.lucroAntesIR));
+            (e.adicoes || []).forEach(function (x) { ajAdd('tbAd', x.descricao, x.valor, x.csll); }); (e.exclusoes || []).forEach(function (x) { ajAdd('tbEx', x.descricao, x.valor, x.csll); });
+            setv('lrPrej', e.prejuizoAnterior); setv('lrBaseNeg', e.baseNegativaAnterior); setv('lrIrrf', e.irrfRetido); setv('lrCsllRet', e.csllRetida); setv('lrEstIr', e.estimativasIrpj); setv('lrEstCs', e.estimativasCsll);
+            document.getElementById('lrOrigem').textContent = 'Apuração salva em ' + new Date(salvo.atualizado_em || salvo.criado_em).toLocaleString('pt-BR') + '.';
+            calcLr(); return;
+        }
+        ['lrLucro', 'lrIrrf', 'lrCsllRet'].forEach(function (id) { setv(id, 0); }); ajAdd('tbAd'); ajAdd('tbEx');
+        // saldo de prejuízo: última apuração (trimestral ou anual) salva antes deste período
+        const r = await sb.from('lucro_real_apuracoes').select('tipo,periodo,detalhe').eq('cliente_id', emp).in('tipo', ['trimestral', 'anual']).lt('periodo', perLr()).order('periodo', { ascending: false }).limit(1);
+        const ult = ((r && r.data) || [])[0], rs = ult && ult.detalhe && ult.detalhe.resultado;
+        setv('lrPrej', rs ? rs.saldoPrejuizo : 0); setv('lrBaseNeg', rs ? rs.saldoBaseNegativa : 0);
+        let txt = rs ? 'Saldos de prejuízo trazidos da apuração ' + ult.periodo + '. ' : 'Informe os saldos de prejuízo fiscal e base negativa da Parte B do LALUR/LACS (ECF do ano anterior). ';
+        if (tipo === 'anual') { const p = await somarEstimativasAnteriores(13); setv('lrEstIr', p.irpj); setv('lrEstCs', p.csll); txt += p.meses + ' estimativa(s) salva(s) no ano somadas. '; }
+        document.getElementById('lrOrigem').textContent = txt + 'O resultado contábil vem da DRE do período (antes do IRPJ e da CSLL).';
+    }
+    function entradaLr() {
+        const tipo = document.getElementById('lrTipo').value;
+        return { tipo: tipo, ano: ano(), trimestre: Number(document.getElementById('lrTri').value), obrigada: obrigada(), lucroAntesIR: v('lrLucro'), adicoes: lerAj('tbAd'), exclusoes: lerAj('tbEx'),
+                 prejuizoAnterior: v('lrPrej'), baseNegativaAnterior: v('lrBaseNeg'), irrfRetido: v('lrIrrf'), csllRetida: v('lrCsllRet'),
+                 estimativasIrpj: tipo === 'anual' ? v('lrEstIr') : 0, estimativasCsll: tipo === 'anual' ? v('lrEstCs') : 0 };
+    }
+    function calcLr() {
+        let r, e = entradaLr(); try { r = ERPLucroReal.lucroReal(e); } catch (x) { toast(x.message, 'error'); return; }
+        res.lr = r; ent.lr = e;
+        const L = [['Resultado contábil antes do IRPJ e da CSLL', r.lucroAntesIR, r.lucroAntesIR], ['(+) Adições', r.adicoesIrpj, r.adicoesCsll], ['(−) Exclusões', r.exclusoesIrpj, r.exclusoesCsll],
+                   ['= Lucro ajustado / base ajustada', r.lucroAjustado, r.baseAjustadaCsll], ['(−) Compensação de prejuízo / base negativa (até 30%)', r.compensacaoPrejuizo, r.compensacaoBaseNegativa], ['= Lucro real / base da CSLL', r.lucroReal, r.baseCsll]];
+        let h = '<div class="table-wrap"><table class="tabela"><thead><tr><th>Demonstração (LALUR / LACS)</th><th class="num">IRPJ</th><th class="num">CSLL</th></tr></thead><tbody>';
+        L.forEach(function (l, i) { h += '<tr' + (i === 3 || i === 5 ? ' style="font-weight:800;"' : '') + '><td>' + l[0] + '</td><td class="num">' + brl(l[1]) + '</td><td class="num">' + brl(l[2]) + '</td></tr>'; });
+        h += '</tbody></table></div>';
+        h += '<div class="form-grid" style="margin-top:14px; grid-template-columns:repeat(2,1fr);">';
+        h += '<div class="aviso azul" style="display:block;"><b>IRPJ</b><br>15%: R$ ' + brl(r.irpjNormal) + '<br>Adicional de 10% (acima de R$ ' + brl(20000 * r.meses) + '): R$ ' + brl(r.adicionalIrpj) + '<br>(−) ' + (r.tipo === 'anual' ? 'IRRF e estimativas pagas' : 'IRRF retido') + ': R$ ' + brl(r.deducoesIrpj) + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.irpj) + '</b>' + (r.saldoNegativoIrpj ? '<br><b>Saldo negativo (pago a mais): R$ ' + brl(r.saldoNegativoIrpj) + '</b>' : '') + '</div>';
+        h += '<div class="aviso azul" style="display:block;"><b>CSLL</b><br>9%: R$ ' + brl(r.csllDevida) + '<br>(−) ' + (r.tipo === 'anual' ? 'Retenções e estimativas pagas' : 'CSLL retida') + ': R$ ' + brl(r.deducoesCsll) + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.csll) + '</b>' + (r.saldoNegativoCsll ? '<br><b>Saldo negativo (pago a mais): R$ ' + brl(r.saldoNegativoCsll) + '</b>' : '') + '</div></div>';
+        h += '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-book"></i><span>Parte B do LALUR/LACS depois deste período — prejuízo fiscal a compensar: <b>R$ ' + brl(r.saldoPrejuizo) + '</b> · base negativa da CSLL: <b>R$ ' + brl(r.saldoBaseNegativa) + '</b>' + (r.prejuizoPeriodo ? ' (prejuízo do período: R$ ' + brl(r.prejuizoPeriodo) + ')' : '') + '.' + (r.saldoNegativoIrpj || r.saldoNegativoCsll ? ' O saldo negativo pode ser restituído ou compensado por PER/DCOMP, a partir do mês seguinte ao do ajuste.' : '') + '</span></div>';
+        if (r.avisoAnual) h += '<div class="aviso amarelo" style="margin-top:8px;"><i class="fas fa-circle-info"></i><span>' + r.avisoAnual + '</span></div>';
+        h += tabDarf(r.darf, r.tipo !== 'anual');
+        document.getElementById('lrMemoria').innerHTML = h; document.getElementById('boxLrRes').style.display = '';
+    }
+
+    // ---------- PIS/Cofins ----------
+    function opcoesCred(sel) { return ERPLucroReal.TIPOS_CREDITO.map(function (t) { return '<option value="' + t.id + '"' + (t.id === sel ? ' selected' : '') + '>' + esc(t.nome) + '</option>'; }).join(''); }
+    function credAdd(tipo, base) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td><select class="form-control cr-t">' + opcoesCred(tipo || 'insumos') + '</select></td><td class="num"><input class="form-control cr-b" style="text-align:right; max-width:200px; margin-left:auto;" inputmode="decimal" value="' + (base ? brl(base) : '') + '"></td><td class="no-print"><button class="btn-acao btn-mini cinza" type="button" onclick="this.closest(\'tr\').remove()"><i class="fas fa-trash"></i></button></td>';
+        document.getElementById('tbCred').appendChild(tr);
+    }
+    async function pcPelasNotas() {
+        const mes = Number(document.getElementById('pcMes').value), ns = await notasDe([comp(mes)]);
+        let rec = 0, icms = 0, compras = 0, icmsC = 0, qs = 0, qe = 0;
+        ns.forEach(function (n) { const s = Number(n.valor_servicos || 0), p = Number(n.valor_produtos || 0), t = (s || p) ? s + p : Number(n.valor_total || 0);
+            if (n.direcao === 'saida') { rec += t; icms += Number(n.valor_icms || 0); qs++; } else if (n.direcao === 'entrada') { compras += p || t; icmsC += Number(n.valor_icms || 0); qe++; } });
+        setv('pcRec', rec); setv('pcIcms', icms); setv('pcIcmsCred', icmsC);
+        document.getElementById('tbCred').innerHTML = ''; credAdd('revenda', compras);
+        document.getElementById('pcOrigem').textContent = qs + ' nota(s) de saída e ' + qe + ' de entrada no mês. Confira os créditos: só dão direito compras para revenda, insumos e os itens do art. 3º das Leis 10.637/2002 e 10.833/2003 (uso e consumo, por exemplo, não dão).';
+    }
+    async function carregarPc() {
+        document.getElementById('boxPcRes').style.display = 'none'; res.piscofins = null;
+        const mes = Number(document.getElementById('pcMes').value), salvo = await buscar('piscofins', comp(mes));
+        if (salvo && salvo.detalhe && salvo.detalhe.entrada) {
+            const e = salvo.detalhe.entrada;
+            setv('pcRec', e.receitaTributada); setv('pcExc', e.exclusoes); setv('pcIcms', e.icmsDestacado); setv('pcFin', e.receitasFinanceiras); setv('pcNaoTrib', e.receitaNaoTributada); setv('pcPisRet', e.pisRetido); setv('pcCofRet', e.cofinsRetida);
+            document.getElementById('tbCred').innerHTML = ''; (e.creditos || []).forEach(function (c) { credAdd(c.tipo, c.base); });
+            setv('pcIcmsCred', e.icmsCreditos); setv('pcSaldoPis', e.saldoCredorPis); setv('pcSaldoCof', e.saldoCredorCofins);
+            document.getElementById('pcOrigem').textContent = 'Apuração salva em ' + new Date(salvo.atualizado_em || salvo.criado_em).toLocaleString('pt-BR') + '.';
+            calcPc(); return;
+        }
+        ['pcExc', 'pcFin', 'pcNaoTrib', 'pcPisRet', 'pcCofRet'].forEach(function (id) { setv(id, 0); });
+        await pcPelasNotas();
+        const ant = mes > 1 ? await buscar('piscofins', comp(mes - 1)) : await (async function () { const r = await sb.from('lucro_real_apuracoes').select('*').eq('cliente_id', emp).eq('tipo', 'piscofins').eq('periodo', (ano() - 1) + '-12').maybeSingle(); return (r && r.data) || null; })();
+        const rs = ant && ant.detalhe && ant.detalhe.resultado;
+        setv('pcSaldoPis', rs ? rs.saldoCredorPis : 0); setv('pcSaldoCof', rs ? rs.saldoCredorCofins : 0);
+    }
+    function entradaPc() {
+        const creditos = Array.from(document.querySelectorAll('#tbCred tr')).map(function (tr) { return { tipo: tr.querySelector('.cr-t').value, base: parseBR(tr.querySelector('.cr-b').value) }; }).filter(function (c) { return c.base > 0; });
+        return { competencia: comp(Number(document.getElementById('pcMes').value)), receitaTributada: v('pcRec'), exclusoes: v('pcExc'), icmsDestacado: v('pcIcms'), receitasFinanceiras: v('pcFin'), receitaNaoTributada: v('pcNaoTrib'),
+                 creditos: creditos, icmsCreditos: v('pcIcmsCred'), saldoCredorPis: v('pcSaldoPis'), saldoCredorCofins: v('pcSaldoCof'), pisRetido: v('pcPisRet'), cofinsRetida: v('pcCofRet') };
+    }
+    function calcPc() {
+        let r, e = entradaPc(); try { r = ERPLucroReal.pisCofinsNaoCumulativo(e); } catch (x) { toast(x.message, 'error'); return; }
+        res.piscofins = r; ent.piscofins = e;
+        if (r.extinto) { document.getElementById('pcMemoria').innerHTML = '<div class="aviso amarelo"><i class="fas fa-circle-info"></i><span>' + r.aviso + '</span></div>'; document.getElementById('boxPcRes').style.display = ''; return; }
+        const L = [['Base das vendas (receita − exclusões − ICMS)', r.base, ''], ['Débito sobre vendas e receitas financeiras', r.debitoPis, r.debitoCofins], ['(−) Créditos do mês (base R$ ' + brl(r.baseCreditos) + ')', r.creditoPis, r.creditoCofins],
+                   ['(−) Saldo credor de meses anteriores', r.saldoAnteriorPis, r.saldoAnteriorCofins], ['(−) Retenções', r.pisRetido, r.cofinsRetida], ['= A pagar', r.pis, r.cofins], ['Saldo credor para o mês seguinte', r.saldoCredorPis, r.saldoCredorCofins]];
+        let h = '<div class="table-wrap"><table class="tabela"><thead><tr><th>Item</th><th class="num">PIS (1,65%)</th><th class="num">Cofins (7,6%)</th></tr></thead><tbody>';
+        L.forEach(function (l, i) { h += '<tr' + (i === 5 ? ' style="font-weight:800;"' : '') + '><td>' + l[0] + '</td><td class="num">' + (i === 0 ? brl(l[1]) : brl(l[1])) + '</td><td class="num">' + (i === 0 ? '' : brl(l[2])) + '</td></tr>'; });
+        h += '</tbody></table></div>';
+        if (r.receitasFinanceiras) h += '<div class="dica">Receitas financeiras: PIS 0,65% e Cofins 4% (Decreto 8.426/2015), já somados no débito.</div>';
+        h += tabDarf(r.darf, false);
+        document.getElementById('pcMemoria').innerHTML = h; document.getElementById('boxPcRes').style.display = '';
+    }
+
+    // ---------- salvar / histórico / imprimir ----------
+    async function salvar(qual) {
+        const r = res[qual]; if (!r) { toast('Calcule primeiro.', 'info'); return; }
+        if (!podeEditar) { toast('Somente a contabilidade salva a apuração.', 'error'); return; }
+        let tipo = qual, periodo;
+        if (qual === 'estimativa') periodo = r.competencia;
+        else if (qual === 'lr') { tipo = r.tipo; periodo = r.tipo === 'anual' ? String(r.ano) : r.ano + '-T' + r.trimestre; }
+        else { if (r.extinto) { toast('PIS/Cofins não existem a partir de 2027.', 'info'); return; } periodo = r.competencia; }
+        const linha = { cliente_id: emp, tipo: tipo, periodo: periodo, irpj: r.irpj || 0, csll: r.csll || 0, pis: r.pis || 0, cofins: r.cofins || 0,
+            detalhe: { entrada: ent[qual], resultado: r }, atualizado_por: (U.email || ''), atualizado_em: new Date().toISOString() };
+        const x = await sb.from('lucro_real_apuracoes').upsert(linha, { onConflict: 'cliente_id,tipo,periodo' });
+        if (x.error) { toast('Não foi possível salvar: ' + x.error.message, 'error'); return; }
+        toast('Apuração salva.');
+    }
+    async function carregarHist() {
+        const r = await sb.from('lucro_real_apuracoes').select('tipo,periodo,irpj,csll,pis,cofins,atualizado_por').eq('cliente_id', emp).order('periodo', { ascending: false }).limit(80);
+        const l = (r && r.data) || [];
+        document.getElementById('tbHist').innerHTML = l.length ? l.map(function (x) { return '<tr><td><b>' + esc(TIPO_NOME[x.tipo] || x.tipo) + '</b></td><td>' + esc(x.periodo) + '</td><td class="num">' + brl(x.irpj) + '</td><td class="num">' + brl(x.csll) + '</td><td class="num">' + brl(x.pis) + '</td><td class="num">' + brl(x.cofins) + '</td><td class="sub" style="display:table-cell;">' + esc(x.atualizado_por || '') + '</td></tr>'; }).join('')
+            : '<tr><td colspan="7" style="text-align:center; color:var(--text-light); padding:24px;">Nenhuma apuração salva ainda.</td></tr>';
+    }
+    function imprimir(qual) {
+        const r = res[qual]; if (!r) { toast('Calcule primeiro.', 'info'); return; }
+        let titulo, sub, linhas = [], obs;
+        if (qual === 'estimativa') {
+            titulo = 'Lucro Real — Estimativa mensal'; sub = mesBR(r.competencia) + ' — IRPJ R$ ' + brl(r.irpj) + ' · CSLL R$ ' + brl(r.csll);
+            r.linhas.forEach(function (l) { linhas.push({ c: [l.nome + ' (IRPJ ' + brl(l.pIrpj) + '% · CSLL ' + brl(l.pCsll) + '%)', brl(l.receita), brl(l.baseIrpj), brl(l.baseCsll)] }); });
+            if (r.demaisReceitas) linhas.push({ c: ['Receitas financeiras, ganhos de capital e outras', brl(r.demaisReceitas), brl(r.demaisReceitas), brl(r.demaisReceitas)] });
+            if (r.balancete) linhas.push({ c: ['Balancete: lucro real acumulado R$ ' + brl(r.balancete.lucroAjustadoAcumulado) + ' (' + (r.forma === 'suspensao' ? 'suspensão' : r.forma === 'reducao' ? 'redução' : 'sem redução') + ')', '', 'IRPJ ' + brl(r.balancete.irpjDevidoBalancete), 'CSLL ' + brl(r.balancete.csllDevidaBalancete)] });
+            obs = 'Lei 9.430/1996, arts. 2º e 30; Lei 8.981/1995, art. 35. Cálculo de apoio, conferido pela contabilidade.';
+        } else if (qual === 'lr') {
+            titulo = r.tipo === 'anual' ? 'Lucro Real — Ajuste anual' : 'Lucro Real — Apuração trimestral'; sub = (r.tipo === 'anual' ? 'Ano ' + r.ano : r.trimestre + 'º trimestre de ' + r.ano) + ' — IRPJ R$ ' + brl(r.irpj) + ' · CSLL R$ ' + brl(r.csll);
+            [['Resultado contábil antes do IRPJ e da CSLL', r.lucroAntesIR, r.lucroAntesIR], ['(+) Adições', r.adicoesIrpj, r.adicoesCsll], ['(−) Exclusões', r.exclusoesIrpj, r.exclusoesCsll], ['(−) Compensação de prejuízo / base negativa', r.compensacaoPrejuizo, r.compensacaoBaseNegativa], ['= Lucro real / base da CSLL', r.lucroReal, r.baseCsll], ['Imposto devido (IRPJ com adicional / CSLL 9%)', r.irpjDevido, r.csllDevida], ['(−) Retenções e estimativas', r.deducoesIrpj, r.deducoesCsll], ['Saldo de prejuízo / base negativa (Parte B)', r.saldoPrejuizo, r.saldoBaseNegativa]]
+                .forEach(function (l) { linhas.push({ c: [l[0], '', brl(l[1]), brl(l[2])] }); });
+            (ent.lr.adicoes || []).forEach(function (a) { linhas.push({ c: ['  Adição: ' + a.descricao, brl(a.valor), '', a.csll ? 'também CSLL' : 'só IRPJ'] }); });
+            (ent.lr.exclusoes || []).forEach(function (a) { linhas.push({ c: ['  Exclusão: ' + a.descricao, brl(a.valor), '', a.csll ? 'também CSLL' : 'só IRPJ'] }); });
+            obs = 'Lei 9.430/1996; Lei 8.981/1995, art. 58 e Lei 9.065/1995, art. 15 (compensação limitada a 30%). LALUR/LACS oficiais na ECF. Cálculo de apoio.';
+        } else {
+            if (r.extinto) return;
+            titulo = 'PIS/Cofins não cumulativos'; sub = mesBR(r.competencia) + ' — PIS R$ ' + brl(r.pis) + ' · Cofins R$ ' + brl(r.cofins);
+            [['Base das vendas', '', brl(r.base), ''], ['Débitos', '', brl(r.debitoPis), brl(r.debitoCofins)], ['(−) Créditos (base R$ ' + brl(r.baseCreditos) + ')', '', brl(r.creditoPis), brl(r.creditoCofins)], ['(−) Saldo credor anterior', '', brl(r.saldoAnteriorPis), brl(r.saldoAnteriorCofins)], ['(−) Retenções', '', brl(r.pisRetido), brl(r.cofinsRetida)], ['Saldo credor para o mês seguinte', '', brl(r.saldoCredorPis), brl(r.saldoCredorCofins)]]
+                .forEach(function (l) { linhas.push({ c: l }); });
+            (ent.piscofins.creditos || []).forEach(function (c) { const t = ERPLucroReal.TIPOS_CREDITO.find(function (x) { return x.id === c.tipo; }); linhas.push({ c: ['  Crédito: ' + (t ? t.nome : c.tipo), brl(c.base), '', ''] }); });
+            obs = 'Leis 10.637/2002 e 10.833/2003; Decreto 8.426/2015; Lei 14.592/2023. Cálculo de apoio, conferido pela contabilidade.';
+        }
+        r.darf.forEach(function (d) { linhas.push({ c: ['DARF ' + d.tributo + ' (código ' + d.codigo + '), vencimento ' + dataBR(d.vencimento), '', '', 'R$ ' + brl(d.valor)] }); });
+        const col = qual === 'estimativa' ? ['Atividade / guia', 'Receita', 'Base IRPJ', 'Base CSLL'] : qual === 'lr' ? ['Item', 'Valor', 'IRPJ', 'CSLL'] : ['Item', 'Base', 'PIS', 'Cofins'];
+        ERPPrint.imprimir({ titulo: titulo, subtitulo: sub, codigo: 'FIS-LREAL', orientacao: 'portrait', empresa: nomeEmp(), cnpj: cnpjEmp(),
+            colunas: [{ t: col[0], w: 4 }, { t: col[1], w: 1.4 }, { t: col[2], w: 1.4 }, { t: col[3], w: 1.4 }], linhas: linhas, observacao: obs, assinaturas: ['Contador responsável'] });
+    }
+
+    async function iniciar() {
+        const hoje = new Date(), anoAtual = hoje.getFullYear(), m = hoje.getMonth(); // mês a fechar: o anterior
+        const sa = document.getElementById('lrAno');
+        for (let a = anoAtual + 1; a >= anoAtual - 5; a--) sa.innerHTML += '<option value="' + a + '">' + a + '</option>';
+        sa.value = String(m === 0 ? anoAtual - 1 : anoAtual);
+        const nomes = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+        ['estMes', 'pcMes'].forEach(function (id) { document.getElementById(id).innerHTML = nomes.map(function (n, i) { return '<option value="' + (i + 1) + '">' + n + '</option>'; }).join(''); document.getElementById(id).value = String(m === 0 ? 12 : m); });
+        document.getElementById('lrTri').value = String(m === 0 ? 4 : Math.max(1, Math.ceil(m / 3)));
+        document.getElementById('boxEstPagas1').style.display = 'none'; document.getElementById('boxEstPagas2').style.display = 'none';
+        try { await descobrirContexto(); await carregarTudo(); } catch (err) { toast('Erro ao iniciar: ' + (err.message || err), 'error'); }
+    }
+    window.onload = iniciar;
+</script>
+</body>
+</html>
