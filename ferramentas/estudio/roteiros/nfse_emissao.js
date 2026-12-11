@@ -1,40 +1,46 @@
 const { base, d, cnpj } = require('../base');
-const crypto = require('crypto');
-const SENHA_TESTE = crypto.randomBytes(6).toString('hex');
-const T = cnpj('91222444');
-const dados = Object.assign(base(), { certificados_digitais: [{ id: 'c1', cliente_id: 1, tipo: 'A1', status: 'ativo', titular: 'EMPRESA EXEMPLO COMERCIO E SERVICOS LTDA', cnpj: '12345678000195', validade_fim: d(240), nome_arquivo: 'empresa-exemplo.pfx', pfx_path: '1/empresa-exemplo.pfx', nome_titular: 'EMPRESA EXEMPLO COMERCIO E SERVICOS LTDA', cnpj_cpf_titular: '12345678000195' }] });
-let notas = [{ numero: 41, criado_em: new Date(Date.now() - 6 * 86400000).toISOString(), tomador_nome: 'DISTRIBUIDORA HORIZONTE S.A.', valor: 6200, status: 'autorizada', ambiente: 'producao', chave_acesso: '31062001234567800019500000000004126110000000001' }];
+// Dados fictícios: o escritório "Contabilidade Modelo" emite pelo cliente "Estúdio Arquitetura Exemplo", que autorizou
+const P = cnpj('56789123'), T = cnpj('91222444');
+const dados = base();
+dados.clientes_contratantes.push({ id: 3, razao_social: 'Estúdio Arquitetura Exemplo Ltda', nome_fantasia: 'Estúdio Arquitetura Exemplo', cnpj: P.fmt, status: 'Ativo' });
+dados.vinculos_contador.push({ id: 2, contador_cliente_id: 2, empresa_cliente_id: 3, status: 'Ativo', pode_visualizar: true, pode_trocar_documentos: true, pode_contabilizar: true, pode_emitir_nf: true, pode_usar_certificado: true });
+dados.certificados_digitais = [{ id: 'c3', cliente_id: 3, tipo: 'A1', status: 'ativo', validade_fim: d(240), pfx_path: '3/estudio.pfx', nome_titular: 'ESTUDIO ARQUITETURA EXEMPLO LTDA', cnpj_cpf_titular: P.num }];
+const notaModelo = { aliquota_simples: 6, tomador: { documento: T.fmt, nome: 'CLINICA SAUDE E VIDA LTDA', email: 'financeiro@clinicaexemplo.com.br', cep: '30140-071', logradouro: 'AVENIDA DO CONTORNO', numero: '2200', complemento: '', bairro: 'FUNCIONARIOS' },
+  servico: { codigo_trib_nac: '07.01.01', codigo_trib_mun: '001', cnbs: '', descricao: 'Projeto arquitetônico - parcela mensal - novembro', valor: 4800, iss_retido: false }, ibscbs: null };
+dados.nfse_modelos = [{ id: 1, cliente_id: 3, nome: 'Parcela mensal — Clínica Saúde e Vida', nota: notaModelo, dia_recorrente: 5, ativo: true, ultima_emissao: d(-40) }];
+let notas = [{ id: 1, numero: 18, criado_em: new Date(Date.now() - 36 * 86400000).toISOString(), tomador_nome: 'CLINICA SAUDE E VIDA LTDA', tomador_doc: T.num, valor: 4800, status: 'autorizada', ambiente: 'homologacao', chave_acesso: '31062005678912300019500000000001826110000000001', emitido_por: 'contabilidade' }];
 module.exports = {
   arquivo: 'fis_nfse_emissao.mp4', titulo: 'Emissão de NFS-e (padrão nacional)', dados,
-  cnpjs: { [T.num]: { razao_social: 'CLINICA SAUDE E VIDA LTDA', cep: '30140071', logradouro: 'AVENIDA DO CONTORNO', numero: '2200', bairro: 'FUNCIONARIOS', municipio: 'BELO HORIZONTE', uf: 'MG', email: '' } },
+  sessao: { usuario: { cliente_id: 2, empresa_nome: 'Contabilidade Modelo Ltda' }, email: 'paula.souza@contabilidademodelo.com.br', nome: 'Paula Contadora' },
   apis: { '/api/nfse-nacional': (req) => {
     let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) {}
-    if (b.acao === 'listar') return { ok: true, ambiente: 'producao', notas };
-    if (b.acao === 'emitir') { const n = { numero: 42, criado_em: new Date().toISOString(), tomador_nome: 'CLINICA SAUDE E VIDA LTDA', valor: 2750, status: 'autorizada', ambiente: 'producao', chave_acesso: '31062001234567800019500000000004226120000000002' }; notas = [n].concat(notas); return { ok: true, numero: 42, ambiente: 'producao', chave_acesso: n.chave_acesso }; }
+    if (b.acao === 'listar') return { ok: true, ambiente: 'homologacao', notas: b.cliente_id === 3 ? notas : [] };
+    if (b.acao === 'senhas_guardadas') return { ok: true, guardadas: b.cliente_id === 3 ? [{ certificado_id: 'c3', guardada_em: d(-30) }] : [] };
+    if (b.acao === 'previa') { const n = b.nota; return { ok: true, ambiente: 'homologacao', serie: '1', numero_previsto: 19, versao: '1.02',
+      prestador: { cnpj: P.num, razao_social: 'ESTUDIO ARQUITETURA EXEMPLO LTDA', inscricao_municipal: '0123456001' },
+      tomador: { documento: T.num, nome: n.tomador.nome, endereco: 'AVENIDA DO CONTORNO, 2200, FUNCIONARIOS' },
+      servico: { codigo_nacional: '070101', codigo_municipal: '001', nbs: '', descricao: n.servico.descricao, valor: n.servico.valor, iss_retido: false }, simples: 6, ibscbs: null, xml: '<DPS versao="1.02">…</DPS>' }; }
+    if (b.acao === 'emitir') { const n = { id: 2, numero: 19, criado_em: new Date().toISOString(), tomador_nome: 'CLINICA SAUDE E VIDA LTDA', tomador_doc: T.num, valor: b.nota.servico.valor, status: 'autorizada', ambiente: 'homologacao', chave_acesso: '31062005678912300019500000000001926120000000002', emitido_por: 'contabilidade' }; notas = [n].concat(notas); return { ok: true, numero: 19, ambiente: 'homologacao', chave_acesso: n.chave_acesso }; }
     return { ok: true };
   } },
   passos: [
-    { antes: async c => { await c.ir('fiscal_nfse_emissao.html'); await c.cartao('Sacramento ERP · Vídeo-aula', 'Emissão de NFS-e', 'Nota de serviço no padrão nacional, direto do sistema'); },
-      fala: 'Nesta aula, você vai emitir uma nota fiscal de serviço no padrão nacional.', legenda: '' },
-    { acao: async c => { await c.cartao(); await c.esperar(400); await c.destacar('#faixaAmb', 1800); },
-      fala: 'A faixa no topo mostra o ambiente. Em produção, a nota tem validade jurídica.' },
-    { acao: async c => { await c.digitar('#t_doc', T.fmt); await c.page.locator('#t_doc').blur(); await c.esperar(1800); },
-      fala: 'Digite o C P F ou o C N P J do tomador. Os dados vêm da Receita Federal.' },
-    { acao: async c => { await c.digitar('#t_email', 'financeiro@clinicaexemplo.com.br'); },
-      fala: 'Informe o e-mail do tomador, para ele receber a nota.' },
-    { acao: async c => { await c.mover('#s_atalho'); await c.page.locator('#s_atalho').scrollIntoViewIfNeeded(); await c.escolher('#s_atalho', { index: 1 }); await c.esperar(800); },
-      fala: 'Escolha o serviço. Use os atalhos dos serviços já testados, ou digite os códigos que a contabilidade passou.' },
-    { acao: async c => { await c.digitar('#s_valor', '2.750,00'); await c.digitar('#s_aliq', '6'); await c.digitar('#s_desc', 'Consultoria em desenvolvimento de processos - dezembro'); },
-      fala: 'Informe o valor, a alíquota total do Simples e a descrição do serviço.' },
-    { acao: async c => { await c.destacar('#s_ret', 1300); },
-      fala: 'Marque I S S retido só se o tomador for reter o imposto.' },
-    { acao: async c => { await c.mover('#selCert'); await c.page.locator('#selCert').scrollIntoViewIfNeeded(); await c.esperar(400); await c.digitar('#senhaCert', SENHA_TESTE); },
-      fala: 'Escolha o certificado A1 da empresa e digite a senha. A senha não fica guardada.' },
-    { acao: async c => { await c.clicar('#btnEmitir'); await c.esperar(2600); },
-      fala: 'Confira tudo e clique em Emitir N F S e. A nota é transmitida e, autorizada, aparece na lista com a chave de acesso.' },
-    { acao: async c => { await c.page.locator('#tbNotas').scrollIntoViewIfNeeded(); await c.esperar(2000); },
-      fala: 'Na lista, você baixa o P D F e o X M L, e pode cancelar uma nota, se precisar.' },
-    { acao: async c => { await c.cartao('Atenção', 'Emissão de NFS-e', 'Confira os códigos de serviço e a alíquota com a contabilidade antes da primeira emissão.'); },
-      fala: 'Atenção. Antes da primeira emissão, confira os códigos de serviço e a alíquota com a contabilidade.', legenda: '' }
+    { antes: async c => { await c.ir('fiscal_nfse_emissao.html'); await c.esperar(800); await c.cartao('Sacramento ERP · Vídeo-aula', 'Emissão de NFS-e', 'Nota de serviço no padrão nacional, pela empresa ou pela contabilidade'); },
+      fala: 'Nesta aula, você vai emitir uma nota fiscal de serviço no padrão nacional. A empresa emite as próprias notas, e a contabilidade pode emitir pelos clientes que autorizarem.', legenda: '' },
+    { acao: async c => { await c.cartao(); await c.esperar(300); await c.escolher('#selEmitirPara', '3'); await c.page.evaluate(() => trocarEmitirPara()); await c.esperar(1500); },
+      fala: 'Em Emitir a nota de, a contabilidade escolhe o cliente. A nota sai com os dados e o certificado dele.' },
+    { acao: async c => { await c.destacar('#recorrentes', 1800); await c.esperar(1200); await c.clicar('#recorrentes a'); await c.esperar(1400); },
+      fala: 'As notas recorrentes do mês aparecem aqui. Clique no modelo, e o tomador, o serviço e o valor são preenchidos.' },
+    { acao: async c => { await c.digitar('#s_desc', 'Projeto arquitetônico - parcela mensal - dezembro'); },
+      fala: 'Confira a descrição e o valor do mês.' },
+    { acao: async c => { await c.mover('#selCert'); await c.destacar('#boxSenhaOk', 1800); await c.esperar(1400); },
+      fala: 'O certificado do cliente já está escolhido, e a senha guardada não precisa ser digitada.' },
+    { acao: async c => { await c.clicar('#btnPrevia'); await c.esperar(2200); },
+      fala: 'Clique em Ver prévia da nota. Confira o prestador, o tomador, o serviço e o valor antes de enviar.' },
+    { acao: async c => { await c.clicar('#btnEmitir'); await c.esperar(2400); await c.page.locator('#tbNotas').scrollIntoViewIfNeeded(); await c.esperar(1500); },
+      fala: 'Clique em Confirmar e pedir autorização. A nota aparece na lista, com a chave de acesso e a marca pela contabilidade.' },
+    { acao: async c => { await c.page.evaluate(() => { const s = document.querySelector('#boxModelo summary'); s.scrollIntoView({ block: 'center' }); }); await c.esperar(500); await c.clicar('#boxModelo summary'); await c.digitar('#modNome', 'Consultoria trimestral — Clínica'); await c.digitar('#modDia', '10'); await c.esperar(500); },
+      fala: 'Para não digitar de novo, abra Salvar estes dados como modelo, dê um nome e, se a nota for mensal, o dia de emitir.' },
+    { acao: async c => { await c.cartao('Atenção', 'Emissão de NFS-e', 'A contabilidade só emite pelos clientes que deram as permissões "Emitir nota fiscal" e "Usar certificado digital".'); },
+      fala: 'Atenção. A contabilidade só emite pelos clientes que deram as permissões Emitir nota fiscal e Usar certificado digital, em Quem Acessou Minha Empresa.', legenda: '' }
   ]
 };

@@ -165,10 +165,21 @@
 
     <div id="faixaAmb" class="faixa-alerta laranja" style="display:none;"></div>
 
+    <div class="panel" id="boxEmitirPara">
+        <div class="panel-header"><span><i class="fas fa-building-user" style="color:var(--primary)"></i> Empresa e modelos</span></div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; align-items:end;">
+            <div id="campoEmitirPara"><label>Emitir a nota de</label><select id="selEmitirPara" class="form-control" onchange="trocarEmitirPara()"></select></div>
+            <div><label>Modelo salvo (tomador + serviço + valor)</label><select id="selModelo" class="form-control"><option value="">Nenhum modelo salvo</option></select></div>
+            <div style="display:flex; gap:8px;"><button type="button" class="btn-primary" onclick="usarModelo()"><i class="fas fa-file-import"></i> Usar modelo</button><button type="button" class="btn-primary" style="background:#64748b;" onclick="excluirModelo()"><i class="fas fa-trash"></i></button></div>
+        </div>
+        <div id="recorrentes" style="margin-top:10px; font-size:13px;"></div>
+        <div id="dicaEmitirPara" style="font-size:12px; color:var(--text-light); margin-top:8px;"></div>
+    </div>
+
     <div class="panel">
         <div class="panel-header"><span><i class="fas fa-pen-to-square" style="color:var(--success)"></i> Nova nota</span></div>
 
-        <div class="import-box"><i class="fas fa-circle-info"></i> Somente o <strong>administrador</strong> da empresa emite. Os dados do prestador (sua empresa) vêm de <strong>Parâmetros Fiscais</strong>. A senha do certificado é usada só neste momento e <strong>nunca é guardada</strong>.</div>
+        <div class="import-box"><i class="fas fa-circle-info"></i> Emitem o <strong>administrador</strong> da empresa e a <strong>contabilidade</strong> que o cliente autorizou ("Emitir nota fiscal" e "Usar certificado digital", em Quem Acessou Minha Empresa). Os dados do prestador vêm dos <strong>Parâmetros Fiscais</strong> da empresa que emite, e a nota é assinada com o certificado dela.</div>
 
         <div style="font-size:12px; font-weight:800; color:var(--secondary); margin:4px 0 10px;">1. Quem recebeu o serviço (tomador)</div>
         <div class="form-row">
@@ -225,6 +236,14 @@
             <button class="btn-primary" id="btnPrevia" onclick="verPrevia()"><i class="fas fa-eye"></i> Ver prévia da nota</button>
             <span id="msgEmitir" style="font-size:13px; font-weight:600;"></span>
         </div>
+        <details id="boxModelo" style="margin-top:12px;"><summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--primary);"><i class="fas fa-floppy-disk"></i> Salvar estes dados como modelo</summary>
+            <div style="display:grid; grid-template-columns:2fr 1fr auto; gap:10px; align-items:end; margin-top:10px;">
+                <div><label>Nome do modelo</label><input id="modNome" class="form-control" maxlength="80" placeholder="Ex.: Honorários mensais — Cliente X"></div>
+                <div><label>Emitir todo mês no dia (opcional)</label><input id="modDia" class="form-control" inputmode="numeric" maxlength="2" placeholder="Ex.: 5"></div>
+                <div><button type="button" class="btn-primary" onclick="salvarModelo()"><i class="fas fa-floppy-disk"></i> Salvar modelo</button></div>
+            </div>
+            <div style="font-size:12px; color:var(--text-light); margin-top:6px;">O modelo guarda o tomador, o serviço, o valor e os campos de IBS/CBS desta empresa. Com o dia preenchido, ele aparece como "a emitir" a partir desse dia de cada mês.</div>
+        </details>
         <div id="boxPrevia" style="display:none; margin-top:16px; border:2px solid #1e3a8a; border-radius:12px; padding:16px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <b style="font-size:15px; color:#1e3a8a;"><i class="fas fa-file-invoice"></i> Prévia da NFS-e (ainda não enviada)</b>
@@ -259,11 +278,17 @@ const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
 function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 window.obterUsuario = function(){ try { const s = localStorage.getItem('usuarioLogado'); if (s) return JSON.parse(s); } catch(e) {} return null; };
 window.ehMaster = function(){ const u = window.obterUsuario(); return !!(u && u.email && u.email.toLowerCase().trim() === EMAIL_MASTER.toLowerCase().trim()); };
+var EMITIR_PARA = [];   // empresas que este usuário pode emitir: a própria e os clientes que autorizaram a contabilidade
 window.clienteIdAtual = function(){
     const u = window.obterUsuario(); if (!u) return null;
     if (window.ehMaster()) { try { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); } catch(e) {} return u.cliente_id ? parseInt(u.cliente_id) : 1; }
     return u.cliente_id ? parseInt(u.cliente_id) : null;
 };
+// Empresa da nota: a escolhida em "Emitir a nota de" (se este usuário pode emitir por ela) ou a empresa ativa do sistema.
+function nfseCid(){
+    try { const p = parseInt(localStorage.getItem('nfse_emitir_para') || ''); if (p && EMITIR_PARA.some(function(e){ return e.id === p; })) return p; } catch(e) {}
+    return window.clienteIdAtual();
+}
 window.trocarEmpresa = function(){ const s = document.getElementById('selectEmpresa'); if (!s) return; localStorage.setItem('empresaSelecionada', String(s.value)); location.reload(); };
 window.sair = function(){ if (confirm('Deseja realmente sair?')) { localStorage.removeItem('usuarioLogado'); localStorage.removeItem('empresaSelecionada'); location.href = 'login.html'; } };
 function toast(msg, type){
@@ -288,7 +313,7 @@ async function chamarApi(corpo){
     var s = await sb.auth.getSession();
     var tk = s && s.data && s.data.session && s.data.session.access_token;
     if (!tk) throw new Error('Sessão expirada. Entre novamente.');
-    corpo.cliente_id = window.clienteIdAtual();
+    corpo.cliente_id = nfseCid();
     var r = await fetch('/api/nfse-nacional', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + tk }, body: JSON.stringify(corpo) });
     var j = null; try { j = await r.json(); } catch(e) {}
     if (!j) throw new Error('O servidor não respondeu corretamente (código ' + r.status + ').');
@@ -315,7 +340,7 @@ async function carregarNotas(){
             if (n.status === 'autorizada') det += '<div style="margin-top:6px;"><button type="button" style="padding:3px 10px; font-size:11px; border:1px solid #b91c1c; color:#b91c1c; background:#fff; border-radius:6px; cursor:pointer;" onclick="cancelarNota(' + Number(n.id) + ', ' + Number(n.numero) + ')">Cancelar nota</button></div>';
             if (n.status === 'cancelada' && n.mensagem) det += '<div style="font-size:11px; color:var(--text-light); margin-top:4px;">' + esc(n.mensagem) + '</div>';
             if (n.status === 'autorizada' || n.status === 'cancelada') det += '<div style="margin-top:6px;"><button type="button" style="padding:3px 10px; font-size:11px; border:1px solid #1e3a8a; color:#1e3a8a; background:#fff; border-radius:6px; cursor:pointer;" onclick="imprimirNota(' + Number(n.id) + ')">Imprimir / PDF</button></div>';
-            return '<tr><td>' + esc(n.numero) + (n.ambiente === 'homologacao' ? ' <span class="badge b-aten" title="Nota de teste, sem validade jurídica">teste</span>' : '') + '</td><td>' + fmtDataHora(n.criado_em) + '</td><td>' + esc(n.tomador_nome || '') + '<div style="font-size:11px; color:var(--text-light);">' + esc(fmtDoc(n.tomador_doc)) + '</div></td><td style="text-align:right;">R$ ' + fmtBR(n.valor) + '</td><td><span class="badge ' + s[1] + '">' + s[0] + '</span></td><td>' + det + '</td></tr>';
+            return '<tr><td>' + esc(n.numero) + (n.ambiente === 'homologacao' ? ' <span class="badge b-aten" title="Nota de teste, sem validade jurídica">teste</span>' : '') + '</td><td>' + fmtDataHora(n.criado_em) + (n.emitido_por === 'contabilidade' ? '<div style="font-size:11px; color:var(--text-light);">pela contabilidade</div>' : '') + '</td><td>' + esc(n.tomador_nome || '') + '<div style="font-size:11px; color:var(--text-light);">' + esc(fmtDoc(n.tomador_doc)) + '</div></td><td style="text-align:right;">R$ ' + fmtBR(n.valor) + '</td><td><span class="badge ' + s[1] + '">' + s[0] + '</span></td><td>' + det + '</td></tr>';
         }).join('');
     } catch(e) { tb.innerHTML = '<tr><td colspan="6" class="empty-state">' + esc(e.message) + '</td></tr>'; }
 }
@@ -454,7 +479,7 @@ async function buscarTomador(){
     if (doc.length !== 11 && doc.length !== 14) return;
     var pv = function(id, v){ if (v && !document.getElementById(id).value) document.getElementById(id).value = v; };
     try {
-        var r = await sb.from('parceiros').select('*').eq('cliente_id', window.clienteIdAtual());
+        var r = await sb.from('parceiros').select('*').eq('cliente_id', nfseCid());
         var p = (r.data || []).find(function(x){ return String(x.cnpj_cpf || '').replace(/\D/g, '') === doc; });
         if (p) { pv('t_nome', p.razao_social || p.nome); pv('t_email', p.email); pv('t_cep', p.cep); pv('t_logr', p.logradouro || p.endereco); pv('t_num', p.numero); pv('t_comp', p.complemento); pv('t_bairro', p.bairro); toast('Tomador encontrado no cadastro.'); return; }
     } catch(e) {}
@@ -481,7 +506,7 @@ async function buscarCepTomador(){
 
 async function carregarCertificados(){
     var sel = document.getElementById('selCert'), dica = document.getElementById('dicaCert');
-    var cid = window.clienteIdAtual(), lista = [];
+    var cid = nfseCid(), lista = [];
     try {
         var r = await sb.from('certificados_digitais').select('*').eq('cliente_id', cid).eq('tipo', 'A1').eq('status', 'ativo').order('validade_fim', { ascending:false });
         if (!r.error) lista = (r.data || []).filter(function(c){ return c.pfx_path; });
@@ -565,7 +590,7 @@ async function emitir(){
     try {
         var j = await chamarApi({ acao:'emitir', certificado_id: cert, senha: guardada ? '' : senha, guardar_senha: !guardada && document.getElementById('guardarSenha').checked, nota: nota });
         document.getElementById('senhaCert').value = '';
-        if (j.ok) { fecharPrevia(); await carregarSenhas(); }
+        if (j.ok) { fecharPrevia(); await carregarSenhas(); if (modeloUsado) { try { await sb.from('nfse_modelos').update({ ultima_emissao: hojeISO(), atualizado_em: new Date().toISOString() }).eq('id', modeloUsado); } catch(e) {} modeloUsado = null; await carregarModelos(); } }
         if (j.ok) { msg.style.color = '#15803d'; msg.textContent = 'Nota autorizada. Nº DPS ' + j.numero + (j.ambiente === 'homologacao' ? ' (teste, sem validade jurídica).' : '.'); toast('NFS-e autorizada.'); }
         else { msg.style.color = '#b91c1c'; msg.textContent = j.erro || 'Não foi possível emitir.'; }
         await carregarNotas();
@@ -573,12 +598,85 @@ async function emitir(){
     btn.disabled = false;
 }
 
+async function carregarEmitirPara(){
+    var u = window.obterUsuario() || {}, sel = document.getElementById('selEmitirPara');
+    var proprio = window.ehMaster() ? (function(){ try { return parseInt(localStorage.getItem('empresaSelecionada')) || parseInt(u.cliente_id) || 1; } catch(e) { return 1; } })() : parseInt(u.cliente_id);
+    var lista = [{ id: proprio, nome: 'Minha empresa', propria: true }];
+    try {
+        var rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar, pode_emitir_nf, pode_usar_certificado').eq('contador_cliente_id', proprio);
+        var ids = ((rv && rv.data) || []).filter(function(v){ return String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_emitir_nf && v.pode_usar_certificado; }).map(function(v){ return parseInt(v.empresa_cliente_id); });
+        var todos = [proprio].concat(ids);
+        var rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia').in('id', todos);
+        var nomes = {}; ((rn && rn.data) || []).forEach(function(e){ nomes[e.id] = e.nome_fantasia || e.razao_social || ('Empresa ' + e.id); });
+        lista[0].nome = (nomes[proprio] || 'Minha empresa') + ' (minha empresa)';
+        ids.forEach(function(id){ if (id !== proprio) lista.push({ id: id, nome: nomes[id] || ('Empresa ' + id) }); });
+    } catch(e) {}
+    EMITIR_PARA = lista;
+    sel.innerHTML = lista.map(function(e){ return '<option value="' + e.id + '">' + esc(e.nome) + '</option>'; }).join('');
+    sel.value = String(nfseCid());
+    document.getElementById('campoEmitirPara').style.display = lista.length > 1 ? '' : 'none';
+    document.getElementById('dicaEmitirPara').textContent = lista.length > 1 ? 'Você emite pelos clientes que autorizaram a contabilidade. A nota sai com os dados e o certificado do cliente escolhido.' : '';
+}
+async function trocarEmitirPara(){
+    try { localStorage.setItem('nfse_emitir_para', document.getElementById('selEmitirPara').value); } catch(e) {}
+    fecharPrevia(); modeloUsado = null;
+    ['t_doc','t_nome','t_email','t_cep','t_logr','t_num','t_comp','t_bairro','s_cod','s_codmun','s_nbs','s_valor','s_aliq','s_desc','s_cst','s_cclass','s_cindop','senhaCert'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
+    ['s_ret','s_indfinal'].forEach(function(id){ var el = document.getElementById(id); if (el) el.checked = false; });
+    document.getElementById('msgEmitir').textContent = '';
+    await carregarCertificados(); await carregarSenhas(); await carregarModelos(); await carregarNotas();
+}
+var MODELOS = [], modeloUsado = null;
+function hojeISO(){ return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().substring(0, 10); }
+async function carregarModelos(){
+    var sel = document.getElementById('selModelo'), rec = document.getElementById('recorrentes');
+    MODELOS = [];
+    try { var r = await sb.from('nfse_modelos').select('*').eq('cliente_id', nfseCid()).eq('ativo', true).order('nome'); if (!r.error) MODELOS = r.data || []; } catch(e) {}
+    sel.innerHTML = MODELOS.length ? '<option value="">Escolha um modelo</option>' + MODELOS.map(function(m){ return '<option value="' + m.id + '">' + esc(m.nome) + (m.dia_recorrente ? ' (todo dia ' + m.dia_recorrente + ')' : '') + '</option>'; }).join('') : '<option value="">Nenhum modelo salvo</option>';
+    var hoje = hojeISO(), mes = hoje.slice(0, 7), dia = Number(hoje.slice(8, 10));
+    var pend = MODELOS.filter(function(m){ return m.dia_recorrente && dia >= m.dia_recorrente && String(m.ultima_emissao || '').slice(0, 7) !== mes; });
+    rec.innerHTML = pend.length ? '<div class="faixa-alerta laranja" style="display:block; margin:0;"><i class="fas fa-bell"></i> <b>Notas recorrentes a emitir este mês:</b> ' + pend.map(function(m){ return '<a href="#" onclick="document.getElementById(\'selModelo\').value=\'' + m.id + '\'; usarModelo(); return false;">' + esc(m.nome) + ' (dia ' + m.dia_recorrente + ')</a>'; }).join(' · ') + '</div>' : '';
+}
+function usarModelo(){
+    var id = document.getElementById('selModelo').value, m = MODELOS.find(function(x){ return String(x.id) === String(id); });
+    if (!m) { toast('Escolha um modelo.', 'error'); return; }
+    var n = m.nota || {}, T = n.tomador || {}, S = n.servico || {}, I = n.ibscbs || {};
+    var setv = function(k, v){ var el = document.getElementById(k); if (el) el.value = v == null ? '' : v; };
+    setv('t_doc', T.documento); setv('t_nome', T.nome); setv('t_email', T.email); setv('t_cep', T.cep); setv('t_logr', T.logradouro); setv('t_num', T.numero); setv('t_comp', T.complemento); setv('t_bairro', T.bairro);
+    setv('s_cod', S.codigo_trib_nac); setv('s_codmun', S.codigo_trib_mun); setv('s_nbs', S.cnbs); setv('s_desc', S.descricao); setv('s_valor', S.valor ? fmtBR(S.valor) : '');
+    setv('s_aliq', n.aliquota_simples ? fmtBR(n.aliquota_simples) : ''); document.getElementById('s_ret').checked = !!S.iss_retido;
+    setv('s_cst', I.CST); setv('s_cclass', I.cClassTrib); setv('s_cindop', I.cIndOp); document.getElementById('s_indfinal').checked = !!I.indFinal;
+    fecharPrevia(); modeloUsado = m.id;
+    document.getElementById('msgEmitir').style.color = '#1e3a8a'; document.getElementById('msgEmitir').textContent = 'Modelo "' + m.nome + '" carregado. Confira a descrição e o valor do mês e clique em "Ver prévia da nota".';
+}
+async function salvarModelo(){
+    var nome = document.getElementById('modNome').value.trim(), dia = parseInt(document.getElementById('modDia').value) || null;
+    if (!nome) { toast('Dê um nome ao modelo.', 'error'); return; }
+    if (dia && (dia < 1 || dia > 31)) { toast('O dia deve ser de 1 a 31.', 'error'); return; }
+    var nota = lerNota();
+    if (!String(nota.tomador.documento || '').replace(/\D/g, '') || !nota.tomador.nome) { toast('Preencha pelo menos o tomador antes de salvar o modelo.', 'error'); return; }
+    var u = window.obterUsuario() || {};
+    var r = await sb.from('nfse_modelos').insert({ cliente_id: nfseCid(), nome: nome, nota: nota, dia_recorrente: dia, criado_por: u.email || '' });
+    if (r.error) { toast('Não foi possível salvar o modelo: ' + r.error.message, 'error'); return; }
+    document.getElementById('modNome').value = ''; document.getElementById('modDia').value = '';
+    toast('Modelo salvo.'); await carregarModelos();
+}
+async function excluirModelo(){
+    var id = document.getElementById('selModelo').value, m = MODELOS.find(function(x){ return String(x.id) === String(id); });
+    if (!m) { toast('Escolha o modelo a desativar.', 'error'); return; }
+    if (!confirm('Desativar o modelo "' + m.nome + '"? Ele some da lista (as notas já emitidas não mudam).')) return;
+    var r = await sb.from('nfse_modelos').update({ ativo: false, atualizado_em: new Date().toISOString() }).eq('id', m.id);
+    if (r.error) { toast('Não foi possível desativar: ' + r.error.message, 'error'); return; }
+    toast('Modelo desativado.'); await carregarModelos();
+}
+
 async function inicializarPagina(){
     var u = window.obterUsuario();
     if (!u || !u.email) { location.href = 'login.html'; return; }
     var un = document.getElementById('userName'); if (un) un.textContent = u.nome || u.email;
+    await carregarEmitirPara();
     await carregarCertificados();
     document.getElementById('selCert').addEventListener('change', ajustarSenha);
+    await carregarModelos();
     await carregarSenhas();
     try { document.getElementById('optLogo').checked = localStorage.getItem('danfse_logo_empresa') === 'sim'; } catch(e) {}
     await carregarNotas();
