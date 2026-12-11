@@ -146,6 +146,10 @@ function resumoEvento(xml) {
   } else if (tipo === 'evtFGTS') {
     r.baseFgts = Math.round(todos(xml, 'basePerApur').reduce(function (s, b) { return s + num(txt(b, 'remFGTS')); }, 0) * 100) / 100;
     r.fgts = Math.round(todos(xml, 'basePerApur').reduce(function (s, b) { return s + num(txt(b, 'dpsFGTS')); }, 0) * 100) / 100;
+  } else if (tipo === 'evtTSVAltContr') {
+    r.cpf = txt(xml, 'cpfTrab'); r.categoria = txt(xml, 'codCateg'); r.alteracao = txt(xml, 'dtAlteracao'); r.cargo = txt(xml, 'nmCargo'); r.salario = num(txt(xml, 'vrSalFx'));
+  } else if (tipo === 'evtTabRubrica') {
+    r.rubrica = { cod: txt(xml, 'codRubr'), tabela: txt(xml, 'ideTabRubr'), descricao: txt(xml, 'dscRubr'), natureza: txt(xml, 'natRubr'), tipo: txt(xml, 'tpRubr'), inicio: txt(xml, 'iniValid') };
   } else if (tipo === 'evtFechaEvPer') {
     r.semMovimento = !!txt(xml, 'compSemMovto');
   }
