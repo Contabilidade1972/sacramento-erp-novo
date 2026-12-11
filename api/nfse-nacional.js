@@ -170,6 +170,7 @@ module.exports = async function (req, res) {
     // ---- emitir ----
     const n = b.nota || {}; const T = n.tomador || {}; const S = n.servico || {};
     const optante = /simples/i.test(String(emp.regime_tributario || ''));
+    const regime = optante ? 'simples' : N.regimeDe(emp.regime_tributario);
     const codMun = await ibgeDoCep(emp.cep);
     if (!codMun) return resp(res, 400, { ok: false, erro: 'Não consegui descobrir o município da empresa pelo CEP cadastrado.' });
     const codMunTom = soDig(T.codigo_municipio) || await ibgeDoCep(T.cep);
@@ -184,6 +185,7 @@ module.exports = async function (req, res) {
       servico: { codigoTribNac: S.codigo_trib_nac, codigoTribMun: limpa(S.codigo_trib_mun), descricao: limpa(S.descricao), valor: Number(S.valor), issRetido: !!S.iss_retido, cnbs: String(S.cnbs || '').replace(/\D/g, '') },
       ibscbs: n.ibscbs ? { cIndOp: soDig(n.ibscbs.cIndOp), CST: soDig(n.ibscbs.CST), cClassTrib: soDig(n.ibscbs.cClassTrib), indFinal: n.ibscbs.indFinal ? '1' : '0' } : null
     };
+    d.tribFed = N.calcularTribFed(d.servico.valor, regime, soDig(T.documento).length === 14, n.retencoes || {}, n.piscofins_propria !== false);
     const erros = N.validar(d); if (erros.length) return resp(res, 400, { ok: false, erro: erros.join(' ') });
     if (previa) {
       // Prévia: monta a declaração como será enviada, sem assinar, sem enviar e sem reservar número
@@ -193,6 +195,7 @@ module.exports = async function (req, res) {
         prestador: { cnpj: soDig(emp.cnpj), razao_social: emp.razao_social || '', inscricao_municipal: emp.inscricao_municipal || '', municipio_ibge: codMun, regime: emp.regime_tributario || '' },
         tomador: { documento: soDig(T.documento), nome: d.tomador.nome, email: d.tomador.email || '', municipio_ibge: codMunTom || '', endereco: [d.tomador.logradouro, d.tomador.numero, d.tomador.complemento, d.tomador.bairro].filter(Boolean).join(', ') },
         servico: { codigo_nacional: d.servico.codigoTribNac, codigo_municipal: d.servico.codigoTribMun, nbs: d.servico.cnbs, descricao: d.servico.descricao, valor: d.servico.valor, iss_retido: d.servico.issRetido },
+        federais: { regime: regime, piscofins: d.tribFed.piscofins, ret: d.tribFed.ret, aliq: d.tribFed.aliq, total_retido: d.tribFed.totalRetido, iss_retido_nota: !!d.servico.issRetido, valor_liquido: Math.round((d.servico.valor - d.tribFed.totalRetido) * 100) / 100, avisos: d.tribFed.avisos },
         simples: optante ? Number(n.aliquota_simples) : null, ibscbs: d.ibscbs && d.ibscbs.CST ? d.ibscbs : null, xml: xml });
     }
     const email = await B.emailDoToken(token);

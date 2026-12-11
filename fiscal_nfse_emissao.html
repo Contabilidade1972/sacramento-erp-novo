@@ -212,6 +212,21 @@
             <input id="s_desc" class="form-control" maxlength="1000" placeholder="Descreva o serviço prestado">
         </div>
         <label style="display:flex; gap:8px; align-items:center; text-transform:none; font-size:13px; color:var(--text-main);"><input type="checkbox" id="s_ret"> ISS retido pelo tomador</label>
+        <details id="boxRet" style="margin-top:12px; border:1px dashed var(--border); border-radius:10px; padding:10px 14px;">
+            <summary style="cursor:pointer; font-size:12.5px; font-weight:700; color:var(--secondary);">Retenções federais (IR, PIS, Cofins, CSLL e INSS) <span id="resRet" style="font-weight:600; color:#b45309;"></span></summary>
+            <div style="font-size:11.5px; color:var(--text-light); margin:8px 0 10px; line-height:1.5;">Marque só o que o tomador vai reter no pagamento. <b>IR e PIS/Cofins/CSLL</b> só existem quando o tomador é empresa (CNPJ) e a sua empresa é do <b>Lucro Presumido ou Lucro Real</b>; quem é do Simples Nacional não sofre essas retenções. As alíquotas já vêm preenchidas pela lei (IR 1,5% para serviços profissionais, 1% para limpeza, conservação, segurança e locação de mão de obra; PIS 0,65%, Cofins 3%, CSLL 1%; INSS 11% na cessão de mão de obra ou empreitada). Retenção de até R$ 10,00 é dispensada pela lei e o sistema tira sozinho.</div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;">
+                <div><label style="display:flex; gap:6px; align-items:center; text-transform:none;"><input type="checkbox" id="r_irrf" onchange="resumoRet()"> IR (%)</label><input id="r_irrf_a" class="form-control" value="1,50" inputmode="decimal" onchange="resumoRet()"></div>
+                <div><label style="display:flex; gap:6px; align-items:center; text-transform:none;"><input type="checkbox" id="r_pis" onchange="resumoRet()"> PIS (%)</label><input id="r_pis_a" class="form-control" value="0,65" inputmode="decimal" onchange="resumoRet()"></div>
+                <div><label style="display:flex; gap:6px; align-items:center; text-transform:none;"><input type="checkbox" id="r_cofins" onchange="resumoRet()"> Cofins (%)</label><input id="r_cofins_a" class="form-control" value="3,00" inputmode="decimal" onchange="resumoRet()"></div>
+                <div><label style="display:flex; gap:6px; align-items:center; text-transform:none;"><input type="checkbox" id="r_csll" onchange="resumoRet()"> CSLL (%)</label><input id="r_csll_a" class="form-control" value="1,00" inputmode="decimal" onchange="resumoRet()"></div>
+                <div><label style="display:flex; gap:6px; align-items:center; text-transform:none;"><input type="checkbox" id="r_cp" onchange="resumoRet()"> INSS retido (%)</label><input id="r_cp_a" class="form-control" value="11,00" inputmode="decimal" onchange="resumoRet()"></div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+                <button type="button" class="btn-primary" style="padding:6px 12px; font-size:12px;" onclick="marcarCsrf()"><i class="fas fa-check-double"></i> Marcar IR 1,5% + PIS/Cofins/CSLL (4,65%)</button>
+                <label style="display:flex; gap:8px; align-items:center; text-transform:none; font-size:12.5px; color:var(--text-main);"><input type="checkbox" id="r_propria" checked> Informar na nota o PIS e a Cofins da própria empresa (Presumido 0,65% + 3%; Real 1,65% + 7,6%)</label>
+            </div>
+        </details>
         <details id="boxIbs" style="margin-top:12px; border:1px dashed var(--border); border-radius:10px; padding:10px 14px;">
             <summary style="cursor:pointer; font-size:12.5px; font-weight:700; color:var(--secondary);">Reforma tributária: IBS e CBS (opcional em 2026)</summary>
             <div style="font-size:11.5px; color:var(--text-light); margin:8px 0 10px;">Em 2026 o grupo IBS/CBS da nota é facultativo. Se preencher, informe os três códigos combinados com a contabilidade: CST (3 dígitos), classificação tributária cClassTrib (6 dígitos) e o indicador da operação cIndOp (6 dígitos, tabela do Anexo VII do Portal da NFS-e).</div>
@@ -242,7 +257,7 @@
                 <div><label>Emitir todo mês no dia (opcional)</label><input id="modDia" class="form-control" inputmode="numeric" maxlength="2" placeholder="Ex.: 5"></div>
                 <div><button type="button" class="btn-primary" onclick="salvarModelo()"><i class="fas fa-floppy-disk"></i> Salvar modelo</button></div>
             </div>
-            <div style="font-size:12px; color:var(--text-light); margin-top:6px;">O modelo guarda o tomador, o serviço, o valor e os campos de IBS/CBS desta empresa. Com o dia preenchido, ele aparece como "a emitir" a partir desse dia de cada mês.</div>
+            <div style="font-size:12px; color:var(--text-light); margin-top:6px;">O modelo guarda o tomador, o serviço, o valor, as retenções federais e os campos de IBS/CBS desta empresa. Com o dia preenchido, ele aparece como "a emitir" a partir desse dia de cada mês.</div>
         </details>
         <div id="boxPrevia" style="display:none; margin-top:16px; border:2px solid #1e3a8a; border-radius:12px; padding:16px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
@@ -462,9 +477,15 @@ async function imprimirNota(id){
         html += '<div class="q" style="display:block;text-align:center;font-size:8.6px;padding:2px 0">' + (indDest === '0' || !indDest ? 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO' : 'DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e') + '</div><div class="q" style="display:block;text-align:center;font-size:8.6px;padding:2px 0">INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e</div>';
         html += Q(T('SERVIÇO PRESTADO') + F('Código de Tributação Nacional/Municipal', cTN + ' / ' + (g(serv,'cTribMun') || '-')) + F('Código da NBS', nbs) + F('Local da Prestação / Sigla UF / País', munPrest ? barra(munPrest) + ' / -' : '') + '<div class="f" style="grid-column:span 4;min-height:0;padding-top:0"><span>' + esc(g(d,'xTribNac')) + '</span></div>' + F('Descrição do Serviço', g(serv,'xDescServ'), 4, 'pw'));
         html += Q(T('TRIBUTAÇÃO MUNICIPAL (ISSQN)') + F('Tipo de Tributação do ISSQN', tribISS) + F('Município / Sigla UF / País de Incidência do ISSQN', munIncid ? barra(munIncid) + ' / -' : '', 2) + F('BC ISSQN', '') + F('Alíquota Aplicada', '') + F('Retenção do ISSQN', retISS) + F('ISSQN Apurado', ''));
-        html += Q(T('TRIBUTAÇÃO FEDERAL (EXCETO CBS)') + F('IRRF', '') + F('Contribuição Previdenciária - Retida', '') + F('Contribuições Sociais - Retidas', '') + F('PIS - Débito Apuração Própria', '') + F('COFINS - Débito Apuração Própria', '') + F('Descrição Contrib. Sociais - Retidas', '0 - PIS/COFINS/CSLL Não Retidos', 2));
+        var vIR = num(g(dps,'vRetIRRF')), vCP = num(g(dps,'vRetCP')), vCS = num(g(dps,'vRetCSLL')), vPisP = num(g(dps,'vPis')), vCofP = num(g(dps,'vCofins'));
+        var tpRet = g(dps,'tpRetPisCofins') || '0';
+        var descRet = { '0':'0 - PIS/COFINS/CSLL Não Retidos', '1':'1 - PIS/COFINS Retidos', '2':'2 - PIS/COFINS Não Retidos', '3':'3 - PIS/COFINS/CSLL Retidos', '4':'4 - PIS/COFINS Retidos, CSLL Não Retido', '5':'5 - PIS Retido, COFINS/CSLL Não Retidos', '6':'6 - COFINS Retido, PIS/CSLL Não Retidos', '7':'7 - PIS Não Retido, COFINS/CSLL Retidos', '8':'8 - PIS/COFINS Não Retidos, CSLL Retido', '9':'9 - COFINS Não Retido, PIS/CSLL Retidos' }[tpRet] || tpRet;
+        var vISSRet = g(dps,'tpRetISSQN') === '2' || g(dps,'tpRetISSQN') === '3' ? num(g(d,'vISSQN')) : null;
+        var vTotRet = num(g(d,'vTotalRet')); if (vTotRet == null) vTotRet = (vIR || 0) + (vCP || 0) + (vCS || 0) + (vISSRet || 0);
+        var vLiq = num(g(d,'vLiq')); if (vLiq == null) vLiq = (vServ || 0) - vTotRet;
+        html += Q(T('TRIBUTAÇÃO FEDERAL (EXCETO CBS)') + F('IRRF', rs(vIR)) + F('Contribuição Previdenciária - Retida', rs(vCP)) + F('Contribuições Sociais - Retidas', rs(vCS)) + F('PIS - Débito Apuração Própria', rs(vPisP)) + F('COFINS - Débito Apuração Própria', rs(vCofP)) + F('Descrição Contrib. Sociais - Retidas', descRet, 2));
         html += Q(T('TRIBUTAÇÃO IBS/CBS') + F('CST / cClassTrib', (g(dps,'CST') || '-') + ' / ' + (g(dps,'cClassTrib') || '-')) + F('Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF', (g(dps,'cIndOp') || '-') + ' / - / - / -', 2) + F('Exclusões e Reduções da Base de Cálculo', 'R$ 0,00') + F('Base de Cálculo Após Exclusões e Reduções', '') + F('Red. Alíquota IBS / Red. Alíquota CBS', '- / - / -') + F('Alíquota - IBS UF / IBS Mun', '- / -') + F('Alíq. Efetiva Municipal - IBS', '') + F('Valor Apurado Municipal - IBS', '') + F('Alíq. Efetiva Estadual - IBS', '') + F('Valor Apurado Estadual - IBS', '') + F('Valor Total Apurado - IBS', '') + F('Alíquota - CBS', '') + F('Alíquota Efetiva - CBS', '') + F('Valor Total Apurado - CBS', ''));
-        html += Q(T('VALOR TOTAL DA NFS-e') + F('VALOR DA OPERAÇÃO / SERVIÇO', rs(vServ)) + F('Desconto Incondicionado', '') + F('Desconto Condicionado', '') + F('Total das Retenções (ISSQN / Federais)', '') + F('VALOR LÍQUIDO DA NFS-e', rs(vServ)) + F('Total do IBS/CBS', 'R$ 0,00') + F('VALOR LÍQUIDO DA NFS-e + IBS/CBS', rs(vServ)));
+        html += Q(T('VALOR TOTAL DA NFS-e') + F('VALOR DA OPERAÇÃO / SERVIÇO', rs(vServ)) + F('Desconto Incondicionado', '') + F('Desconto Condicionado', '') + F('Total das Retenções (ISSQN / Federais)', vTotRet ? rs(vTotRet) : '') + F('VALOR LÍQUIDO DA NFS-e', rs(vLiq)) + F('Total do IBS/CBS', 'R$ 0,00') + F('VALOR LÍQUIDO DA NFS-e + IBS/CBS', rs(vLiq)));
         var adic = 'Totais aproximados dos Tributos cfe. Lei n° 12.741/2012: Federais: -; Estaduais: -; Municipais: -;' + (pTot == null ? '' : '\nEmitido por ' + (g(dps,'opSimpNac') === '3' ? 'ME/EPP optante' : g(dps,'opSimpNac') === '2' ? 'MEI optante' : 'contribuinte') + ' do Simples Nacional. Alíquota total aproximada do Simples Nacional: ' + fmtBR(pTot) + '%.') + (teste ? '\nEMITIDA EM AMBIENTE DE TESTES (HOMOLOGAÇÃO) - SEM VALIDADE JURÍDICA.' : '') + (cancel ? '\nNFS-e CANCELADA' + (j.motivo ? ': ' + String(j.motivo).replace(/^Cancelada:\s*/,'') : '') : '');
         html += Q(T('INFORMAÇÕES COMPLEMENTARES') + '<div class="f" style="grid-column:span 3"></div>' + '<div class="f" style="grid-column:span 4;min-height:70px;padding-top:0"><span class="pw">' + esc(adic) + '</span></div>') + '</div>';
         html += '<div class="sp"></div><div class="corte">&#9986; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - recorte aqui - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div><div class="cs">' + F('DATA CIENTIFICAÇÃO:', ' ') + F('IDENTIFICAÇÃO E ASSINATURA', ' ') + F('Nº NFS-e / CHAVE NFS-e', nNFSe + ' / ' + chave) + '</div>';
@@ -523,11 +544,17 @@ function aplicarAtalhoServico(v){
     document.getElementById('s_cod').value = p[0].replace(/(\d{2})(\d{2})(\d{2})/, '$1.$2.$3');
     document.getElementById('s_codmun').value = p[1] || ''; document.getElementById('s_nbs').value = p[2] || '';
 }
+var RET_CAMPOS = ['irrf','pis','cofins','csll','cp'], RET_PADRAO = { irrf:'1,50', pis:'0,65', cofins:'3,00', csll:'1,00', cp:'11,00' };
+function lerRetencoes(){ var o = {}; RET_CAMPOS.forEach(function(k){ if (document.getElementById('r_' + k).checked) o[k] = { aplicar: true, aliquota: parseValorBR(document.getElementById('r_' + k + '_a').value) }; }); return o; }
+function resumoRet(){ var m = RET_CAMPOS.filter(function(k){ return document.getElementById('r_' + k).checked; }).map(function(k){ return { irrf:'IR', pis:'PIS', cofins:'Cofins', csll:'CSLL', cp:'INSS' }[k]; }); document.getElementById('resRet').textContent = m.length ? '— marcadas: ' + m.join(', ') : ''; }
+function marcarCsrf(){ ['irrf','pis','cofins','csll'].forEach(function(k){ document.getElementById('r_' + k).checked = true; document.getElementById('r_' + k + '_a').value = RET_PADRAO[k]; }); resumoRet(); }
+function aplicarRetencoes(r, propria){ r = r || {}; RET_CAMPOS.forEach(function(k){ document.getElementById('r_' + k).checked = !!(r[k] && r[k].aplicar); document.getElementById('r_' + k + '_a').value = r[k] && r[k].aliquota ? fmtBR(r[k].aliquota) : RET_PADRAO[k]; }); document.getElementById('r_propria').checked = propria !== false; resumoRet(); if (Object.keys(r).length) document.getElementById('boxRet').open = true; }
 function lerNota(){
     return {
         aliquota_simples: parseValorBR(document.getElementById('s_aliq').value),
         tomador: { documento: document.getElementById('t_doc').value, nome: document.getElementById('t_nome').value, email: document.getElementById('t_email').value, cep: document.getElementById('t_cep').value, logradouro: document.getElementById('t_logr').value, numero: document.getElementById('t_num').value, complemento: document.getElementById('t_comp').value, bairro: document.getElementById('t_bairro').value },
         servico: { codigo_trib_nac: document.getElementById('s_cod').value, codigo_trib_mun: document.getElementById('s_codmun').value, cnbs: document.getElementById('s_nbs').value, descricao: document.getElementById('s_desc').value, valor: parseValorBR(document.getElementById('s_valor').value), iss_retido: document.getElementById('s_ret').checked },
+        retencoes: lerRetencoes(), piscofins_propria: document.getElementById('r_propria').checked,
         ibscbs: (document.getElementById('s_cst').value.trim() || document.getElementById('s_cclass').value.trim()) ? { CST: document.getElementById('s_cst').value, cClassTrib: document.getElementById('s_cclass').value, cIndOp: document.getElementById('s_cindop').value, indFinal: document.getElementById('s_indfinal').checked } : null
     };
 }
@@ -564,6 +591,12 @@ async function verPrevia(){
         h += linha('Descrição', esc(j.servico.descricao));
         h += linha('Valor do serviço', '<span style="font-size:16px; color:#15803d;">R$ ' + fmtBR(j.servico.valor) + '</span>');
         h += linha('ISS', j.servico.iss_retido ? 'Retido pelo tomador' : 'Não retido');
+        var F = j.federais || {}, R = F.ret || {}, A = F.aliq || {};
+        if (F.piscofins && F.piscofins.vPis != null) h += linha('PIS/Cofins da empresa', 'PIS R$ ' + fmtBR(F.piscofins.vPis) + ' (' + fmtBR(F.piscofins.pPis) + '%) · Cofins R$ ' + fmtBR(F.piscofins.vCofins) + ' (' + fmtBR(F.piscofins.pCofins) + '%) — ' + (F.regime === 'real' ? 'Lucro Real, não cumulativo' : 'Lucro Presumido, cumulativo'));
+        var rr = []; if (R.irrf) rr.push('IR R$ ' + fmtBR(R.irrf) + ' (' + fmtBR(A.irrf) + '%)'); if (R.pis) rr.push('PIS R$ ' + fmtBR(R.pis)); if (R.cofins) rr.push('Cofins R$ ' + fmtBR(R.cofins)); if (R.csll) rr.push('CSLL R$ ' + fmtBR(R.csll)); if (R.cp) rr.push('INSS R$ ' + fmtBR(R.cp) + ' (' + fmtBR(A.cp) + '%)');
+        h += linha('Retenções federais', rr.length ? rr.join(' · ') + '<br><span style="font-weight:400;">Total retido: R$ ' + fmtBR(F.total_retido) + '</span>' : 'Nenhuma');
+        if (F.avisos && F.avisos.length) h += linha('Atenção', '<span style="color:#b45309;">' + F.avisos.map(esc).join('<br>') + '</span>');
+        if (F.total_retido) h += linha('Valor líquido a receber', '<span style="font-size:15px; color:#15803d;">R$ ' + fmtBR(F.valor_liquido) + '</span>' + (j.servico.iss_retido ? ' <span style="font-weight:400;">(ainda sem descontar o ISS retido)</span>' : ''));
         if (j.simples != null) h += linha('Simples Nacional', 'Alíquota total ' + fmtBR(j.simples) + '%');
         h += linha('IBS/CBS', j.ibscbs ? 'CST ' + esc(j.ibscbs.CST) + ' · cClassTrib ' + esc(j.ibscbs.cClassTrib) + (j.ibscbs.cIndOp ? ' · cIndOp ' + esc(j.ibscbs.cIndOp) : '') : 'Não informado (facultativo em 2026)');
         h += linha('Número previsto', 'DPS série ' + esc(j.serie) + ' nº ' + esc(j.numero_previsto) + ' · leiaute ' + esc(j.versao));
@@ -622,6 +655,7 @@ async function trocarEmitirPara(){
     fecharPrevia(); modeloUsado = null;
     ['t_doc','t_nome','t_email','t_cep','t_logr','t_num','t_comp','t_bairro','s_cod','s_codmun','s_nbs','s_valor','s_aliq','s_desc','s_cst','s_cclass','s_cindop','senhaCert'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
     ['s_ret','s_indfinal'].forEach(function(id){ var el = document.getElementById(id); if (el) el.checked = false; });
+    aplicarRetencoes({}, true);
     document.getElementById('msgEmitir').textContent = '';
     await carregarCertificados(); await carregarSenhas(); await carregarModelos(); await carregarNotas();
 }
@@ -644,6 +678,7 @@ function usarModelo(){
     setv('t_doc', T.documento); setv('t_nome', T.nome); setv('t_email', T.email); setv('t_cep', T.cep); setv('t_logr', T.logradouro); setv('t_num', T.numero); setv('t_comp', T.complemento); setv('t_bairro', T.bairro);
     setv('s_cod', S.codigo_trib_nac); setv('s_codmun', S.codigo_trib_mun); setv('s_nbs', S.cnbs); setv('s_desc', S.descricao); setv('s_valor', S.valor ? fmtBR(S.valor) : '');
     setv('s_aliq', n.aliquota_simples ? fmtBR(n.aliquota_simples) : ''); document.getElementById('s_ret').checked = !!S.iss_retido;
+    aplicarRetencoes(n.retencoes, n.piscofins_propria);
     setv('s_cst', I.CST); setv('s_cclass', I.cClassTrib); setv('s_cindop', I.cIndOp); document.getElementById('s_indfinal').checked = !!I.indFinal;
     fecharPrevia(); modeloUsado = m.id;
     document.getElementById('msgEmitir').style.color = '#1e3a8a'; document.getElementById('msgEmitir').textContent = 'Modelo "' + m.nome + '" carregado. Confira a descrição e o valor do mês e clique em "Ver prévia da nota".';
