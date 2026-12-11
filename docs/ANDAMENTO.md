@@ -44,3 +44,8 @@ O Sacramento ERP deve permitir que uma contabilidade (como a da Flavia, com 25 a
 - Fase 3: contabilidade completa (lançamentos automáticos, balancete, balanço, livros, ECD/ECF).
 - Fase 4: Lucro Presumido/Real (EFD-Reinf, EFD-Contribuições, IRPJ/CSLL, LALUR) e CBS/IBS de 2027.
 - Pendências: códigos da CBS/IBS no PGDAS-D quando a Receita publicar; mudanças do novo PGDAS de 2027 (fim do regime de caixa, DEFIS dentro do PGDAS-D); respostas da Flavia (classTrib, mês de início do eSocial oficial, campos de cadastro, FAP); apagar os vídeos antigos do repositório sacramento-tutoriais depois da publicação; conferir a produção.
+
+## 10/12/2026 (noite) — Lucro Presumido
+- Nova tela **Apuração do Lucro Presumido** (`fiscal_presumido.html`, motor `erp-presumido.js`, 6 testes em `tests/presumido`): IRPJ/CSLL trimestral por atividade (Lei 9.249/95), acréscimo de 10% da LC 224/2025 acima de R$ 1,25 mi no trimestre (rateado por atividade; CSLL a partir do 2º tri/2026), adicional de IRPJ acima de R$ 60 mil, retenções, DARFs 2089/2372 com quotas; PIS/Cofins cumulativos mensais (8109/2172) até 12/2026.
+- Tabela `lucro_presumido_apuracoes` aplicada na homologação e na produção (PR #98). Tela conferida em produção.
+- Pendente: vídeo-aula da tela; próximo passo da Frente 2 é o Lucro Real.
