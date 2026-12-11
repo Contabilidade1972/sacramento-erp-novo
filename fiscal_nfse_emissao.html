@@ -215,13 +215,27 @@
         <div style="font-size:12px; font-weight:800; color:var(--secondary); margin:14px 0 10px;">3. Assinatura</div>
         <div class="form-row">
             <div><label>Certificado A1 (do cofre) *</label><select id="selCert" class="form-control"><option value="">Carregando...</option></select></div>
-            <div><label>Senha do certificado *</label><input id="senhaCert" class="form-control" type="password" autocomplete="new-password" placeholder="Não é guardada"></div>
+            <div id="boxSenha"><label>Senha do certificado *</label><input id="senhaCert" class="form-control" type="password" autocomplete="new-password" placeholder="Digite a senha do certificado">
+                <label style="display:flex; gap:8px; align-items:center; text-transform:none; font-size:12px; color:var(--text-main); margin-top:-4px;"><input type="checkbox" id="guardarSenha" checked> Guardar a senha deste certificado (criptografada, não pede mais)</label></div>
+            <div id="boxSenhaOk" style="display:none;"><label>Senha do certificado</label><div style="padding:10px 12px; border:1px solid #bbf7d0; background:#f0fdf4; border-radius:8px; font-size:13px; color:#166534;"><i class="fas fa-lock"></i> Senha guardada: não precisa digitar. <a href="#" onclick="trocarSenha();return false;">Digitar outra</a></div></div>
         </div>
         <div id="dicaCert" style="font-size:12px; color:var(--text-light); margin:-4px 0 12px;"></div>
 
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <button class="btn-primary" id="btnEmitir" onclick="emitir()"><i class="fas fa-paper-plane"></i> Emitir NFS-e</button>
+            <button class="btn-primary" id="btnPrevia" onclick="verPrevia()"><i class="fas fa-eye"></i> Ver prévia da nota</button>
             <span id="msgEmitir" style="font-size:13px; font-weight:600;"></span>
+        </div>
+        <div id="boxPrevia" style="display:none; margin-top:16px; border:2px solid #1e3a8a; border-radius:12px; padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <b style="font-size:15px; color:#1e3a8a;"><i class="fas fa-file-invoice"></i> Prévia da NFS-e (ainda não enviada)</b>
+                <span id="previaAmb" style="font-size:12px; font-weight:700;"></span>
+            </div>
+            <div id="previaCorpo" style="font-size:13px; line-height:1.6;"></div>
+            <details style="margin-top:8px;"><summary style="cursor:pointer; font-size:12px; color:var(--text-light);">Ver o XML que será assinado e enviado</summary><pre id="previaXml" style="white-space:pre-wrap; word-break:break-all; font-size:11px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px; max-height:260px; overflow:auto;"></pre></details>
+            <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                <button class="btn-primary" id="btnEmitir" onclick="emitir()" style="background:#15803d;"><i class="fas fa-paper-plane"></i> Confirmar e pedir autorização</button>
+                <button class="btn-secondary" type="button" onclick="fecharPrevia()"><i class="fas fa-pen"></i> Voltar e corrigir</button>
+            </div>
         </div>
     </div>
 
@@ -309,7 +323,7 @@ async function cancelarNota(id, numero){
     var msg = document.getElementById('msgEmitir');
     var cert = document.getElementById('selCert').value, senha = document.getElementById('senhaCert').value;
     msg.style.color = '#b91c1c';
-    if (!cert || !senha) { msg.textContent = 'Para cancelar, escolha o certificado e digite a senha dele no campo "Senha do certificado" e clique em Cancelar nota de novo.'; document.getElementById('senhaCert').focus(); return; }
+    if (!cert || (!senha && !SENHAS[cert])) { msg.textContent = 'Para cancelar, escolha o certificado e digite a senha dele no campo "Senha do certificado" e clique em Cancelar nota de novo.'; document.getElementById('senhaCert').focus(); return; }
     var motivo = prompt('Motivo do cancelamento da nota nº ' + numero + ' (mínimo 15 caracteres):');
     if (!motivo) return;
     if (motivo.trim().length < 15) { msg.textContent = 'Explique melhor o motivo (mínimo 15 caracteres).'; return; }
@@ -487,19 +501,66 @@ function lerNota(){
         ibscbs: (document.getElementById('s_cst').value.trim() || document.getElementById('s_cclass').value.trim()) ? { CST: document.getElementById('s_cst').value, cClassTrib: document.getElementById('s_cclass').value, cIndOp: document.getElementById('s_cindop').value, indFinal: document.getElementById('s_indfinal').checked } : null
     };
 }
+var SENHAS = {}, notaPrevia = null;
+async function carregarSenhas(){
+    try { var j = await chamarApi({ acao:'senhas_guardadas' }); SENHAS = {}; (j.guardadas || []).forEach(function(g){ SENHAS[g.certificado_id] = g; }); } catch(e) { SENHAS = {}; }
+    ajustarSenha();
+}
+function ajustarSenha(){
+    var c = document.getElementById('selCert').value, tem = !!(c && SENHAS[c]);
+    document.getElementById('boxSenha').style.display = tem ? 'none' : '';
+    document.getElementById('boxSenhaOk').style.display = tem ? '' : 'none';
+}
+function trocarSenha(){ var c = document.getElementById('selCert').value; if (c) delete SENHAS[c]; ajustarSenha(); document.getElementById('senhaCert').focus(); }
+function fecharPrevia(){ document.getElementById('boxPrevia').style.display = 'none'; notaPrevia = null; }
+async function verPrevia(){
+    var msg = document.getElementById('msgEmitir'); msg.style.color = '#b91c1c'; msg.textContent = '';
+    var cert = document.getElementById('selCert').value;
+    if (!cert) { msg.textContent = 'Escolha o certificado.'; return; }
+    var nota = lerNota();
+    if (!nota.servico.codigo_trib_mun.trim() && !confirm('O código municipal está vazio. Belo Horizonte exige esse código (para pesquisa e desenvolvimento é 001) e, sem ele, o Emissor Nacional recusa a nota. Continuar mesmo assim?')) return;
+    msg.style.color = '#1e3a8a'; msg.textContent = 'Montando a prévia...';
+    try {
+        var j = await chamarApi({ acao:'previa', certificado_id: cert, nota: nota });
+        if (!j.ok) { msg.style.color = '#b91c1c'; msg.textContent = j.erro || 'Não foi possível montar a prévia.'; return; }
+        msg.textContent = '';
+        notaPrevia = JSON.stringify(nota);
+        var docT = String(j.tomador.documento || ''), fd = function(d){ return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : d); };
+        var linha = function(r, v){ return '<tr><td style="padding:4px 10px 4px 0; color:var(--text-light); white-space:nowrap; vertical-align:top;">' + r + '</td><td style="padding:4px 0; font-weight:600;">' + v + '</td></tr>'; };
+        var h = '<table style="width:100%; border-collapse:collapse;">';
+        h += linha('Prestador', esc(j.prestador.razao_social) + ' — CNPJ ' + fd(j.prestador.cnpj) + (j.prestador.inscricao_municipal ? ' — IM ' + esc(j.prestador.inscricao_municipal) : ''));
+        h += linha('Tomador', esc(j.tomador.nome) + ' — ' + fd(docT) + (j.tomador.endereco ? '<br><span style="font-weight:400;">' + esc(j.tomador.endereco) + '</span>' : ''));
+        h += linha('Serviço', esc(j.servico.codigo_nacional) + ' / municipal ' + esc(j.servico.codigo_municipal || '—') + (j.servico.nbs ? ' / NBS ' + esc(j.servico.nbs) : ''));
+        h += linha('Descrição', esc(j.servico.descricao));
+        h += linha('Valor do serviço', '<span style="font-size:16px; color:#15803d;">R$ ' + fmtBR(j.servico.valor) + '</span>');
+        h += linha('ISS', j.servico.iss_retido ? 'Retido pelo tomador' : 'Não retido');
+        if (j.simples != null) h += linha('Simples Nacional', 'Alíquota total ' + fmtBR(j.simples) + '%');
+        h += linha('IBS/CBS', j.ibscbs ? 'CST ' + esc(j.ibscbs.CST) + ' · cClassTrib ' + esc(j.ibscbs.cClassTrib) + (j.ibscbs.cIndOp ? ' · cIndOp ' + esc(j.ibscbs.cIndOp) : '') : 'Não informado (facultativo em 2026)');
+        h += linha('Número previsto', 'DPS série ' + esc(j.serie) + ' nº ' + esc(j.numero_previsto) + ' · leiaute ' + esc(j.versao));
+        h += '</table>';
+        document.getElementById('previaCorpo').innerHTML = h;
+        document.getElementById('previaXml').textContent = j.xml;
+        var amb = document.getElementById('previaAmb');
+        amb.textContent = j.ambiente === 'homologacao' ? 'AMBIENTE DE TESTES — sem valor fiscal' : 'PRODUÇÃO — nota com valor fiscal';
+        amb.style.color = j.ambiente === 'homologacao' ? '#b45309' : '#b91c1c';
+        var bx = document.getElementById('boxPrevia'); bx.style.display = ''; bx.scrollIntoView({ behavior:'smooth', block:'start' });
+    } catch(e) { msg.style.color = '#b91c1c'; msg.textContent = e.message; }
+}
 async function emitir(){
     var msg = document.getElementById('msgEmitir'), btn = document.getElementById('btnEmitir');
     msg.style.color = '#b91c1c'; msg.textContent = '';
     var cert = document.getElementById('selCert').value, senha = document.getElementById('senhaCert').value;
     if (!cert) { msg.textContent = 'Escolha o certificado.'; return; }
-    if (!senha) { msg.textContent = 'Digite a senha do certificado.'; return; }
+    var guardada = !!SENHAS[cert];
+    if (!senha && !guardada) { msg.textContent = 'Digite a senha do certificado.'; document.getElementById('senhaCert').focus(); return; }
     var nota = lerNota();
-    if (!nota.servico.codigo_trib_mun.trim() && !confirm('O código municipal está vazio. Belo Horizonte exige esse código (para pesquisa e desenvolvimento é 001) e, sem ele, o Emissor Nacional recusa a nota. Continuar mesmo assim?')) return;
-    if (!confirm('Emitir NFS-e no valor de R$ ' + fmtBR(nota.servico.valor) + ' para ' + (nota.tomador.nome || 'o tomador informado') + '?')) return;
+    if (!notaPrevia || JSON.stringify(nota) !== notaPrevia) { msg.textContent = 'Os dados mudaram depois da prévia. Clique em "Ver prévia da nota" de novo.'; fecharPrevia(); return; }
+    if (!confirm('Pedir a autorização da NFS-e no valor de R$ ' + fmtBR(nota.servico.valor) + ' para ' + (nota.tomador.nome || 'o tomador informado') + '?')) return;
     btn.disabled = true; msg.style.color = '#1e3a8a'; msg.textContent = 'Enviando ao Emissor Nacional...';
     try {
-        var j = await chamarApi({ acao:'emitir', certificado_id: cert, senha: senha, nota: nota });
+        var j = await chamarApi({ acao:'emitir', certificado_id: cert, senha: guardada ? '' : senha, guardar_senha: !guardada && document.getElementById('guardarSenha').checked, nota: nota });
         document.getElementById('senhaCert').value = '';
+        if (j.ok) { fecharPrevia(); await carregarSenhas(); }
         if (j.ok) { msg.style.color = '#15803d'; msg.textContent = 'Nota autorizada. Nº DPS ' + j.numero + (j.ambiente === 'homologacao' ? ' (teste, sem validade jurídica).' : '.'); toast('NFS-e autorizada.'); }
         else { msg.style.color = '#b91c1c'; msg.textContent = j.erro || 'Não foi possível emitir.'; }
         await carregarNotas();
@@ -512,6 +573,8 @@ async function inicializarPagina(){
     if (!u || !u.email) { location.href = 'login.html'; return; }
     var un = document.getElementById('userName'); if (un) un.textContent = u.nome || u.email;
     await carregarCertificados();
+    document.getElementById('selCert').addEventListener('change', ajustarSenha);
+    await carregarSenhas();
     await carregarNotas();
 }
 window.onload = inicializarPagina;

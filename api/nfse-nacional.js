@@ -29,6 +29,19 @@ async function baixarCofre(path) {
   return Buffer.from(await r.arrayBuffer());
 }
 
+// Senha do certificado guardada uma vez (criptografada), a mesma usada pelo eSocial
+function aadSenha(certId, cid) { return 'cert-senha:' + certId + ':' + cid; }
+async function senhaGuardada(cid, certId) {
+  const gs = await B.sbFetch('/rest/v1/certificados_senhas?certificado_id=eq.' + certId + '&cliente_id=eq.' + cid + '&select=senha_cifrada', { service: true });
+  const g = Array.isArray(gs) ? gs[0] : null;
+  if (!g) return '';
+  try { return B.decifrar(g.senha_cifrada, aadSenha(certId, cid)); } catch (e) { return ''; }
+}
+async function guardarSenha(cid, certId, senha, quem) {
+  await B.sbFetch('/rest/v1/certificados_senhas?on_conflict=certificado_id', { method: 'POST', service: true, prefer: 'resolution=merge-duplicates',
+    body: { certificado_id: certId, cliente_id: cid, senha_cifrada: B.cifrar(senha, aadSenha(certId, cid)), guardada_por: quem, guardada_em: new Date().toISOString() } });
+}
+
 // CEP -> codigo IBGE do municipio (API publica gratuita ViaCEP)
 async function ibgeDoCep(cep) {
   const c = soDig(cep); if (c.length !== 8) return '';
@@ -59,21 +72,29 @@ module.exports = async function (req, res) {
       if (!xn || !xn.xml_nfse) return resp(res, 404, { ok: false, erro: 'Nota sem XML guardado.' });
       return resp(res, 200, { ok: true, numero: xn.numero, status: xn.status, ambiente: xn.ambiente, chave: xn.chave_acesso, xml: xn.xml_nfse, motivo: xn.mensagem });
     }
-    if (acao !== 'emitir' && acao !== 'consultar' && acao !== 'parametros' && acao !== 'cancelar') return resp(res, 400, { ok: false, erro: 'Ação inválida.' });
+    if (acao === 'senhas_guardadas') {
+      const gs = await B.sbFetch('/rest/v1/certificados_senhas?cliente_id=eq.' + cid + '&select=certificado_id,guardada_em', { service: true });
+      return resp(res, 200, { ok: true, guardadas: Array.isArray(gs) ? gs : [] });
+    }
+    if (acao !== 'emitir' && acao !== 'previa' && acao !== 'consultar' && acao !== 'parametros' && acao !== 'cancelar') return resp(res, 400, { ok: false, erro: 'Ação inválida.' });
+    const previa = acao === 'previa';
 
-    // ---- certificado do cofre + senha digitada agora ----
-    const certId = parseInt(b.certificado_id, 10); const senha = String(b.senha == null ? '' : b.senha);
+    // ---- certificado do cofre + senha (digitada agora ou guardada uma vez, criptografada) ----
+    const certId = parseInt(b.certificado_id, 10); let senha = String(b.senha == null ? '' : b.senha); let usouGuardada = false;
     if (!certId) return resp(res, 400, { ok: false, erro: 'Escolha o certificado.' });
-    if (!senha) return resp(res, 400, { ok: false, erro: 'Digite a senha do certificado.' });
+    if (!senha && !previa) { senha = await senhaGuardada(cid, certId); usouGuardada = !!senha; }
+    if (!senha && !previa) return resp(res, 400, { ok: false, erro: 'Digite a senha do certificado (ou marque para guardar a senha uma vez).' });
     const cr = await B.sbFetch('/rest/v1/certificados_digitais?id=eq.' + certId + '&cliente_id=eq.' + cid + '&select=id,tipo,status,validade_fim,pfx_path,cnpj_cpf_titular', { service: true });
     const cert = Array.isArray(cr) ? cr[0] : null;
     if (!cert || !cert.pfx_path) return resp(res, 400, { ok: false, erro: 'Esse certificado não está guardado no cofre.' });
     if (cert.tipo !== 'A1' || cert.status !== 'ativo') return resp(res, 400, { ok: false, erro: 'Use um certificado A1 ativo.' });
     if (cert.validade_fim && new Date(cert.validade_fim + 'T23:59:59') < new Date()) return resp(res, 400, { ok: false, erro: 'Certificado vencido.' });
-    const pfx = await baixarCofre(cert.pfx_path);
-    let aberto;
-    try { aberto = N.abrirPfx(pfx, senha); } catch (e) { return resp(res, 400, { ok: false, erro: 'Não consegui abrir o certificado. Confira a senha.' }); }
-    const cred = { pfx: pfx, senha: senha };
+    let aberto = null, cred = null;
+    if (!previa) {
+      const pfx = await baixarCofre(cert.pfx_path);
+      try { aberto = N.abrirPfx(pfx, senha); } catch (e) { return resp(res, 400, { ok: false, erro: usouGuardada ? 'A senha guardada não abriu o certificado. Digite a senha de novo.' : 'Não consegui abrir o certificado. Confira a senha.' }); }
+      cred = { pfx: pfx, senha: senha };
+    }
 
     // ---- empresa emitente (dados do cadastro, nunca do navegador) ----
     const er = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=cnpj,razao_social,inscricao_municipal,cep,email,telefone,regime_tributario', { service: true });
@@ -84,8 +105,12 @@ module.exports = async function (req, res) {
     const emp = emp0 ? Object.assign({}, emp0) : null;
     if (emp) Object.keys(fis).forEach(function (k) { if (String(fis[k] == null ? '' : fis[k]).trim() !== '') emp[k] = fis[k]; });
     if (!emp || soDig(emp.cnpj).length !== 14) return resp(res, 400, { ok: false, erro: 'Cadastro da empresa sem CNPJ. Preencha em Parâmetros Fiscais.' });
-    const cn = (aberto.cert.subject.getField('CN') || {}).value || ''; const m = cn.match(/:(\d{14})$/);
-    if (!m || m[1] !== soDig(emp.cnpj)) return resp(res, 400, { ok: false, erro: 'O certificado não é do CNPJ desta empresa. Emissão bloqueada por segurança.' });
+    if (!previa) {
+      const cn = (aberto.cert.subject.getField('CN') || {}).value || ''; const m = cn.match(/:(\d{14})$/);
+      if (!m || m[1] !== soDig(emp.cnpj)) return resp(res, 400, { ok: false, erro: 'O certificado não é do CNPJ desta empresa. Emissão bloqueada por segurança.' });
+      // senha digitada + pedido de guardar: só grava depois de a senha abrir o certificado e ele ser desta empresa
+      if (b.guardar_senha === true && !usouGuardada) { try { await guardarSenha(cid, certId, senha, await B.emailDoToken(token)); } catch (e) {} }
+    }
 
     if (acao === 'parametros') {
       // Consulta oficial da parametrizacao do municipio (somente leitura). Testa os enderecos provaveis e devolve o status de cada um.
@@ -155,6 +180,16 @@ module.exports = async function (req, res) {
       ibscbs: n.ibscbs ? { cIndOp: soDig(n.ibscbs.cIndOp), CST: soDig(n.ibscbs.CST), cClassTrib: soDig(n.ibscbs.cClassTrib), indFinal: n.ibscbs.indFinal ? '1' : '0' } : null
     };
     const erros = N.validar(d); if (erros.length) return resp(res, 400, { ok: false, erro: erros.join(' ') });
+    if (previa) {
+      // Prévia: monta a declaração como será enviada, sem assinar, sem enviar e sem reservar número
+      let xml = '';
+      try { xml = N.montarDpsXml(d).xml; } catch (e) { return resp(res, 400, { ok: false, erro: msg(e) }); }
+      return resp(res, 200, { ok: true, ambiente: amb, numero_previsto: numero, serie: serie, versao: N.VERSAO_DPS,
+        prestador: { cnpj: soDig(emp.cnpj), razao_social: emp.razao_social || '', inscricao_municipal: emp.inscricao_municipal || '', municipio_ibge: codMun, regime: emp.regime_tributario || '' },
+        tomador: { documento: soDig(T.documento), nome: d.tomador.nome, email: d.tomador.email || '', municipio_ibge: codMunTom || '', endereco: [d.tomador.logradouro, d.tomador.numero, d.tomador.complemento, d.tomador.bairro].filter(Boolean).join(', ') },
+        servico: { codigo_nacional: d.servico.codigoTribNac, codigo_municipal: d.servico.codigoTribMun, nbs: d.servico.cnbs, descricao: d.servico.descricao, valor: d.servico.valor, iss_retido: d.servico.issRetido },
+        simples: optante ? Number(n.aliquota_simples) : null, ibscbs: d.ibscbs && d.ibscbs.CST ? d.ibscbs : null, xml: xml });
+    }
     const email = await B.emailDoToken(token);
     const reg = { cliente_id: cid, ambiente: amb, serie: serie, numero: numero, status: 'processando', tomador_doc: soDig(T.documento), tomador_nome: d.tomador.nome, valor: d.servico.valor, descricao: d.servico.descricao, criado_por: email };
     let linha;
