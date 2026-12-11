@@ -10,6 +10,7 @@
  *   acréscimo de 10% nos percentuais de presunção sobre a parcela da receita bruta que exceder
  *   R$ 5.000.000,00 no ano, proporcional ao período (R$ 1.250.000,00 por trimestre), repartido entre as atividades;
  *   IRPJ desde o 1º trimestre de 2026 e CSLL desde o 2º trimestre de 2026 (FAQ RFB, v5, jul/2026);
+ *   IN RFB 2.306/2026: sobra de limite passa aos trimestres seguintes e o 4º trimestre confere o ano (anoCalendario);
  * - Lei 9.718/1998 e Lei 10.637/2002, art. 8º (PIS 0,65% e Cofins 3% cumulativos);
  * - LC 214/2025: PIS e Cofins deixam de existir em 2027 (substituídos pela CBS).
  * Funciona no navegador (window.ERPPresumido) e no Node (testes).
@@ -54,9 +55,13 @@
 
     /*
      * IRPJ e CSLL do trimestre.
-     * e = { ano, trimestre (1–4), receitas: [{ atividade, valor }], receitaAnteriorAno (receita bruta dos trimestres anteriores do ano),
+     * e = { ano, trimestre (1–4), receitas: [{ atividade, valor }],
      *       demaisReceitas (financeiras, ganhos de capital, outras: entram integralmente), irrfRetido, csllRetida,
-     *       aplicarLC224 (padrão true) }
+     *       aplicarLC224 (padrão true),
+     *       excessoIrpj / excessoCsll (opcionais: parcela da receita do trimestre sujeita ao acréscimo, já calculada
+     *       pelas regras anuais da IN RFB 2.305/2025 alterada pela IN 2.306/2026 — ver anoCalendario; se ausentes,
+     *       usa o limite isolado de R$ 1,25 milhão do trimestre),
+     *       deducaoRecalculo (só no 4º trimestre: diferença dos trimestres anteriores recalculados, IN 2.305, art. 15, § 5º) }
      */
     function irpjCsll(e) {
         var ano = Number(e.ano), tri = Number(e.trimestre);
@@ -65,18 +70,18 @@
         recs.forEach(function (x) { if (!IDX[x.atividade]) throw new Error('Atividade desconhecida: ' + x.atividade); });
         var receitaTri = r2(recs.reduce(function (s, x) { return s + num(x.valor); }, 0));
         var aplicar = e.aplicarLC224 !== false && ano >= 2026;
-        // Limite proporcional ao período (R$ 1,25 milhão no trimestre), repartido entre as atividades
-        // na proporção da receita de cada uma (FAQ RFB sobre a LC 224/2025, exemplos A e B).
-        var anterior = num(e.receitaAnteriorAno);
-        var excedente = aplicar ? Math.max(0, receitaTri - LIMITE_TRIM_LC224) : 0;
-        var fracExc = receitaTri > 0 ? excedente / receitaTri : 0;
         var csllComAcrescimo = aplicar && (ano > 2026 || tri >= 2);
+        var isolado = aplicar ? Math.max(0, receitaTri - LIMITE_TRIM_LC224) : 0;
+        var excIr = !aplicar ? 0 : (e.excessoIrpj != null ? Math.min(receitaTri, Math.max(0, num(e.excessoIrpj))) : isolado);
+        var excCs = !csllComAcrescimo ? 0 : (e.excessoCsll != null ? Math.min(receitaTri, Math.max(0, num(e.excessoCsll))) : isolado);
+        // O excedente é repartido entre as atividades na proporção da receita de cada uma (IN 2.305, art. 15, § 6º).
+        var fIr = receitaTri > 0 ? excIr / receitaTri : 0, fCs = receitaTri > 0 ? excCs / receitaTri : 0;
         var linhas = recs.map(function (x) {
             var a = IDX[x.atividade], v = num(x.valor);
-            var vExc = v * fracExc, vNorm = v - vExc;
-            var baseIr = vNorm * a.irpj / 100 + vExc * a.irpj * 1.1 / 100;
-            var baseCs = csllComAcrescimo ? (vNorm * a.csll / 100 + vExc * a.csll * 1.1 / 100) : v * a.csll / 100;
-            return { atividade: a.id, nome: a.nome, receita: r2(v), pIrpj: a.irpj, pCsll: a.csll, excedenteLC224: r2(vExc), baseIrpj: r2(baseIr), baseCsll: r2(baseCs) };
+            var vIr = v * fIr, vCs = v * fCs;
+            var baseIr = (v - vIr) * a.irpj / 100 + vIr * a.irpj * 1.1 / 100;
+            var baseCs = (v - vCs) * a.csll / 100 + vCs * a.csll * 1.1 / 100;
+            return { atividade: a.id, nome: a.nome, receita: r2(v), pIrpj: a.irpj, pCsll: a.csll, excedenteLC224: r2(vIr), excedenteCsll: r2(vCs), baseIrpj: r2(baseIr), baseCsll: r2(baseCs) };
         });
         var demais = r2(num(e.demaisReceitas));
         var baseIrpj = r2(linhas.reduce(function (s, l) { return s + l.baseIrpj; }, 0) + demais);
@@ -85,17 +90,76 @@
         var adicional = r2(Math.max(0, baseIrpj - ADICIONAL_LIMITE_MES * 3) * 0.10);
         var irpjDevido = r2(irpjNormal + adicional);
         var csllDevida = r2(baseCsll * 0.09);
-        var irpj = r2(Math.max(0, irpjDevido - num(e.irrfRetido)));
-        var csll = r2(Math.max(0, csllDevida - num(e.csllRetida)));
+        var dIr = tri === 4 ? r2(num(e.deducaoRecalculo && e.deducaoRecalculo.irpj)) : 0;
+        var dCs = tri === 4 ? r2(num(e.deducaoRecalculo && e.deducaoRecalculo.csll)) : 0;
+        var irpjBruto = irpjDevido - num(e.irrfRetido) - dIr, csllBruto = csllDevida - num(e.csllRetida) - dCs;
+        var irpj = r2(Math.max(0, irpjBruto)), csll = r2(Math.max(0, csllBruto));
         var venc = ultimoDiaUtil(tri === 4 ? ano + 1 : ano, tri === 4 ? 1 : tri * 3 + 1);
         return {
-            ano: ano, trimestre: tri, meses: mesesDoTrimestre(ano, tri), receitaTrimestre: receitaTri, receitaAcumuladaAno: r2(anterior + receitaTri),
-            excedenteLC224: r2(excedente), csllComAcrescimo: csllComAcrescimo, linhas: linhas, demaisReceitas: demais,
+            ano: ano, trimestre: tri, meses: mesesDoTrimestre(ano, tri), receitaTrimestre: receitaTri,
+            excedenteLC224: r2(excIr), excedenteCsll: r2(excCs), csllComAcrescimo: csllComAcrescimo, linhas: linhas, demaisReceitas: demais,
             baseIrpj: baseIrpj, baseCsll: baseCsll, irpjNormal: irpjNormal, adicionalIrpj: adicional, irpjDevido: irpjDevido, csllDevida: csllDevida,
-            irrfRetido: r2(num(e.irrfRetido)), csllRetida: r2(num(e.csllRetida)), irpj: irpj, csll: csll,
+            irrfRetido: r2(num(e.irrfRetido)), csllRetida: r2(num(e.csllRetida)), deducaoIrpj: dIr, deducaoCsll: dCs,
+            saldoCredorIrpj: r2(Math.max(0, -irpjBruto)), saldoCredorCsll: r2(Math.max(0, -csllBruto)), irpj: irpj, csll: csll,
             darf: [{ tributo: 'IRPJ', codigo: '2089', valor: irpj, vencimento: venc, quotas: quotas(irpj, venc) },
                    { tributo: 'CSLL', codigo: '2372', valor: csll, vencimento: venc, quotas: quotas(csll, venc) }]
         };
+    }
+
+    function receitaDe(t) { return t ? r2((t.receitas || []).reduce(function (s, x) { return s + Math.max(0, num(x.valor)); }, 0)) : 0; }
+
+    /*
+     * Ano-calendário inteiro, com as regras da IN RFB 2.305/2025 (redação da IN 2.306/2026), art. 15:
+     * - limite de R$ 1,25 milhão por trimestre; a parte não usada passa para os trimestres seguintes do ano (§ 4º);
+     * - CSLL em 2026: conta só a partir do 2º trimestre (noventena); início de atividade no ano: conta a partir dele (§ 9º);
+     * - 4º trimestre: confere o ano todo (§ 5º). Se o acumulado ficar abaixo do limite anual, não há acréscimo no 4º e os
+     *   trimestres anteriores são recalculados sem ele; se o excesso do ano for menor que o já tributado, os anteriores são
+     *   recalculados na proporção; se for maior, o 4º tributa só a diferença. O que foi pago a mais é deduzido do 4º
+     *   trimestre e, se sobrar, pode ser restituído ou compensado (§§ 7º e 8º).
+     * e = { ano, trimestreInicio (padrão 1), trimestres: { 1: entrada, 2: entrada, ... } } (entrada = como em irpjCsll)
+     */
+    function anoCalendario(e) {
+        var ano = Number(e.ano), ini = Math.max(1, Number(e.trimestreInicio) || 1);
+        var T = e.trimestres || {}, aplicar = ano >= 2026;
+        var res = {}, faltando = [];
+        ['Irpj', 'Csll'].forEach(function (tb) {
+            var inicio = tb === 'Csll' && ano === 2026 ? Math.max(ini, 2) : ini;
+            var acum = 0, S = 0, exc = {};
+            for (var q = 1; q <= 4; q++) {
+                var t = T[q];
+                if (q < inicio || !aplicar) { exc[q] = 0; continue; }
+                acum += receitaDe(t);
+                var n = q - inicio + 1, totalAno = Math.max(0, acum - LIMITE_TRIM_LC224 * n);
+                if (q < 4) { exc[q] = r2(Math.max(0, totalAno - S)); S = r2(S + exc[q]); }
+                else {
+                    exc[4] = r2(Math.max(0, totalAno - S));
+                    exc.fator = S > 0 ? Math.min(1, totalAno / S) : 1;   // recálculo proporcional dos anteriores
+                }
+            }
+            res[tb] = exc;
+        });
+        for (var q = 1; q <= 4; q++) if (!T[q] && q >= ini && T[4] && q < 4) faltando.push(q);
+        var out = { ano: ano, trimestres: {}, faltando: faltando, recalculo: null };
+        for (q = 1; q <= 4; q++) {
+            if (!T[q]) continue;
+            out.trimestres[q] = irpjCsll(Object.assign({}, T[q], { ano: ano, trimestre: q, excessoIrpj: res.Irpj[q], excessoCsll: res.Csll[q] }));
+        }
+        if (T[4]) {
+            var dif = { irpj: 0, csll: 0 }, linhas = [];
+            for (q = 1; q <= 3; q++) {
+                if (!T[q]) continue;
+                var antes = out.trimestres[q];
+                var depois = irpjCsll(Object.assign({}, T[q], { ano: ano, trimestre: q,
+                    excessoIrpj: r2(res.Irpj[q] * (res.Irpj.fator == null ? 1 : res.Irpj.fator)),
+                    excessoCsll: r2(res.Csll[q] * (res.Csll.fator == null ? 1 : res.Csll.fator)) }));
+                var di = r2(antes.irpjDevido - depois.irpjDevido), dc = r2(antes.csllDevida - depois.csllDevida);
+                dif.irpj = r2(dif.irpj + di); dif.csll = r2(dif.csll + dc);
+                linhas.push({ trimestre: q, irpjAntes: antes.irpjDevido, irpjDepois: depois.irpjDevido, csllAntes: antes.csllDevida, csllDepois: depois.csllDevida, difIrpj: di, difCsll: dc });
+            }
+            out.trimestres[4] = irpjCsll(Object.assign({}, T[4], { ano: ano, trimestre: 4, excessoIrpj: res.Irpj[4], excessoCsll: res.Csll[4], deducaoRecalculo: dif }));
+            out.recalculo = { linhas: linhas, diferencaIrpj: dif.irpj, diferencaCsll: dif.csll, receitaAno: r2([1, 2, 3, 4].reduce(function (s, k) { return s + receitaDe(T[k]); }, 0)) };
+        }
+        return out;
     }
 
     // Pagamento em até 3 quotas mensais (mínimo R$ 1.000 cada; abaixo de R$ 2.000, quota única). Quotas 2ª e 3ª têm juros (Selic + 1%).
@@ -129,6 +193,6 @@
                  darf: [{ tributo: 'PIS', codigo: '8109', valor: pis, vencimento: venc }, { tributo: 'Cofins', codigo: '2172', valor: cofins, vencimento: venc }] };
     }
 
-    return { ATIVIDADES: ATIVIDADES, irpjCsll: irpjCsll, pisCofins: pisCofins, quotas: quotas, mesesDoTrimestre: mesesDoTrimestre, ultimoDiaUtil: ultimoDiaUtil,
+    return { ATIVIDADES: ATIVIDADES, irpjCsll: irpjCsll, anoCalendario: anoCalendario, pisCofins: pisCofins, quotas: quotas, mesesDoTrimestre: mesesDoTrimestre, ultimoDiaUtil: ultimoDiaUtil,
              LIMITE_ANUAL_LC224: LIMITE_ANUAL_LC224, LIMITE_TRIM_LC224: LIMITE_TRIM_LC224 };
 });

@@ -55,3 +55,43 @@ test('PIS/Cofins cumulativos e extinção em 2027', () => {
     assert.equal(r.darf[0].vencimento, '2026-12-24');   // 25/12 é feriado: antecipa para o dia útil anterior
     assert.equal(P.pisCofins({ competencia: '2027-01', receitaBruta: 1 }).extinto, true);
 });
+
+test('IN 2.306: sobra de limite de um trimestre passa para os seguintes', () => {
+    const r = P.anoCalendario({ ano: 2027, trimestres: {
+        1: { receitas: [{ atividade: 'servicos', valor: 1000000 }] },     // sobra 250 mil
+        2: { receitas: [{ atividade: 'servicos', valor: 1400000 }] } } });
+    assert.equal(r.trimestres[1].excedenteLC224, 0);
+    assert.equal(r.trimestres[2].excedenteLC224, 0);                   // limite do 2º = 1,25 mi + 250 mil
+    assert.equal(r.trimestres[2].excedenteCsll, 0);
+});
+
+test('IN 2.306: CSLL em 2026 só conta a partir do 2º trimestre', () => {
+    const r = P.anoCalendario({ ano: 2026, trimestres: {
+        1: { receitas: [{ atividade: 'comercio', valor: 1500000 }] },
+        2: { receitas: [{ atividade: 'comercio', valor: 1500000 }] } } });
+    assert.equal(r.trimestres[1].excedenteLC224, 250000);
+    assert.equal(r.trimestres[1].excedenteCsll, 0);
+    assert.equal(r.trimestres[2].excedenteLC224, 250000);
+    assert.equal(r.trimestres[2].excedenteCsll, 250000);
+});
+
+test('IN 2.306: ano abaixo de R$ 5 mi -> sem acréscimo no 4º e diferença dos anteriores deduzida', () => {
+    const t = v => ({ receitas: [{ atividade: 'comercio', valor: v }] });
+    const r = P.anoCalendario({ ano: 2027, trimestres: { 1: t(1500000), 2: t(1500000), 3: t(1500000), 4: t(300000) } });
+    assert.equal(r.trimestres[1].excedenteLC224, 250000);
+    assert.equal(r.trimestres[4].excedenteLC224, 0);
+    // cada trimestre anterior: base IRPJ cai 0,8% × 250 mil = 2.000 -> IRPJ 15% + adicional 10% = 500; CSLL 1,2% × 250 mil × 9% = 270
+    assert.equal(r.recalculo.diferencaIrpj, 1500);
+    assert.equal(r.recalculo.diferencaCsll, 810);
+    assert.equal(r.trimestres[4].deducaoIrpj, 1500);
+    // 4º: base 24.000 -> IRPJ 3.600 - 1.500 = 2.100; CSLL 36.000 × 9% = 3.240 - 810 = 2.430
+    assert.equal(r.trimestres[4].irpj, 2100);
+    assert.equal(r.trimestres[4].csll, 2430);
+});
+
+test('IN 2.306: excesso do ano maior que o já tributado -> 4º tributa só a diferença', () => {
+    const t = v => ({ receitas: [{ atividade: 'comercio', valor: v }] });
+    const r = P.anoCalendario({ ano: 2027, trimestres: { 1: t(1500000), 2: t(1250000), 3: t(1250000), 4: t(2000000) } });
+    assert.equal(r.trimestres[4].excedenteLC224, 750000);   // ano 6 mi - 5 mi = 1 mi; já tributado 250 mil
+    assert.equal(r.recalculo.diferencaIrpj, 0);
+});
