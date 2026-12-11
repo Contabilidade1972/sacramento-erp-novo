@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Apuração do Lucro Presumido — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
+    <script src="erp-presumido.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: inherit; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao.perigo { background: var(--danger); box-shadow: none; }
+        .btn-acao.perigo:hover { background: #dc2626; }
+        .btn-acao:disabled { opacity: .55; cursor: not-allowed; }
+        .btn-mini { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--border); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.amarelo { border-top-color: var(--warning); } .kpi-card.vermelho { border-top-color: var(--danger); } .kpi-card.azul { border-top-color: var(--primary); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 26px; font-weight: 800; color: var(--secondary); }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        textarea.form-control { height: 64px; padding: 10px 14px; resize: vertical; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .form-control:disabled { background: #f1f5f9; color: #64748b; }
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: flex-end; }
+        .form-grid .span2 { grid-column: span 2; } .form-grid .span4 { grid-column: span 4; }
+        .dica { font-size: 11.5px; color: var(--text-light); margin-top: 6px; line-height: 1.5; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela tfoot td { font-weight: 800; background: #eef2ff; border-top: 2px solid var(--secondary); }
+        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 2px; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; white-space: nowrap; }
+        .st-calculada { background: #fef3c7; color: #92400e; } .st-fechada { background: #dcfce7; color: #166534; }
+        .acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+
+        .abas { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
+        .aba { background: none; border: none; padding: 11px 18px; font-size: 13px; font-weight: 700; color: var(--text-light); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+        .aba:hover { color: var(--primary); }
+        .aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+        .painel-aba { display: none; flex-direction: column; gap: 18px; }
+        .painel-aba.ativa { display: flex; }
+        .barra-emp { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+        .barra-emp .f { min-width: 260px; flex: 1; }
+
+        .aviso { border-radius: 10px; padding: 10px 14px; font-size: 12.8px; line-height: 1.5; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; }
+        .aviso.amarelo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+        .aviso.vermelho { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .ajuda-aba { background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 14px 18px; }
+        .ajuda-aba > .ah { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 800; font-size: 13.5px; color: #92400e; }
+        .ajuda-aba .ac { font-size: 13px; line-height: 1.6; color: #451a03; margin-top: 10px; }
+        .ajuda-aba .ac p { margin: 0 0 8px; }
+        .ajuda-aba .ac ul { margin: 4px 0 8px 18px; }
+        .ajuda-aba .ac li { margin-bottom: 4px; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 5000; padding: 16px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 6000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .btn-voltar-fixo { position: fixed; left: 20px; bottom: 24px; z-index: 900; background: var(--secondary); color: #fff; border: none; border-radius: 999px; padding: 12px 20px; font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(30,58,138,.4); }
+        .btn-voltar-fixo:hover { background: var(--primary-dark); }
+        @media print { .btn-voltar-fixo, .ajuda-aba { display: none !important; } }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .span4 { grid-column: span 2; } }
+        @media (max-width: 600px) { .kpi-grid, .form-grid { grid-template-columns: 1fr; } .form-grid .span2, .form-grid .span4 { grid-column: span 1; } }
+
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+<a href="modulo_contabil.html" class="btn-voltar-fixo no-print" title="Voltar ao Módulo Contábil"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_contabil.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+        <a href="fiscal_notas.html" class="btn-acao cinza"><i class="fas fa-file-code"></i> Notas Fiscais (XML)</a>
+        <a href="fiscal_apuracao.html" class="btn-acao cinza"><i class="fas fa-calculator"></i> Apuração do Simples</a>
+        <a href="fiscal_dctfweb.html" class="btn-acao cinza"><i class="fas fa-file-shield"></i> DCTFWeb</a>
+    </div>
+    <div>
+        <div class="page-title"><i class="fas fa-scale-balanced" style="color:var(--primary);"></i> Apuração do Lucro Presumido</div>
+        <div class="page-subtitle">IRPJ e CSLL do trimestre e PIS/Cofins de cada mês, com as regras da LC 224/2025 (acréscimo de 10% acima de R$ 5 milhões por ano)</div>
+    </div>
+
+    <div class="barra-emp no-print">
+        <div class="f"><label for="selEmpresa">Empresa</label><select id="selEmpresa" class="form-control" onchange="trocarEmpresa()"></select></div>
+        <div style="min-width:120px;"><label for="lpAno">Ano</label><select id="lpAno" class="form-control" onchange="carregarPeriodo()"></select></div>
+        <div style="min-width:150px;"><label for="lpTri">Trimestre</label><select id="lpTri" class="form-control" onchange="carregarPeriodo()"><option value="1">1º (jan–mar)</option><option value="2">2º (abr–jun)</option><option value="3">3º (jul–set)</option><option value="4">4º (out–dez)</option></select></div>
+        <div id="infoPerm" class="dica" style="flex:2; min-width:240px;"></div>
+    </div>
+
+    <div class="ajuda-aba no-print">
+        <div class="ah" onclick="var c=document.getElementById('ajLp');c.style.display=c.style.display==='none'?'':'none';"><span><i class="fas fa-circle-question"></i> Como funciona?</span><i class="fas fa-chevron-down"></i></div>
+        <div class="ac" id="ajLp" style="display:none;">
+            <p>No <b>Lucro Presumido</b>, o IRPJ e a CSLL são calculados por <b>trimestre</b> sobre uma parte da receita (o "percentual de presunção" de cada atividade: 8% no comércio, 32% nos serviços etc.). As receitas financeiras e os ganhos de capital entram inteiros na base.</p>
+            <ul>
+                <li><b>IRPJ:</b> 15% da base, mais <b>adicional de 10%</b> sobre o que passar de R$ 60.000 no trimestre. DARF código <b>2089</b>.</li>
+                <li><b>CSLL:</b> 9% da base. DARF código <b>2372</b>.</li>
+                <li><b>LC 224/2025:</b> sobre a receita que passar de <b>R$ 1.250.000 no trimestre</b>, os percentuais sobem 10% (8% vira 8,8%; 32% vira 35,2%). No IRPJ vale desde o 1º trimestre de 2026; na CSLL, desde o 2º trimestre de 2026.</li>
+                <li><b>Vencimento:</b> último dia útil do mês seguinte ao trimestre. Pode pagar em até <b>3 quotas</b> (mínimo de R$ 1.000 cada); a 2ª e a 3ª têm juros (Selic + 1%).</li>
+                <li><b>PIS/Cofins cumulativos:</b> 0,65% e 3% da receita do mês (códigos 8109 e 2172), vencendo no dia 25 do mês seguinte. <b>Deixam de existir em 2027</b>, quando entra a CBS.</li>
+            </ul>
+            <p>O cálculo é de apoio e deve ser conferido pela contabilidade antes do pagamento.</p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-coins" style="color:var(--primary);"></i> Receitas do trimestre por atividade</span>
+            <span class="acoes no-print"><button class="btn-acao cinza" type="button" onclick="refazerPelasNotas()"><i class="fas fa-rotate"></i> Refazer pelas notas</button>
+            <button class="btn-acao cinza" type="button" onclick="addLinha()"><i class="fas fa-plus"></i> Adicionar atividade</button></span></div>
+        <div class="table-wrap"><table class="tabela"><thead><tr><th>Atividade (percentual de presunção)</th><th class="num">IRPJ</th><th class="num">CSLL</th><th class="num">Receita do trimestre (R$)</th><th class="no-print"></th></tr></thead><tbody id="tbRec"></tbody></table></div>
+        <div class="form-grid" style="margin-top:14px;">
+            <div><label for="lpDemais">Receitas financeiras, ganhos de capital e outras (R$)</label><input id="lpDemais" class="form-control" inputmode="decimal" placeholder="0,00"></div>
+            <div><label for="lpIrrf">IRRF retido por clientes no trimestre (R$)</label><input id="lpIrrf" class="form-control" inputmode="decimal" placeholder="0,00"></div>
+            <div><label for="lpCsllRet">CSLL retida por clientes no trimestre (R$)</label><input id="lpCsllRet" class="form-control" inputmode="decimal" placeholder="0,00"></div>
+            <div><button class="btn-acao" type="button" onclick="calcular()" style="width:100%;"><i class="fas fa-calculator"></i> Calcular</button></div>
+        </div>
+        <div id="origem" class="dica"></div>
+    </div>
+
+    <div class="panel" id="boxRes" style="display:none;">
+        <div class="panel-title"><span class="t"><i class="fas fa-receipt" style="color:var(--primary);"></i> IRPJ e CSLL do trimestre</span>
+            <span class="acoes no-print"><button class="btn-acao sucesso" type="button" id="btnSalvar" onclick="salvar()"><i class="fas fa-floppy-disk"></i> Salvar apuração</button>
+            <button class="btn-acao cinza" type="button" onclick="imprimir()"><i class="fas fa-print"></i> Imprimir</button></span></div>
+        <div id="memoria"></div>
+    </div>
+
+    <div class="panel" id="boxPis" style="display:none;">
+        <div class="panel-title"><span class="t"><i class="fas fa-percent" style="color:var(--primary);"></i> PIS e Cofins cumulativos (mês a mês)</span></div>
+        <div class="table-wrap"><table class="tabela"><thead><tr><th>Mês</th><th class="num">Receita bruta</th><th class="num">Exclusões (R$)</th><th class="num">ICMS destacado</th><th class="num">PIS retido</th><th class="num">Cofins retida</th><th class="num">PIS (8109)</th><th class="num">Cofins (2172)</th><th>Vencimento</th></tr></thead><tbody id="tbPis"></tbody></table></div>
+        <div class="dica">Exclusões: vendas canceladas, devoluções, descontos incondicionais, IPI e ICMS-ST. O ICMS destacado nas notas é excluído da base (STF, Tema 69).</div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-clock-rotate-left" style="color:var(--primary);"></i> Apurações salvas desta empresa</span></div>
+        <div class="table-wrap"><table class="tabela"><thead><tr><th>Período</th><th class="num">Receita</th><th class="num">IRPJ</th><th class="num">CSLL</th><th class="num">PIS</th><th class="num">Cofins</th><th>Salva por</th></tr></thead><tbody id="tbHist"></tbody></table></div>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    let U = {}, ehMaster = false, meuId = 0, empresas = [], emp = 0, podeEditar = false, notas = [], ultimo = null, pisCalc = [];
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function toast(msg, type) { type = type || 'success'; const c = document.getElementById('toastContainer'); const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x); setTimeout(function () { x.remove(); }, type === 'error' ? 8000 : 3500); }
+    function soDig(s) { return String(s || '').replace(/\D/g, ''); }
+    function fmtDoc(d) { d = soDig(d); if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'); return d; }
+    function brl(v) { return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function parseBR(s) { s = String(s == null ? '' : s).trim(); if (!s) return 0; if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? n : 0; }
+    function dataBR(d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—'; }
+    function mesBR(m) { return m ? m.slice(5, 7) + '/' + m.slice(0, 4) : ''; }
+    function nomeDe(id) { const e = empresas.find(function (x) { return x.id === id; }); return e ? e.nome : ('Empresa ' + id); }
+    function cnpjDe(id) { const e = empresas.find(function (x) { return x.id === id; }); return e ? (e.cnpj || '') : ''; }
+    function nomeEmp() { return nomeDe(emp); } function cnpjEmp() { return cnpjDe(emp); }
+    async function rpc(fn, args) { const r = await sb.rpc(fn, args); if (r.error) throw new Error(r.error.message); return r.data; }
+    function periodo() { return document.getElementById('lpAno').value + '-T' + document.getElementById('lpTri').value; }
+
+    // ---------- contexto (mesma regra das outras telas fiscais) ----------
+    async function descobrirContexto() {
+        try { U = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch (e) { U = {}; }
+        ehMaster = (U.email || '').toLowerCase().trim() === EMAIL_MASTER || (U.perfil || '').toLowerCase().includes('master');
+        let ativa = U.cliente_id ? parseInt(U.cliente_id) : 1;
+        if (ehMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) ativa = parseInt(sel); }
+        meuId = U.cliente_id_origem ? parseInt(U.cliente_id_origem) : ativa;
+        let ids = [];
+        if (ehMaster) {
+            const r = await sb.from('clientes_contratantes').select('id').order('id');
+            ids = ((r && r.data) || []).map(function (x) { return x.id; });
+            emp = ativa;
+        } else {
+            ids = [meuId];
+            const rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar, pode_contabilizar').eq('contador_cliente_id', meuId);
+            ((rv && rv.data) || []).forEach(function (v) {
+                if (String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_contabilizar) ids.push(parseInt(v.empresa_cliente_id));
+            });
+            emp = meuId;
+        }
+        ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        const rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia, cnpj').in('id', ids);
+        const nomes = {};
+        ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = { nome: e.nome_fantasia || e.razao_social || ('Empresa ' + e.id), cnpj: e.cnpj || '' }; });
+        empresas = ids.map(function (id) { return { id: id, nome: (nomes[id] && nomes[id].nome) || ('Empresa ' + id), cnpj: (nomes[id] && nomes[id].cnpj) || '' }; });
+        if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
+        const sel = document.getElementById('selEmpresa');
+        sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + (e.id === meuId ? ' (minha empresa)' : '') + '</option>'; }).join('');
+        sel.value = String(emp);
+        if (empresas.length === 1) sel.disabled = true;
+    }
+
+
+    async function trocarEmpresa() { emp = parseInt(document.getElementById('selEmpresa').value); await carregarTudo(); }
+    async function carregarTudo() {
+        try { podeEditar = !!(await rpc('contab_pode', { p_cliente: emp })); } catch (e) { podeEditar = false; }
+        document.getElementById('infoPerm').innerHTML = podeEditar
+            ? '<i class="fas fa-circle-check" style="color:var(--success);"></i> Você pode <b>calcular e salvar</b> a apuração desta empresa. CNPJ: <b>' + esc(fmtDoc(cnpjEmp()) || 'não cadastrado') + '</b>'
+            : '<i class="fas fa-eye" style="color:var(--warning);"></i> Somente <b>consulta</b>: a apuração é feita pela contabilidade.';
+        document.getElementById('btnSalvar').style.display = podeEditar ? '' : 'none';
+        await carregarPeriodo(); await carregarHist();
+    }
+    function opcoesAtiv(sel) { return ERPPresumido.ATIVIDADES.map(function (a) { return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.nome) + '</option>'; }).join(''); }
+    function addLinha(ativ, valor) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td><select class="form-control lp-ativ" onchange="pctLinha(this)">' + opcoesAtiv(ativ || 'servicos') + '</select></td><td class="num lp-pi"></td><td class="num lp-pc"></td>' +
+            '<td class="num"><input class="form-control lp-val" style="text-align:right; max-width:200px; margin-left:auto;" inputmode="decimal" value="' + (valor ? brl(valor) : '') + '"></td>' +
+            '<td class="no-print"><button class="btn-acao btn-mini cinza" type="button" onclick="this.closest(\'tr\').remove()"><i class="fas fa-trash"></i></button></td>';
+        document.getElementById('tbRec').appendChild(tr); pctLinha(tr.querySelector('select'));
+    }
+    function pctLinha(sel) { const a = ERPPresumido.ATIVIDADES.find(function (x) { return x.id === sel.value; }); const tr = sel.closest('tr'); tr.querySelector('.lp-pi').textContent = brl(a.irpj).replace(/,00$/, '') + '%'; tr.querySelector('.lp-pc').textContent = brl(a.csll).replace(/,00$/, '') + '%'; }
+    async function carregarNotas() {
+        const ano = document.getElementById('lpAno').value, tri = Number(document.getElementById('lpTri').value);
+        const meses = ERPPresumido.mesesDoTrimestre(Number(ano), tri);
+        const r = await sb.from('fiscal_notas').select('competencia,direcao,situacao,valor_total,valor_produtos,valor_servicos,valor_icms').eq('cliente_id', emp).in('competencia', meses).limit(20000);
+        notas = ((r && r.data) || []).filter(function (n) { return n.direcao === 'saida' && n.situacao !== 'cancelada'; });
+        return meses;
+    }
+    function porMes(meses) {
+        const m = {}; meses.forEach(function (x) { m[x] = { merc: 0, serv: 0, icms: 0, qtd: 0 }; });
+        notas.forEach(function (n) { const x = m[n.competencia]; if (!x) return; const serv = Number(n.valor_servicos || 0), prod = Number(n.valor_produtos || 0); if (!serv && !prod) { x.serv += Number(n.valor_total || 0); } else { x.serv += serv; x.merc += prod; } x.icms += Number(n.valor_icms || 0); x.qtd++; });
+        return m;
+    }
+    async function refazerPelasNotas() {
+        const meses = await carregarNotas(); const m = porMes(meses);
+        let merc = 0, serv = 0, qtd = 0; meses.forEach(function (k) { merc += m[k].merc; serv += m[k].serv; qtd += m[k].qtd; });
+        document.getElementById('tbRec').innerHTML = '';
+        if (merc > 0) addLinha('comercio', merc);
+        if (serv > 0) addLinha('servicos', serv);
+        if (!merc && !serv) addLinha('servicos', 0);
+        document.getElementById('origem').textContent = qtd + ' nota(s) de saída do trimestre (Notas Fiscais XML). Confira a atividade de cada linha: os percentuais dependem do que a empresa faz.';
+        montarPis(meses, m);
+    }
+    function montarPis(meses, m) {
+        const ano = Number(document.getElementById('lpAno').value);
+        document.getElementById('boxPis').style.display = ano <= 2026 ? '' : 'none';
+        document.getElementById('tbPis').innerHTML = meses.map(function (k) {
+            const x = m[k] || { merc: 0, serv: 0, icms: 0 };
+            return '<tr data-mes="' + k + '"><td><b>' + mesBR(k) + '</b></td><td class="num"><input class="form-control pc-rec" style="text-align:right;" value="' + brl(x.merc + x.serv) + '"></td><td class="num"><input class="form-control pc-exc" style="text-align:right;" value="0,00"></td><td class="num"><input class="form-control pc-icms" style="text-align:right;" value="' + brl(x.icms) + '"></td><td class="num"><input class="form-control pc-pr" style="text-align:right;" value="0,00"></td><td class="num"><input class="form-control pc-cr" style="text-align:right;" value="0,00"></td><td class="num pc-pis">—</td><td class="num pc-cof">—</td><td class="pc-venc">—</td></tr>';
+        }).join('');
+    }
+    async function carregarPeriodo() {
+        document.getElementById('boxRes').style.display = 'none'; ultimo = null;
+        const r = await sb.from('lucro_presumido_apuracoes').select('*').eq('cliente_id', emp).eq('periodo', periodo()).maybeSingle();
+        if (r && r.data && r.data.detalhe && r.data.detalhe.entrada) {
+            const e = r.data.detalhe.entrada; document.getElementById('tbRec').innerHTML = '';
+            (e.receitas || []).forEach(function (x) { addLinha(x.atividade, x.valor); });
+            document.getElementById('lpDemais').value = e.demaisReceitas ? brl(e.demaisReceitas) : '';
+            document.getElementById('lpIrrf').value = e.irrfRetido ? brl(e.irrfRetido) : '';
+            document.getElementById('lpCsllRet').value = e.csllRetida ? brl(e.csllRetida) : '';
+            const meses = await carregarNotas(); montarPis(meses, porMes(meses));
+            (r.data.detalhe.pis || []).forEach(function (p) { const tr = document.querySelector('#tbPis tr[data-mes="' + p.competencia + '"]'); if (!tr || !p.entrada) return; tr.querySelector('.pc-rec').value = brl(p.entrada.receitaBruta); tr.querySelector('.pc-exc').value = brl(p.entrada.exclusoes); tr.querySelector('.pc-icms').value = brl(p.entrada.icmsDestacado); tr.querySelector('.pc-pr').value = brl(p.entrada.pisRetido); tr.querySelector('.pc-cr').value = brl(p.entrada.cofinsRetida); });
+            document.getElementById('origem').textContent = 'Apuração salva em ' + new Date(r.data.atualizado_em || r.data.criado_em).toLocaleString('pt-BR') + '. Altere o que precisar e calcule de novo.';
+            calcular();
+        } else { await refazerPelasNotas(); }
+    }
+    function entrada() {
+        const receitas = Array.from(document.querySelectorAll('#tbRec tr')).map(function (tr) { return { atividade: tr.querySelector('.lp-ativ').value, valor: parseBR(tr.querySelector('.lp-val').value) }; }).filter(function (x) { return x.valor > 0; });
+        return { ano: Number(document.getElementById('lpAno').value), trimestre: Number(document.getElementById('lpTri').value), receitas: receitas,
+                 demaisReceitas: parseBR(document.getElementById('lpDemais').value), irrfRetido: parseBR(document.getElementById('lpIrrf').value), csllRetida: parseBR(document.getElementById('lpCsllRet').value) };
+    }
+    function calcular() {
+        let r; try { r = ERPPresumido.irpjCsll(entrada()); } catch (e) { toast(e.message, 'error'); return; }
+        ultimo = r;
+        let h = '<div class="table-wrap"><table class="tabela"><thead><tr><th>Atividade</th><th class="num">Receita</th><th class="num">Acima de R$ 1,25 mi</th><th class="num">Base IRPJ</th><th class="num">Base CSLL</th></tr></thead><tbody>';
+        r.linhas.forEach(function (l) { h += '<tr><td>' + esc(l.nome) + '<span class="sub">IRPJ ' + brl(l.pIrpj) + '% · CSLL ' + brl(l.pCsll) + '%</span></td><td class="num">' + brl(l.receita) + '</td><td class="num">' + (l.excedenteLC224 ? brl(l.excedenteLC224) : '—') + '</td><td class="num">' + brl(l.baseIrpj) + '</td><td class="num">' + brl(l.baseCsll) + '</td></tr>'; });
+        if (r.demaisReceitas) h += '<tr><td>Receitas financeiras, ganhos de capital e outras (100%)</td><td class="num">' + brl(r.demaisReceitas) + '</td><td class="num">—</td><td class="num">' + brl(r.demaisReceitas) + '</td><td class="num">' + brl(r.demaisReceitas) + '</td></tr>';
+        h += '</tbody><tfoot><tr><td>Total</td><td class="num">' + brl(r.receitaTrimestre) + '</td><td class="num">' + brl(r.excedenteLC224) + '</td><td class="num">' + brl(r.baseIrpj) + '</td><td class="num">' + brl(r.baseCsll) + '</td></tr></tfoot></table></div>';
+        h += '<div class="form-grid" style="margin-top:14px; grid-template-columns:repeat(2,1fr);">';
+        h += '<div class="aviso azul" style="display:block;"><b>IRPJ</b><br>15% da base: R$ ' + brl(r.irpjNormal) + '<br>Adicional de 10% (base acima de R$ 60.000): R$ ' + brl(r.adicionalIrpj) + '<br>(−) IRRF retido: R$ ' + brl(r.irrfRetido) + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.irpj) + '</b></div>';
+        h += '<div class="aviso azul" style="display:block;"><b>CSLL</b><br>9% da base: R$ ' + brl(r.csllDevida) + '<br>' + (r.csllComAcrescimo ? 'Com o acréscimo da LC 224/2025' : 'Sem o acréscimo da LC 224/2025 neste trimestre') + '<br>(−) CSLL retida: R$ ' + brl(r.csllRetida) + '<br><b style="font-size:16px;">A pagar: R$ ' + brl(r.csll) + '</b></div></div>';
+        h += '<div class="table-wrap" style="margin-top:14px;"><table class="tabela"><thead><tr><th>DARF</th><th>Código</th><th class="num">Valor</th><th>Vencimento (quota única)</th><th>Em quotas</th></tr></thead><tbody>';
+        r.darf.forEach(function (d) { h += '<tr><td><b>' + d.tributo + '</b></td><td>' + d.codigo + '</td><td class="num">' + brl(d.valor) + '</td><td>' + dataBR(d.vencimento) + '</td><td class="sub" style="display:table-cell;">' + d.quotas.map(function (q) { return q.n + 'ª: R$ ' + brl(q.valor) + ' até ' + dataBR(q.vencimento) + (q.juros ? ' + juros' : ''); }).join('<br>') + '</td></tr>'; });
+        h += '</tbody></table></div>';
+        if (r.excedenteLC224 > 0) h += '<div class="aviso amarelo" style="margin-top:12px;"><i class="fas fa-triangle-exclamation"></i><span>A receita do trimestre passou de R$ 1.250.000: o excedente teve os percentuais acrescidos em 10% (LC 224/2025). Se a receita do ano terminar abaixo de R$ 5 milhões, confira com a contabilidade o ajuste nos períodos seguintes.</span></div>';
+        document.getElementById('memoria').innerHTML = h; document.getElementById('boxRes').style.display = '';
+        // PIS/Cofins de cada mês
+        pisCalc = [];
+        Array.from(document.querySelectorAll('#tbPis tr')).forEach(function (tr) {
+            const e = { competencia: tr.dataset.mes, receitaBruta: parseBR(tr.querySelector('.pc-rec').value), exclusoes: parseBR(tr.querySelector('.pc-exc').value), icmsDestacado: parseBR(tr.querySelector('.pc-icms').value), pisRetido: parseBR(tr.querySelector('.pc-pr').value), cofinsRetida: parseBR(tr.querySelector('.pc-cr').value) };
+            const p = ERPPresumido.pisCofins(e); p.entrada = e; pisCalc.push(p);
+            tr.querySelector('.pc-pis').textContent = p.extinto ? '—' : brl(p.pis); tr.querySelector('.pc-cof').textContent = p.extinto ? '—' : brl(p.cofins); tr.querySelector('.pc-venc').textContent = p.extinto ? 'extinto' : dataBR(p.darf[0].vencimento);
+        });
+    }
+    async function salvar() {
+        if (!ultimo) { toast('Calcule primeiro.', 'info'); return; }
+        if (!podeEditar) { toast('Somente a contabilidade salva a apuração.', 'error'); return; }
+        const totPis = pisCalc.reduce(function (s, p) { return s + (p.pis || 0); }, 0), totCof = pisCalc.reduce(function (s, p) { return s + (p.cofins || 0); }, 0);
+        const linha = { cliente_id: emp, periodo: periodo(), receita: ultimo.receitaTrimestre, irpj: ultimo.irpj, csll: ultimo.csll, pis: Math.round(totPis * 100) / 100, cofins: Math.round(totCof * 100) / 100,
+            detalhe: { entrada: entrada(), resultado: ultimo, pis: pisCalc }, atualizado_por: (U.email || ''), atualizado_em: new Date().toISOString() };
+        const r = await sb.from('lucro_presumido_apuracoes').upsert(linha, { onConflict: 'cliente_id,periodo' });
+        if (r.error) { toast('Não foi possível salvar: ' + r.error.message, 'error'); return; }
+        toast('Apuração salva.'); await carregarHist();
+    }
+    async function carregarHist() {
+        const r = await sb.from('lucro_presumido_apuracoes').select('periodo,receita,irpj,csll,pis,cofins,atualizado_por,atualizado_em').eq('cliente_id', emp).order('periodo', { ascending: false }).limit(40);
+        const l = (r && r.data) || [];
+        document.getElementById('tbHist').innerHTML = l.length ? l.map(function (x) { return '<tr><td><b>' + esc(x.periodo.replace('-T', ' · ') + 'º tri') + '</b></td><td class="num">' + brl(x.receita) + '</td><td class="num">' + brl(x.irpj) + '</td><td class="num">' + brl(x.csll) + '</td><td class="num">' + brl(x.pis) + '</td><td class="num">' + brl(x.cofins) + '</td><td class="sub" style="display:table-cell;">' + esc(x.atualizado_por || '') + '</td></tr>'; }).join('')
+            : '<tr><td colspan="7" style="text-align:center; color:var(--text-light); padding:22px;">Nenhuma apuração salva.</td></tr>';
+    }
+    function imprimir() {
+        if (!ultimo) { toast('Calcule primeiro.', 'info'); return; }
+        const linhas = ultimo.linhas.map(function (l) { return { c: [l.nome + ' (IRPJ ' + brl(l.pIrpj) + '% · CSLL ' + brl(l.pCsll) + '%)', brl(l.receita), l.excedenteLC224 ? brl(l.excedenteLC224) : '—', brl(l.baseIrpj), brl(l.baseCsll)] }; });
+        if (ultimo.demaisReceitas) linhas.push({ c: ['Receitas financeiras, ganhos de capital e outras', brl(ultimo.demaisReceitas), '—', brl(ultimo.demaisReceitas), brl(ultimo.demaisReceitas)] });
+        ultimo.darf.forEach(function (d) { linhas.push({ c: ['DARF ' + d.tributo + ' (código ' + d.codigo + '), vencimento ' + dataBR(d.vencimento), '', '', '', 'R$ ' + brl(d.valor)] }); });
+        pisCalc.filter(function (p) { return !p.extinto; }).forEach(function (p) { linhas.push({ c: ['PIS/Cofins ' + mesBR(p.competencia) + ' (8109 / 2172), vencimento ' + dataBR(p.darf[0].vencimento), brl(p.base), '', 'PIS ' + brl(p.pis), 'Cofins ' + brl(p.cofins)] }); });
+        ERPPrint.imprimir({ titulo: 'Apuração do Lucro Presumido', subtitulo: ultimo.trimestre + 'º trimestre de ' + ultimo.ano + ' — IRPJ ' + 'R$ ' + brl(ultimo.irpj) + ' · CSLL R$ ' + brl(ultimo.csll), codigo: 'FIS-PRESUMIDO', orientacao: 'landscape', empresa: nomeEmp(), cnpj: cnpjEmp(),
+            colunas: [{ t: 'Atividade / guia', w: 4 }, { t: 'Receita', w: 1.4 }, { t: 'Acima de R$ 1,25 mi', w: 1.4 }, { t: 'Base IRPJ', w: 1.4 }, { t: 'Base CSLL', w: 1.4 }],
+            linhas: linhas, observacao: 'Lei 9.249/1995, arts. 15 e 20; Lei 9.430/1996; LC 224/2025 e IN RFB 2.305/2025. Cálculo de apoio, conferido pela contabilidade.', assinaturas: ['Contador responsável'] });
+    }
+    async function iniciar() {
+        const anoAtual = new Date().getFullYear(), sa = document.getElementById('lpAno');
+        for (let a = anoAtual + 1; a >= anoAtual - 5; a--) sa.innerHTML += '<option value="' + a + '"' + (a === anoAtual ? ' selected' : '') + '>' + a + '</option>';
+        const m = new Date().getMonth(); document.getElementById('lpTri').value = String(Math.max(1, Math.ceil(m / 3) || 4));
+        try { await descobrirContexto(); await carregarTudo(); } catch (err) { toast('Erro ao iniciar: ' + (err.message || err), 'error'); }
+    }
+    window.onload = iniciar;
+</script>
+</body>
+</html>
