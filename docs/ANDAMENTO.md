@@ -49,3 +49,9 @@ O Sacramento ERP deve permitir que uma contabilidade (como a da Flavia, com 25 a
 - Nova tela **Apuração do Lucro Presumido** (`fiscal_presumido.html`, motor `erp-presumido.js`, 6 testes em `tests/presumido`): IRPJ/CSLL trimestral por atividade (Lei 9.249/95), acréscimo de 10% da LC 224/2025 acima de R$ 1,25 mi no trimestre (rateado por atividade; CSLL a partir do 2º tri/2026), adicional de IRPJ acima de R$ 60 mil, retenções, DARFs 2089/2372 com quotas; PIS/Cofins cumulativos mensais (8109/2172) até 12/2026.
 - Tabela `lucro_presumido_apuracoes` aplicada na homologação e na produção (PR #98). Tela conferida em produção.
 - Pendente: vídeo-aula da tela; próximo passo da Frente 2 é o Lucro Real.
+
+## 11/12/2026 — Retenções federais na NFS-e (produção, PR #103)
+- fiscal_nfse_emissao.html + api/_nfse_nacional.js: quadro "Retenções federais" (IR 1,5%/1%, PIS 0,65%, Cofins 3%, CSLL 1%, INSS 11%), grupo tribFed da DPS conforme NT 007 (vRetCSLL = soma PIS+Cofins+CSLL; tpRetPisCofins 0 e 3–9), PIS/Cofins próprio pelo regime (Presumido 0,65/3; Real 1,65/7,6), bloqueio para Simples e tomador PF, dispensa até R$ 10, prévia com valor líquido, DANFSe com as retenções, modelos guardam as retenções, artigo de ajuda.
+- XML conferido contra o XSD oficial da produção restrita. Conferido em produção (só prévia, nada emitido): Simples com INSS retido OK; IR bloqueado no Simples OK.
+- A prévia da Vercel não tem as variáveis do servidor (SUPABASE_URL): telas abrem, mas as funções /api não rodam lá.
+- Pendente: regravar a vídeo-aula fis_nfse_emissao.mp4 com o quadro novo; emitir uma nota de teste com retenções quando houver empresa do Presumido/Real com certificado.
