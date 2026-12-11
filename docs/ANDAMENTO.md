@@ -21,6 +21,11 @@ O Sacramento ERP deve permitir que uma contabilidade (como a da Flavia, com 25 a
 - Monitor da Receita (receita_monitor.html, api/receita.js): Caixa Postal (lista sem ciência; abrir dá ciência, com confirmação) e Situação Fiscal (PDF).
 - Funções na Vercel: 11 de 12 do plano gratuito (atenção ao criar outra).
 
+## Segurança (10/12/2026, noite)
+- Revisão do banco: todas as tabelas com RLS; funções protegidas conferem quem chama (Master exige 2º fator).
+- Pacote docs/sql/2026-12-10-seguranca-escrita-contabil.sql: apuracoes_impostos, lancamentos_contabeis e configuracoes_fiscais só gravam com contab_pode (antes a própria empresa gravava direto no banco); esocial_envios, pro_labore e assinaturas_documentos só para logados; funções de gatilho fora da API. Aplicado e testado na homologação.
+- Aviso "senha vazada" do Supabase: recurso só do plano pago; fica como está.
+
 ## Para ligar o PGDAS-D de verdade
 1. Contratar o Integra Contador na Loja Serpro com um e-CNPJ (o Serpro não aceita e-CPF; serve o da SCEII, só como conta de cobrança).
 2. Cadastrar as credenciais em Integração com a Receita e testar.
