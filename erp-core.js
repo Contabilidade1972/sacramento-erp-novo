@@ -223,6 +223,13 @@
         return c;
     }
     function salvarCtx(c) { try { if (c) localStorage.setItem('contadorCtx', JSON.stringify(c)); else localStorage.removeItem('contadorCtx'); } catch (e) {} }
+    // Emissão de NFS-e: a contabilidade emite pelo cliente aberto quando ele concedeu "Emitir notas fiscais" e "Usar certificado digital"
+    function nfseLiberadaConsulta() {
+        if (arquivoAtualCore !== 'fiscal_nfse_emissao.html') return false;
+        var c = ctxContador(), u = usuario(); if (!c || !u) return false;
+        var v = (c.vinculadas || []).filter(function (x) { return parseInt(x.id) === parseInt(u.cliente_id); })[0];
+        return !!(v && v.nf && v.cert);
+    }
     function emConsulta() {
         if (ehMasterCore()) return false;
         var c = ctxContador(), u = usuario();
@@ -287,7 +294,7 @@
         var c = ctxContador(), u = usuario();
         var nomeEmp = (c.nomes && c.nomes[u.cliente_id]) || ('Empresa ' + u.cliente_id);
         var h = '<div id="faixaConsultaCore" class="no-print"><span><i class="fas fa-eye"></i> <b>MODO CONSULTA</b> — você está vendo <b>' + escC(nomeEmp) +
-                '</b> como <b>' + escC(c.origemNome || 'Contabilidade') + '</b>. ' + (arquivoAtualCore === 'contabilidade.html' ? 'Nas demais telas é somente leitura; aqui, na Escrituração, a contabilidade lança conforme a permissão do vínculo.' : 'Somente leitura: ver, salvar PDF e imprimir.') + ' Os acessos ficam registrados.</span>' +
+                '</b> como <b>' + escC(c.origemNome || 'Contabilidade') + '</b>. ' + (arquivoAtualCore === 'contabilidade.html' ? 'Nas demais telas é somente leitura; aqui, na Escrituração, a contabilidade lança conforme a permissão do vínculo.' : (nfseLiberadaConsulta() ? 'Nas demais telas é somente leitura; aqui a contabilidade emite a nota pelo cliente, com o certificado dele (permissões concedidas).' : 'Somente leitura: ver, salvar PDF e imprimir.')) + ' Os acessos ficam registrados.</span>' +
                 '<button type="button" onclick="voltarMinhaEmpresaCore()"><i class="fas fa-undo"></i> Voltar para minha empresa</button></div>';
         var header = document.querySelector('.site-header');
         if (header) header.insertAdjacentHTML('afterend', h); else document.body.insertAdjacentHTML('afterbegin', h);
@@ -318,7 +325,7 @@
         var LIVRES = /(imprimir|print|pdf|csv|excel|exportar|filtrar|buscar|pesquisar|voltar|fechar|cancelar|limpar|aplicar|visualizar|detalhe|consultar)/i;
         var MSG = 'Modo consulta: a contabilidade só visualiza, salva PDF e imprime. Para lançar ou alterar, volte para a sua empresa.';
         document.addEventListener('click', function (e) {
-            if (!emConsulta()) return;
+            if (!emConsulta() || nfseLiberadaConsulta()) return;
             var el = e.target && e.target.closest ? e.target.closest('button, a, input[type="submit"], input[type="button"], [onclick]') : null;
             if (!el || el.closest('#faixaConsultaCore, .site-header, .search-global-box, #modalAlterarSenhaCore')) return;
             var visivel = (el.innerText || el.value || '').trim();
@@ -327,7 +334,7 @@
             if (VERBOS.test(texto)) { e.preventDefault(); e.stopImmediatePropagation(); avisoCore(MSG); }
         }, true);
         document.addEventListener('submit', function (e) {
-            if (!emConsulta()) return;
+            if (!emConsulta() || nfseLiberadaConsulta()) return;
             if (e.target && e.target.closest && e.target.closest('#faixaConsultaCore, #modalAlterarSenhaCore')) return;
             e.preventDefault(); e.stopImmediatePropagation(); avisoCore(MSG);
         }, true);
