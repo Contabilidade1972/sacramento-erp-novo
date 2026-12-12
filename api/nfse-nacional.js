@@ -1,6 +1,7 @@
 // POST /api/nfse-nacional  { acao: 'emitir' | 'consultar' | 'listar', cliente_id, certificado_id, senha, nota:{...} }
 // Emite NFS-e pelo Emissor Publico Nacional (gratuito). A senha do certificado vem a cada pedido, e usada so na memoria e NUNCA guardada.
-// Producao so e liberada quando a variavel NFSE_PRODUCAO_LIBERADA = "sim" existir no servidor; fora disso tudo vai para o ambiente de TESTES do governo.
+// Producao (nota com valor fiscal) exige DUAS chaves: a variavel NFSE_PRODUCAO_LIBERADA = "sim" no servidor
+// E o campo "Ambiente de Emissao" = Producao nos Parametros Fiscais da empresa. Fora disso, vai para o ambiente de TESTES do governo.
 const https = require('https');
 const B = require('./_banco');
 const N = require('./_nfse_nacional');
@@ -19,6 +20,14 @@ const soDig = function (s) { return String(s == null ? '' : s).replace(/\D/g, ''
 const msg = function (e) { return String((e && e.message) || e || 'Erro').replace(/[A-Za-z0-9+\/=_-]{40,}/g, '***').slice(0, 300); };
 
 function ambienteAtual() { return process.env.NFSE_PRODUCAO_LIBERADA === 'sim' ? 'producao' : 'homologacao'; }
+async function ambienteDaEmpresa(cid) {
+  if (ambienteAtual() !== 'producao') return 'homologacao';
+  try {
+    const r = await B.sbFetch('/rest/v1/configuracoes_fiscais?cliente_id=eq.' + cid + '&order=id.desc&limit=1&select=ambiente_emissao', { service: true });
+    const v = String((Array.isArray(r) && r[0] && r[0].ambiente_emissao) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return v.indexOf('produc') === 0 ? 'producao' : 'homologacao';
+  } catch (e) { return 'homologacao'; }
+}
 
 async function baixarCofre(path) {
   const base = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -64,7 +73,7 @@ module.exports = async function (req, res) {
     let pode = daEmpresa;
     if (!pode) { try { pode = (await B.sbFetch('/rest/v1/rpc/nfse_pode_emitir', { method: 'POST', token: token, body: { p_cliente: cid } })) === true; } catch (e) { pode = false; } }
     if (!pode) return resp(res, 403, { ok: false, erro: 'Sem permissão para emitir NFS-e desta empresa. O administrador da empresa emite, ou a contabilidade com as permissões "Emitir nota fiscal" e "Usar certificado digital".' });
-    const amb = ambienteAtual();
+    const amb = await ambienteDaEmpresa(cid);
 
     if (acao === 'listar') {
       const rows = await B.sbFetch('/rest/v1/nfse_nacional_emitidas?cliente_id=eq.' + cid + '&order=criado_em.desc&limit=100&select=id,ambiente,serie,numero,status,chave_acesso,tomador_nome,tomador_doc,valor,descricao,mensagem,criado_em,criado_por,emitido_por', { service: true });
@@ -149,13 +158,15 @@ module.exports = async function (req, res) {
       const nota = Array.isArray(nr) ? nr[0] : null;
       if (!nota) return resp(res, 404, { ok: false, erro: 'Nota não encontrada nesta empresa.' });
       if (nota.status !== 'autorizada' || !nota.chave_acesso) return resp(res, 400, { ok: false, erro: 'Só dá para cancelar nota autorizada.' });
-      if (nota.ambiente !== amb) return resp(res, 400, { ok: false, erro: 'Essa nota é de outro ambiente (' + nota.ambiente + ').' });
+      // cancela no ambiente em que a nota foi emitida (nota de teste continua cancelável depois de a empresa ir para produção)
+      const ambNota = nota.ambiente === 'producao' ? 'producao' : 'homologacao';
+      if (ambNota === 'producao' && ambienteAtual() !== 'producao') return resp(res, 400, { ok: false, erro: 'A emissão em produção está desligada no servidor.' });
       let rc;
-      try { rc = await N.cancelar(amb, { cnpjAutor: soDig(emp.cnpj), chave: nota.chave_acesso, codMotivo: limpa(b.cod_motivo) || '9', motivo: limpa(b.motivo), data: new Date() }, cred); }
+      try { rc = await N.cancelar(ambNota, { cnpjAutor: soDig(emp.cnpj), chave: nota.chave_acesso, codMotivo: limpa(b.cod_motivo) || '9', motivo: limpa(b.motivo), data: new Date() }, cred); }
       catch (e) { return resp(res, 400, { ok: false, erro: msg(e) }); }
       if (rc.ok) {
         try { await B.sbFetch('/rest/v1/nfse_nacional_emitidas?id=eq.' + notaId, { method: 'PATCH', service: true, prefer: 'return=minimal', body: { status: 'cancelada', mensagem: ('Cancelada: ' + limpa(b.motivo)).slice(0, 1000), retorno: String(rc.bruto || '').slice(0, 4000) } }); } catch (e) {}
-        return resp(res, 200, { ok: true, ambiente: amb, numero: nota.numero });
+        return resp(res, 200, { ok: true, ambiente: ambNota, numero: nota.numero });
       }
       return resp(res, 422, { ok: false, erro: 'O Emissor Nacional não aceitou o cancelamento: ' + String(rc.mensagem || ('código ' + rc.status)).slice(0, 300) });
     }
