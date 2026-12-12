@@ -249,6 +249,16 @@ module.exports = async function (req, res) {
     const id = linha && linha[0] ? linha[0].id : null;
     let r;
     try { r = await N.emitir(d, cred); } catch (e) { r = { ok: false, mensagem: msg(e) }; }
+    // E0120: o município não tem a inscrição municipal no cadastro nacional (CNC) -> a DPS não pode levar a IM.
+    // A DPS recusada não é registrada, então reenvia o mesmo número uma vez, sem a IM.
+    const codigos = function (x) { return (Array.isArray(x && x.erros) ? x.erros : []).map(function (e) { return String(e.Codigo || e.codigo || ''); }); };
+    if (!r.ok && codigos(r).indexOf('E0120') > -1 && d.prestador && d.prestador.inscricaoMunicipal) {
+      d.prestador.inscricaoMunicipal = '';
+      try { r = await N.emitir(d, cred); } catch (e) { r = { ok: false, mensagem: msg(e) }; }
+    }
+    if (!r.ok && Array.isArray(r.erros) && r.erros.length) {
+      r.mensagem = r.erros.map(function (e) { return (e.Codigo || e.codigo || '') + ' — ' + (e.Descricao || e.descricao || ''); }).join(' | ');
+    }
     const upd = r.ok ? { status: 'autorizada', chave_acesso: r.chaveAcesso, xml_nfse: r.nfseXml, id_dps: r.idDps, mensagem: null }
       : { status: 'recusada', id_dps: r.idDps || null, mensagem: String(r.mensagem || 'Recusada.').slice(0, 1000), retorno: r.erros ? JSON.stringify(r.erros).slice(0, 4000) : null };
     if (id) { try { await B.sbFetch('/rest/v1/nfse_nacional_emitidas?id=eq.' + id, { method: 'PATCH', service: true, prefer: 'return=minimal', body: upd }); } catch (e) {} }
