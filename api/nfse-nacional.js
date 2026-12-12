@@ -23,7 +23,7 @@ function ambienteAtual() { return process.env.NFSE_PRODUCAO_LIBERADA === 'sim' ?
 async function ambienteDaEmpresa(cid) {
   if (ambienteAtual() !== 'producao') return 'homologacao';
   try {
-    const r = await B.sbFetch('/rest/v1/configuracoes_fiscais?cliente_id=eq.' + cid + '&order=id.desc&limit=1&select=ambiente_emissao', { service: true });
+    const r = await B.sbFetch('/rest/v1/clientes_contratantes?id=eq.' + cid + '&select=ambiente_emissao', { service: true });
     const v = String((Array.isArray(r) && r[0] && r[0].ambiente_emissao) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     return v.indexOf('produc') === 0 ? 'producao' : 'homologacao';
   } catch (e) { return 'homologacao'; }
