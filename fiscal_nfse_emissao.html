@@ -195,6 +195,7 @@
             <div><label>Complemento</label><input id="t_comp" class="form-control" maxlength="60"></div>
             <div><label>Bairro</label><input id="t_bairro" class="form-control" maxlength="60"></div>
         </div>
+        <div id="dicaTomador" class="nfse-info" style="margin-top:-4px;"></div>
 
         <div style="font-size:12px; font-weight:800; color:var(--secondary); margin:4px 0 10px;">2. O serviço</div>
         <div style="margin-bottom:12px;">
@@ -501,35 +502,72 @@ async function imprimirNota(id){
     } catch(e) { try { w.document.body.innerHTML = '<p style="font-family:Arial;padding:20px;color:#b91c1c;">' + esc(e.message) + '</p>'; } catch(x){} }
 }
 // Preenche o tomador: primeiro pelo cadastro de Clientes e Fornecedores, depois pela Receita Federal (CNPJ)
+var TOMADOR_DOC = '', TOMADOR_CEP = '';
+var CAMPOS_TOMADOR = ['t_nome','t_email','t_cep','t_logr','t_num','t_comp','t_bairro'];
+function dicaTomador(txt, cor){ var el = document.getElementById('dicaTomador'); if (el) { el.style.color = cor || 'var(--text-light)'; el.innerHTML = txt || ''; } }
+// Busca o tomador: 1) cadastro de clientes/fornecedores da empresa que emite (CPF ou CNPJ);
+// 2) notas já emitidas por aqui (nome); 3) CNPJ: dados públicos da Receita Federal (BrasilAPI).
+// CPF não tem consulta pública na Receita (sigilo fiscal e LGPD): fora do cadastro, preenche-se à mão.
 async function buscarTomador(){
     var doc = (document.getElementById('t_doc').value || '').replace(/\D/g, '');
-    if (doc.length !== 11 && doc.length !== 14) return;
-    var pv = function(id, v){ if (v && !document.getElementById(id).value) document.getElementById(id).value = v; };
+    if (doc.length !== 11 && doc.length !== 14) { if (doc) dicaTomador('<i class="fas fa-triangle-exclamation"></i> CPF tem 11 números e CNPJ tem 14.', '#b91c1c'); return; }
+    if (doc === TOMADOR_DOC) return;
+    // trocou o documento: limpa os dados do tomador anterior antes de preencher
+    if (TOMADOR_DOC) CAMPOS_TOMADOR.forEach(function(id){ document.getElementById(id).value = ''; });
+    TOMADOR_DOC = doc; TOMADOR_CEP = '';
+    document.getElementById('t_doc').value = doc.length === 14 ? doc.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : doc.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+    var pv = function(id, v){ if (v != null && String(v).trim() && !document.getElementById(id).value) document.getElementById(id).value = String(v).trim(); };
+    dicaTomador('<i class="fas fa-spinner fa-spin"></i> Procurando o tomador...');
     try {
         var r = await sb.from('parceiros').select('*').eq('cliente_id', nfseCid());
         var p = (r.data || []).find(function(x){ return String(x.cnpj_cpf || '').replace(/\D/g, '') === doc; });
-        if (p) { pv('t_nome', p.razao_social || p.nome); pv('t_email', p.email); pv('t_cep', p.cep); pv('t_logr', p.logradouro || p.endereco); pv('t_num', p.numero); pv('t_comp', p.complemento); pv('t_bairro', p.bairro); toast('Tomador encontrado no cadastro.'); return; }
+        if (p) {
+            pv('t_nome', p.razao_social || p.nome); pv('t_email', p.email); pv('t_cep', p.cep); pv('t_logr', p.logradouro || p.endereco); pv('t_num', p.numero); pv('t_comp', p.complemento); pv('t_bairro', p.bairro);
+            TOMADOR_CEP = String(document.getElementById('t_cep').value || '').replace(/\D/g, '');
+            dicaTomador('<i class="fas fa-circle-check" style="color:#15803d;"></i> Encontrado no cadastro de clientes desta empresa. Confira os dados.');
+            if (doc.length === 11 || document.getElementById('t_logr').value) return;
+        }
     } catch(e) {}
-    if (doc.length !== 14) return;
+    if (doc.length === 11) {
+        var achou = false;
+        try {
+            var rn = await sb.from('nfse_nacional_emitidas').select('tomador_nome').eq('cliente_id', nfseCid()).eq('tomador_doc', doc).order('criado_em', { ascending: false }).limit(1);
+            var n = rn && rn.data && rn.data[0];
+            if (n && n.tomador_nome) { pv('t_nome', n.tomador_nome); achou = true; }
+        } catch(e) {}
+        dicaTomador(achou ? '<i class="fas fa-circle-info"></i> Nome trazido de uma nota já emitida para este CPF. Complete o endereço (digite o CEP e o resto vem sozinho).'
+            : '<i class="fas fa-circle-info"></i> Este CPF não está no cadastro de clientes desta empresa. A Receita não libera dados de CPF para consulta (sigilo fiscal), então preencha o nome; digite o CEP e o endereço vem sozinho. Para não digitar de novo, cadastre a pessoa em Clientes e Fornecedores.', '#1e3a8a');
+        return;
+    }
     try {
-        var ctl = new AbortController(); var tm = setTimeout(function(){ ctl.abort(); }, 8000);
+        var ctl = new AbortController(); var tm = setTimeout(function(){ ctl.abort(); }, 10000);
         var res = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + doc, { signal: ctl.signal }); clearTimeout(tm);
-        if (!res.ok) return;
+        if (res.status === 404) { dicaTomador('<i class="fas fa-triangle-exclamation"></i> CNPJ não encontrado na Receita Federal. Confira os números.', '#b91c1c'); return; }
+        if (!res.ok) throw new Error('consulta indisponível');
         var j = await res.json();
-        pv('t_nome', j.razao_social); pv('t_email', j.email); pv('t_cep', j.cep ? String(j.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : ''); pv('t_logr', [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' ') || j.logradouro); pv('t_num', j.numero); pv('t_comp', j.complemento); pv('t_bairro', j.bairro);
-        toast('Dados do tomador preenchidos pela Receita Federal. Confira antes de emitir.');
-    } catch(e) {}
+        pv('t_nome', j.razao_social); pv('t_email', j.email ? String(j.email).toLowerCase() : '');
+        pv('t_cep', j.cep ? String(j.cep).replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2') : '');
+        pv('t_logr', [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' ')); pv('t_num', j.numero); pv('t_comp', j.complemento); pv('t_bairro', j.bairro);
+        TOMADOR_CEP = String(document.getElementById('t_cep').value || '').replace(/\D/g, '');
+        var sit = String(j.descricao_situacao_cadastral || '').toUpperCase();
+        if (sit && sit !== 'ATIVA') dicaTomador('<i class="fas fa-triangle-exclamation"></i> Dados preenchidos pela Receita Federal, mas a situação do CNPJ é <b>' + esc(sit) + '</b>. Confirme com o cliente antes de emitir.', '#b91c1c');
+        else dicaTomador('<i class="fas fa-circle-check" style="color:#15803d;"></i> Dados preenchidos pela Receita Federal' + (j.nome_fantasia ? ' (nome fantasia: ' + esc(j.nome_fantasia) + ')' : '') + '. Confira antes de emitir.');
+    } catch(e) { dicaTomador('<i class="fas fa-triangle-exclamation"></i> A consulta à Receita não respondeu agora. Preencha à mão ou saia do campo CPF/CNPJ e volte para tentar de novo.', '#b45309'); TOMADOR_DOC = ''; }
 }
 async function buscarCepTomador(){
     var cep = (document.getElementById('t_cep').value || '').replace(/\D/g, '');
-    if (cep.length !== 8) return;
+    if (cep.length !== 8 || cep === TOMADOR_CEP) return;
+    var trocou = !!TOMADOR_CEP; TOMADOR_CEP = cep;
     try {
         var res = await fetch('https://viacep.com.br/ws/' + cep + '/json/'); if (!res.ok) return;
-        var j = await res.json(); if (j.erro) return;
-        var pv = function(id, v){ if (v && !document.getElementById(id).value) document.getElementById(id).value = v; };
-        pv('t_logr', j.logradouro); pv('t_bairro', j.bairro);
+        var j = await res.json(); if (j.erro) { dicaTomador('<i class="fas fa-triangle-exclamation"></i> CEP não encontrado. Confira os números.', '#b91c1c'); return; }
+        document.getElementById('t_cep').value = cep.replace(/^(\d{5})(\d{3})$/, '$1-$2');
+        // CEP novo: troca rua e bairro; CEP digitado pela primeira vez: só preenche o que está vazio
+        ['t_logr','t_bairro'].forEach(function(id, k){ var v = k ? j.bairro : j.logradouro; var el = document.getElementById(id); if (v && (trocou || !el.value)) el.value = v; });
+        if (j.localidade) dicaTomador('<i class="fas fa-location-dot"></i> Endereço do CEP: ' + esc([j.logradouro, j.bairro, j.localidade + '/' + j.uf].filter(Boolean).join(', ')) + '. Informe o número.');
     } catch(e) {}
 }
+document.addEventListener('input', function(e){ if (e.target && e.target.id === 't_doc' && String(e.target.value).replace(/\D/g, '') !== TOMADOR_DOC) dicaTomador(''); });
 
 async function carregarCertificados(){
     var sel = document.getElementById('selCert'), dica = document.getElementById('dicaCert');
@@ -696,7 +734,8 @@ async function trocarEmitirPara(){
     ['t_doc','t_nome','t_email','t_cep','t_logr','t_num','t_comp','t_bairro','s_cod','s_codmun','s_nbs','s_valor','s_aliq','s_desc','s_cst','s_cclass','s_cindop','senhaCert'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
     ['s_ret','s_indfinal'].forEach(function(id){ var el = document.getElementById(id); if (el) el.checked = false; });
     aplicarRetencoes({}, true);
-    ['infoServ','infoNbs'].forEach(function(id){ var el = document.getElementById(id); if (el) el.innerHTML = ''; });
+    ['infoServ','infoNbs','dicaTomador'].forEach(function(id){ var el = document.getElementById(id); if (el) el.innerHTML = ''; });
+    TOMADOR_DOC = ''; TOMADOR_CEP = '';
     document.getElementById('msgEmitir').textContent = '';
     await carregarCertificados(); await carregarSenhas(); await carregarModelos(); await carregarNotas();
 }
@@ -723,6 +762,7 @@ function usarModelo(){
     aplicarRetencoes(n.retencoes, n.piscofins_propria);
     setv('s_cst', I.CST); setv('s_cclass', I.cClassTrib); setv('s_cindop', I.cIndOp); document.getElementById('s_indfinal').checked = !!I.indFinal;
     fecharPrevia(); modeloUsado = m.id;
+    TOMADOR_DOC = String(T.documento || '').replace(/\D/g, ''); TOMADOR_CEP = String(T.cep || '').replace(/\D/g, ''); dicaTomador('');
     if (window.ERPNfseBusca) { ERPNfseBusca.infoServico(); ERPNfseBusca.infoNbs(); }
     document.getElementById('msgEmitir').style.color = '#1e3a8a'; document.getElementById('msgEmitir').textContent = 'Modelo "' + m.nome + '" carregado. Confira a descrição e o valor do mês e clique em "Ver prévia da nota".';
 }
