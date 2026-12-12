@@ -180,6 +180,7 @@
         <div class="panel-header"><span><i class="fas fa-pen-to-square" style="color:var(--success)"></i> Nova nota</span></div>
 
         <div class="import-box"><i class="fas fa-circle-info"></i> Emitem o <strong>administrador</strong> da empresa e a <strong>contabilidade</strong> que o cliente autorizou ("Emitir nota fiscal" e "Usar certificado digital", em Quem Acessou Minha Empresa). Os dados do prestador vêm dos <strong>Parâmetros Fiscais</strong> da empresa que emite, e a nota é assinada com o certificado dela.</div>
+        <div id="avisoPermNfse" class="faixa-alerta laranja" style="display:none; margin-bottom:16px;"></div>
 
         <div style="font-size:12px; font-weight:800; color:var(--secondary); margin:4px 0 10px;">1. Quem recebeu o serviço (tomador)</div>
         <div class="form-row">
@@ -197,15 +198,20 @@
 
         <div style="font-size:12px; font-weight:800; color:var(--secondary); margin:4px 0 10px;">2. O serviço</div>
         <div style="margin-bottom:12px;">
-            <label>Atalho: serviço já testado</label><select id="s_atalho" class="form-control" onchange="aplicarAtalhoServico(this.value)"><option value="">Escolher um serviço comum (opcional)</option><option value="020101|001|1.2301.99.00">Pesquisa e desenvolvimento de qualquer natureza (02.01.01 / 001) — testado e autorizado em Belo Horizonte</option></select>
-            <div style="font-size:11px; color:var(--text-light); margin-top:4px;">Belo Horizonte exige o código municipal (desdobramento) junto do código nacional. Sem ele, o Emissor Nacional recusa a nota (erro E0312).</div>
+            <label>Atalho: serviços que esta empresa já usa (opcional)</label><select id="s_atalho" class="form-control" onchange="aplicarAtalhoServico(this.value)"><option value="">Escolher um serviço frequente (opcional)</option><option value="020101|001|1.2301.99.00">Pesquisa e desenvolvimento de qualquer natureza (02.01.01 / 001) — já aceito pela Prefeitura de BH</option></select>
+            <div style="font-size:11px; color:var(--text-light); margin-top:4px;">O atalho preenche de uma vez os 3 códigos de um serviço que já foi aceito numa nota de verdade. Os serviços dos modelos salvos desta empresa também aparecem aqui. Para outro serviço, use a busca nos campos abaixo.</div>
         </div>
         <div class="form-row">
-            <div><label>Código de tributação nacional *</label><input id="s_cod" class="form-control" placeholder="Ex.: 17.01.01" maxlength="9"></div>
-            <div><label>Código municipal (desdobramento) *</label><input id="s_codmun" class="form-control" maxlength="20" placeholder="Ex.: 001"></div>
-            <div><label>Código NBS (opcional)</label><input id="s_nbs" class="form-control" maxlength="13" placeholder="Ex.: 1.2301.99.00"></div>
+            <div class="campo-lupa"><label>Código de tributação nacional *</label><input id="s_cod" class="form-control" placeholder="Busque: código ou palavra (ex.: contabilidade)" maxlength="9"><i class="fas fa-magnifying-glass"></i></div>
+            <div class="campo-lupa"><label>Código municipal (desdobramento) *</label><input id="s_codmun" class="form-control" maxlength="20" placeholder="Ex.: 001"><i class="fas fa-magnifying-glass"></i></div>
+            <div class="campo-lupa"><label>Código NBS (opcional)</label><input id="s_nbs" class="form-control" maxlength="13" placeholder="Busque: código ou palavra"><i class="fas fa-magnifying-glass"></i></div>
+        </div>
+        <div id="infoServ" class="nfse-info"></div>
+        <div id="infoNbs" class="nfse-info"></div>
+        <div class="nfse-info" style="margin-top:-4px;">Belo Horizonte exige o código municipal (desdobramento, 3 dígitos) junto do código nacional; sem ele, o Emissor Nacional recusa a nota (erro E0312). Use o desdobramento da prefeitura do serviço; em BH, o <b>001</b> já foi aceito para pesquisa e desenvolvimento (02.01.01). Para outro serviço, confira na <a href="https://prefeitura.pbh.gov.br/fazenda/bhiss" target="_blank" rel="noopener">página do BHISS</a> (serviço "ISSQN - Correlação CTISS / Código de Tributação Nacional").</div>
+        <div class="form-row">
             <div><label>Valor do serviço (R$) *</label><input id="s_valor" class="form-control" placeholder="Ex.: 1.500,00" onblur="formatarCampoMoeda(this)"></div>
-            <div><label>Alíquota total do Simples (%) *</label><input id="s_aliq" class="form-control" placeholder="Ex.: 6,00" title="Alíquota efetiva do DAS do mês, em percentual"></div>
+            <div><label>Alíquota total do Simples (%) *</label><div style="display:flex; gap:6px;"><input id="s_aliq" class="form-control" placeholder="Ex.: 6,00" title="Alíquota efetiva do Simples (DAS) do mês, em percentual" style="flex:1;"><button type="button" class="btn-primary" style="padding:0 12px; height:42px; white-space:nowrap;" onclick="ERPNfseBusca.abrirCalc()" title="Calcular a alíquota efetiva pelo anexo e pela receita dos últimos 12 meses"><i class="fas fa-calculator"></i> Calcular</button></div></div>
         </div>
         <div>
             <label>Descrição do serviço *</label>
@@ -543,6 +549,22 @@ function aplicarAtalhoServico(v){
     var p = v.split('|');
     document.getElementById('s_cod').value = p[0].replace(/(\d{2})(\d{2})(\d{2})/, '$1.$2.$3');
     document.getElementById('s_codmun').value = p[1] || ''; document.getElementById('s_nbs').value = p[2] || '';
+    if (window.ERPNfseBusca) { ERPNfseBusca.infoServico(); ERPNfseBusca.infoNbs(); ERPNfseBusca.sugerirAnexo(); }
+}
+var ATALHO_FIXO = [['020101', '001', '1.2301.99.00', 'Pesquisa e desenvolvimento de qualquer natureza (02.01.01 / 001) — já aceito pela Prefeitura de BH']];
+function montarAtalhos(){
+    var sel = document.getElementById('s_atalho'); if (!sel) return;
+    var vistos = {}, h = '<option value="">Escolher um serviço frequente (opcional)</option>';
+    ATALHO_FIXO.forEach(function(a){ vistos[a[0] + '|' + a[1] + '|' + a[2]] = 1; h += '<option value="' + esc(a[0] + '|' + a[1] + '|' + a[2]) + '">' + esc(a[3]) + '</option>'; });
+    MODELOS.forEach(function(m){
+        var S = (m.nota || {}).servico || {}, c = String(S.codigo_trib_nac || '').replace(/\D/g, '');
+        if (c.length !== 6) return;
+        var k = c + '|' + String(S.codigo_trib_mun || '').trim() + '|' + String(S.cnbs || '').trim();
+        if (vistos[k]) return; vistos[k] = 1;
+        var d = (window.ERPNfseBusca && ERPNfseBusca.DESC_SERV[c]) || 'Serviço';
+        h += '<option value="' + esc(k) + '">' + esc(d.length > 90 ? d.slice(0, 90) + '…' : d) + ' (' + esc(c.replace(/(\d{2})(\d{2})(\d{2})/, '$1.$2.$3') + ' / ' + (S.codigo_trib_mun || '—')) + ') — usado no modelo "' + esc(m.nome) + '"</option>';
+    });
+    sel.innerHTML = h;
 }
 var RET_CAMPOS = ['irrf','pis','cofins','csll','cp'], RET_PADRAO = { irrf:'1,50', pis:'0,65', cofins:'3,00', csll:'1,00', cp:'11,00' };
 function lerRetencoes(){ var o = {}; RET_CAMPOS.forEach(function(k){ if (document.getElementById('r_' + k).checked) o[k] = { aplicar: true, aliquota: parseValorBR(document.getElementById('r_' + k + '_a').value) }; }); return o; }
@@ -634,10 +656,13 @@ async function emitir(){
 async function carregarEmitirPara(){
     var u = window.obterUsuario() || {}, sel = document.getElementById('selEmitirPara');
     var proprio = window.ehMaster() ? (function(){ try { return parseInt(localStorage.getItem('empresaSelecionada')) || parseInt(u.cliente_id) || 1; } catch(e) { return 1; } })() : parseInt(u.cliente_id);
-    var lista = [{ id: proprio, nome: 'Minha empresa', propria: true }];
+    // Contabilidade vendo um cliente pelo seletor do topo: a lista parte da contabilidade e já aponta para o cliente que está aberto
+    var consulta = typeof window.erpEmConsulta === 'function' && window.erpEmConsulta(), ctx = consulta && window.erpContadorCtx ? window.erpContadorCtx() : null;
+    if (consulta && ctx && ctx.origemId) { try { localStorage.setItem('nfse_emitir_para', String(u.cliente_id)); } catch(e) {} proprio = parseInt(ctx.origemId); }
+    var lista = [{ id: proprio, nome: 'Minha empresa', propria: true }], ids = [];
     try {
         var rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar, pode_emitir_nf, pode_usar_certificado').eq('contador_cliente_id', proprio);
-        var ids = ((rv && rv.data) || []).filter(function(v){ return String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_emitir_nf && v.pode_usar_certificado; }).map(function(v){ return parseInt(v.empresa_cliente_id); });
+        ids = ((rv && rv.data) || []).filter(function(v){ return String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_emitir_nf && v.pode_usar_certificado; }).map(function(v){ return parseInt(v.empresa_cliente_id); });
         var todos = [proprio].concat(ids);
         var rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia').in('id', todos);
         var nomes = {}; ((rn && rn.data) || []).forEach(function(e){ nomes[e.id] = e.nome_fantasia || e.razao_social || ('Empresa ' + e.id); });
@@ -647,8 +672,23 @@ async function carregarEmitirPara(){
     EMITIR_PARA = lista;
     sel.innerHTML = lista.map(function(e){ return '<option value="' + e.id + '">' + esc(e.nome) + '</option>'; }).join('');
     sel.value = String(nfseCid());
-    document.getElementById('campoEmitirPara').style.display = lista.length > 1 ? '' : 'none';
+    // No modo consulta quem escolhe o cliente é o seletor do topo; esconde a segunda escolha para não confundir
+    document.getElementById('campoEmitirPara').style.display = lista.length > 1 && !consulta ? '' : 'none';
+    if (consulta) document.getElementById('dicaEmitirPara').textContent = '';
+    avisoPermissao(consulta, ctx, parseInt(u.cliente_id), ids);
     document.getElementById('dicaEmitirPara').textContent = lista.length > 1 ? 'Você emite pelos clientes que autorizaram a contabilidade. A nota sai com os dados e o certificado do cliente escolhido.' : '';
+}
+function avisoPermissao(consulta, ctx, cliente, ids){
+    var box = document.getElementById('avisoPermNfse'), btn = document.getElementById('btnPrevia');
+    if (!box) return;
+    if (!consulta || ids.indexOf(cliente) > -1) { box.style.display = 'none'; box.innerHTML = ''; if (btn) btn.disabled = false; return; }
+    var nomeCli = (ctx && ctx.nomes && ctx.nomes[cliente]) || 'esta empresa', nomeCont = (ctx && ctx.origemNome) || 'a contabilidade';
+    var v = ((ctx && ctx.vinculadas) || []).find(function(x){ return x.id === cliente; }) || {};
+    var falta = []; if (!v.nf) falta.push('"Emitir notas fiscais"'); if (!v.cert) falta.push('"Usar certificado digital"');
+    box.innerHTML = '<i class="fas fa-lock"></i> <b>' + esc(nomeCont) + ' ainda não pode emitir notas de ' + esc(nomeCli) + '.</b> Falta a autorização ' + (falta.length ? falta.join(' e ') : '"Emitir notas fiscais" e "Usar certificado digital"') + '. ' +
+        'Quem concede é o administrador de ' + esc(nomeCli) + ' ou o administrador Master do sistema, na tela <a href="acessos_contabilidade.html">Quem Acessou Minha Empresa</a> (com ' + esc(nomeCli) + ' escolhida no topo), clicando em "Conceder" nas duas permissões. Depois disso, é só atualizar esta página (F5): a nota passa a sair por aqui, com o certificado de ' + esc(nomeCli) + '.';
+    box.style.display = '';
+    if (btn) btn.disabled = true;
 }
 async function trocarEmitirPara(){
     try { localStorage.setItem('nfse_emitir_para', document.getElementById('selEmitirPara').value); } catch(e) {}
@@ -656,6 +696,7 @@ async function trocarEmitirPara(){
     ['t_doc','t_nome','t_email','t_cep','t_logr','t_num','t_comp','t_bairro','s_cod','s_codmun','s_nbs','s_valor','s_aliq','s_desc','s_cst','s_cclass','s_cindop','senhaCert'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
     ['s_ret','s_indfinal'].forEach(function(id){ var el = document.getElementById(id); if (el) el.checked = false; });
     aplicarRetencoes({}, true);
+    ['infoServ','infoNbs'].forEach(function(id){ var el = document.getElementById(id); if (el) el.innerHTML = ''; });
     document.getElementById('msgEmitir').textContent = '';
     await carregarCertificados(); await carregarSenhas(); await carregarModelos(); await carregarNotas();
 }
@@ -665,6 +706,7 @@ async function carregarModelos(){
     var sel = document.getElementById('selModelo'), rec = document.getElementById('recorrentes');
     MODELOS = [];
     try { var r = await sb.from('nfse_modelos').select('*').eq('cliente_id', nfseCid()).eq('ativo', true).order('nome'); if (!r.error) MODELOS = r.data || []; } catch(e) {}
+    montarAtalhos(); if (window.ERPNfseBusca) ERPNfseBusca.carregarUsados(nfseCid());
     sel.innerHTML = MODELOS.length ? '<option value="">Escolha um modelo</option>' + MODELOS.map(function(m){ return '<option value="' + m.id + '">' + esc(m.nome) + (m.dia_recorrente ? ' (todo dia ' + m.dia_recorrente + ')' : '') + '</option>'; }).join('') : '<option value="">Nenhum modelo salvo</option>';
     var hoje = hojeISO(), mes = hoje.slice(0, 7), dia = Number(hoje.slice(8, 10));
     var pend = MODELOS.filter(function(m){ return m.dia_recorrente && dia >= m.dia_recorrente && String(m.ultima_emissao || '').slice(0, 7) !== mes; });
@@ -681,6 +723,7 @@ function usarModelo(){
     aplicarRetencoes(n.retencoes, n.piscofins_propria);
     setv('s_cst', I.CST); setv('s_cclass', I.cClassTrib); setv('s_cindop', I.cIndOp); document.getElementById('s_indfinal').checked = !!I.indFinal;
     fecharPrevia(); modeloUsado = m.id;
+    if (window.ERPNfseBusca) { ERPNfseBusca.infoServico(); ERPNfseBusca.infoNbs(); }
     document.getElementById('msgEmitir').style.color = '#1e3a8a'; document.getElementById('msgEmitir').textContent = 'Modelo "' + m.nome + '" carregado. Confira a descrição e o valor do mês e clique em "Ver prévia da nota".';
 }
 async function salvarModelo(){
@@ -708,6 +751,7 @@ async function inicializarPagina(){
     var u = window.obterUsuario();
     if (!u || !u.email) { location.href = 'login.html'; return; }
     var un = document.getElementById('userName'); if (un) un.textContent = u.nome || u.email;
+    if (window.ERPNfseBusca) ERPNfseBusca.ligarCampos();
     await carregarEmitirPara();
     await carregarCertificados();
     document.getElementById('selCert').addEventListener('change', ajustarSenha);
@@ -721,6 +765,26 @@ window.onload = inicializarPagina;
 <button class="ocultar-print" onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
     <i class="fas fa-question"></i>
 </button>
+<div class="modal-fundo" id="modalAliq" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal-caixa">
+        <h3><i class="fas fa-calculator"></i> Alíquota efetiva do Simples Nacional</h3>
+        <p>A nota pede a alíquota total que a empresa paga no DAS. Ela sai do anexo do serviço e da receita bruta dos últimos 12 meses (RBT12): [(RBT12 × alíquota nominal) − parcela a deduzir] ÷ RBT12 (LC 123/2006, art. 18).</p>
+        <label>Anexo do Simples</label>
+        <select id="alqAnexo" class="form-control" onchange="ERPNfseBusca.calcularAliq()"><option value="III">Anexo III — serviços em geral (e Fator R ≥ 28%)</option><option value="IV">Anexo IV — limpeza, vigilância, obras, advocacia</option><option value="V">Anexo V — serviços intelectuais com Fator R abaixo de 28%</option><option value="I">Anexo I — comércio</option><option value="II">Anexo II — indústria</option></select>
+        <div id="alqDicaAnexo" style="font-size:11.5px; color:var(--text-light); margin:-6px 0 10px;"></div>
+        <label>Receita bruta dos últimos 12 meses — RBT12 (R$)</label>
+        <input id="alqRbt" class="form-control" inputmode="decimal" placeholder="Ex.: 240.000,00" oninput="ERPNfseBusca.calcularAliq()">
+        <div id="alqDicaRbt" style="font-size:11.5px; color:var(--text-light); margin:-6px 0 10px;"></div>
+        <div id="alqResultado" class="modal-msg" style="color:var(--secondary); line-height:1.6;"></div>
+        <div style="display:flex; gap:10px; justify-content:flex-end;">
+            <button type="button" class="btn-primary" style="background:#64748b;" onclick="document.getElementById('modalAliq').style.display='none'">Fechar</button>
+            <button type="button" class="btn-primary" onclick="ERPNfseBusca.usarAliq()"><i class="fas fa-check"></i> Usar esta alíquota</button>
+        </div>
+    </div>
+</div>
+<script src="erp-simples.js"></script>
+<script src="erp-nfse-tabelas.js"></script>
+<script src="erp-nfse-busca.js"></script>
 <script src="erp-core.js"></script>
 </body>
 </html>
