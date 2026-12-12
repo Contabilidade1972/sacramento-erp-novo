@@ -5,6 +5,37 @@
 const https = require('https');
 const B = require('./_banco');
 const N = require('./_nfse_nacional');
+const X = require('../erp-xml-notas.js');
+
+// Nota de PRODUÇÃO autorizada entra sozinha em Fiscal > Notas Fiscais (livros, apuração do Simples/Presumido/Real
+// e exportação contábil), no mesmo formato da importação de XML. A identificação (dedup) é a mesma da importação,
+// então importar o XML depois não duplica.
+async function lancarNoFiscal(cid, cnpjEmpresa, xml, quem) {
+  const lido = X.ler(xml, 'nfse.xml');
+  if (!lido || lido.erro || !lido.notas || !lido.notas.length) throw new Error((lido && lido.erro) || 'XML sem nota.');
+  const n = lido.notas[0];
+  const dir = X.direcao(n, cnpjEmpresa) || 'saida';
+  const f = X.paraFiscal(n, dir, 'Emitida pelo Sacramento ERP', xml);
+  const reg = { cliente_id: cid, modelo: f.modelo, direcao: f.direcao, dedup: f.dedup, chave: f.chave || null, numero: f.numero, serie: f.serie, data_emissao: f.data_emissao,
+    competencia: String(f.data_emissao).slice(0, 7), emitente_cnpj: f.emitente_cnpj, emitente_nome: String(f.emitente_nome || '').slice(0, 200),
+    parceiro_cnpj: f.parceiro_cnpj, parceiro_nome: String(f.parceiro_nome || '').slice(0, 200), natureza: String(f.natureza || '').slice(0, 300), cfop: f.cfop || '',
+    valor_total: f.valor_total || 0, valor_produtos: f.valor_produtos || 0, valor_servicos: f.valor_servicos || 0, valor_icms: 0, valor_ipi: 0, valor_pis: f.valor_pis || 0,
+    valor_cofins: f.valor_cofins || 0, valor_iss: f.valor_iss || 0, valor_ibs: f.valor_ibs || 0, valor_cbs: f.valor_cbs || 0, iss_retido: !!f.iss_retido,
+    situacao: 'autorizada', arquivo: f.arquivo, xml: xml, criado_por: quem };
+  const ins = await B.sbFetch('/rest/v1/fiscal_notas?on_conflict=cliente_id,dedup', { method: 'POST', service: true, prefer: 'resolution=ignore-duplicates,return=representation', body: [reg] });
+  const nota = Array.isArray(ins) && ins[0];
+  if (nota && nota.id) {
+    const itens = (f.itens || []).map(function (it, i) { return { nota_id: nota.id, cliente_id: cid, seq: i + 1, descricao: String(it.descricao || '').slice(0, 300), ncm: '', cfop: '', quantidade: it.quantidade || 1, valor_unitario: it.valor_unitario || 0, valor_total: it.valor_total || 0 }; });
+    if (itens.length) await B.sbFetch('/rest/v1/fiscal_itens', { method: 'POST', service: true, prefer: 'return=minimal', body: itens });
+  }
+  try { await B.sbFetch('/rest/v1/contab_log', { method: 'POST', service: true, prefer: 'return=minimal', body: { cliente_id: cid, acao: 'fiscal:nfse_emitida', detalhe: { numero: f.numero, dedup: f.dedup, lancada: !!(nota && nota.id) }, usuario: quem } }); } catch (e) {}
+  return { dedup: f.dedup, numero: f.numero, nova: !!(nota && nota.id) };
+}
+async function marcarCanceladaNoFiscal(cid, xml) {
+  const lido = X.ler(xml || '', 'nfse.xml');
+  const n = lido && lido.notas && lido.notas[0]; if (!n) return;
+  await B.sbFetch('/rest/v1/fiscal_notas?cliente_id=eq.' + cid + '&dedup=eq.' + encodeURIComponent(n.dedup), { method: 'PATCH', service: true, prefer: 'return=minimal', body: { situacao: 'cancelada' } });
+}
 
 function resp(res, code, obj) { res.statusCode = code; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(obj)); }
 function lerCorpo(req) {
@@ -154,7 +185,7 @@ module.exports = async function (req, res) {
     if (acao === 'cancelar') {
       const notaId = parseInt(b.nota_id, 10);
       if (!notaId) return resp(res, 400, { ok: false, erro: 'Nota não informada.' });
-      const nr = await B.sbFetch('/rest/v1/nfse_nacional_emitidas?id=eq.' + notaId + '&cliente_id=eq.' + cid + '&select=id,status,ambiente,chave_acesso,numero', { service: true });
+      const nr = await B.sbFetch('/rest/v1/nfse_nacional_emitidas?id=eq.' + notaId + '&cliente_id=eq.' + cid + '&select=id,status,ambiente,chave_acesso,numero,xml_nfse', { service: true });
       const nota = Array.isArray(nr) ? nr[0] : null;
       if (!nota) return resp(res, 404, { ok: false, erro: 'Nota não encontrada nesta empresa.' });
       if (nota.status !== 'autorizada' || !nota.chave_acesso) return resp(res, 400, { ok: false, erro: 'Só dá para cancelar nota autorizada.' });
@@ -166,6 +197,7 @@ module.exports = async function (req, res) {
       catch (e) { return resp(res, 400, { ok: false, erro: msg(e) }); }
       if (rc.ok) {
         try { await B.sbFetch('/rest/v1/nfse_nacional_emitidas?id=eq.' + notaId, { method: 'PATCH', service: true, prefer: 'return=minimal', body: { status: 'cancelada', mensagem: ('Cancelada: ' + limpa(b.motivo)).slice(0, 1000), retorno: String(rc.bruto || '').slice(0, 4000) } }); } catch (e) {}
+        if (ambNota === 'producao') { try { await marcarCanceladaNoFiscal(cid, nota.xml_nfse); } catch (e) {} }
         return resp(res, 200, { ok: true, ambiente: ambNota, numero: nota.numero });
       }
       return resp(res, 422, { ok: false, erro: 'O Emissor Nacional não aceitou o cancelamento: ' + String(rc.mensagem || ('código ' + rc.status)).slice(0, 300) });
@@ -220,7 +252,11 @@ module.exports = async function (req, res) {
     const upd = r.ok ? { status: 'autorizada', chave_acesso: r.chaveAcesso, xml_nfse: r.nfseXml, id_dps: r.idDps, mensagem: null }
       : { status: 'recusada', id_dps: r.idDps || null, mensagem: String(r.mensagem || 'Recusada.').slice(0, 1000), retorno: r.erros ? JSON.stringify(r.erros).slice(0, 4000) : null };
     if (id) { try { await B.sbFetch('/rest/v1/nfse_nacional_emitidas?id=eq.' + id, { method: 'PATCH', service: true, prefer: 'return=minimal', body: upd }); } catch (e) {} }
-    return resp(res, r.ok ? 200 : 422, { ok: r.ok, ambiente: amb, numero: numero, chave_acesso: r.chaveAcesso || null, erro: r.ok ? null : upd.mensagem });
+    let fiscal = null;
+    if (r.ok && amb === 'producao' && r.nfseXml) {
+      try { fiscal = await lancarNoFiscal(cid, emp.cnpj, r.nfseXml, email); } catch (e) { fiscal = { erro: msg(e) }; }
+    }
+    return resp(res, r.ok ? 200 : 422, { ok: r.ok, ambiente: amb, numero: numero, chave_acesso: r.chaveAcesso || null, erro: r.ok ? null : upd.mensagem, fiscal: fiscal });
   } catch (e) {
     return resp(res, 500, { ok: false, erro: msg(e) });
   }

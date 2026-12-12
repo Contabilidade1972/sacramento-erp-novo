@@ -42,7 +42,7 @@
     // Lê UM arquivo e devolve { erro } ou { notas: [ {...} ] } (um arquivo pode trazer várias notas)
     function lerXml(texto, nomeArq) {
         let doc;
-        try { doc = new DOMParser().parseFromString(texto, 'application/xml'); } catch (e) { return { erro: 'Arquivo não é um XML válido.' }; }
+        try { doc = new (typeof DOMParser !== 'undefined' ? DOMParser : require('@xmldom/xmldom').DOMParser)().parseFromString(texto, 'application/xml'); } catch (e) { return { erro: 'Arquivo não é um XML válido.' }; }
         if (!doc || doc.getElementsByTagName('parsererror').length) return { erro: 'Arquivo não é um XML válido.' };
         const lista = [];
 
@@ -133,5 +133,7 @@
             valor_pis: n.valor_pis, valor_cofins: n.valor_cofins, valor_iss: n.valor_iss, valor_ibs: n.valor_ibs || 0, valor_cbs: n.valor_cbs || 0, iss_retido: n.iss_retido, situacao: n.situacao,
             arquivo: arquivo || '', xml: xml || '', itens: n.itens };
     }
-    window.ERPXmlNotas = { ler: lerXml, direcao: direcao, paraFiscal: paraFiscal, soDig: soDig };
+    var api = { ler: lerXml, direcao: direcao, paraFiscal: paraFiscal, soDig: soDig };
+    if (typeof module === 'object' && module.exports) module.exports = api;   // servidor (api/nfse-nacional.js)
+    else window.ERPXmlNotas = api;
 })();

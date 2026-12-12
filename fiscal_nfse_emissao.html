@@ -684,7 +684,10 @@ async function emitir(){
         var j = await chamarApi({ acao:'emitir', certificado_id: cert, senha: guardada ? '' : senha, guardar_senha: !guardada && document.getElementById('guardarSenha').checked, nota: nota });
         document.getElementById('senhaCert').value = '';
         if (j.ok) { fecharPrevia(); await carregarSenhas(); if (modeloUsado) { try { await sb.from('nfse_modelos').update({ ultima_emissao: hojeISO(), atualizado_em: new Date().toISOString() }).eq('id', modeloUsado); } catch(e) {} modeloUsado = null; await carregarModelos(); } }
-        if (j.ok) { msg.style.color = '#15803d'; msg.textContent = 'Nota autorizada. Nº DPS ' + j.numero + (j.ambiente === 'homologacao' ? ' (teste, sem validade jurídica).' : '.'); toast('NFS-e autorizada.'); }
+        if (j.ok) {
+            var fis = j.fiscal ? (j.fiscal.erro ? ' Atenção: não consegui lançar em Notas Fiscais (' + j.fiscal.erro + '); importe o XML lá.' : ' Lançada em Fiscal > Notas Fiscais (livros e apuração).') : '';
+            msg.style.color = '#15803d'; msg.textContent = 'Nota autorizada. Nº DPS ' + j.numero + (j.ambiente === 'homologacao' ? ' (teste, sem validade jurídica; nota de teste não vai para os livros).' : '.') + fis; toast('NFS-e autorizada.');
+        }
         else { msg.style.color = '#b91c1c'; msg.textContent = j.erro || 'Não foi possível emitir.'; }
         await carregarNotas();
     } catch(e) { msg.style.color = '#b91c1c'; msg.textContent = e.message; document.getElementById('senhaCert').value = ''; }
