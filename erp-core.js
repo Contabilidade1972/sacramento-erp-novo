@@ -127,6 +127,7 @@
         { nome:"Extrato Bancário", url:"extrato_bancario.html", icon:"fa-file-invoice", keywords:["extrato","banco","movimento"] },
         { nome:"Conciliação OFX", url:"conciliacao.html", icon:"fa-check-double", keywords:["conciliacao","ofx","extrato"] },
         { nome:"Fechamento de Caixa", url:"fechamento_caixa.html", icon:"fa-cash-register", keywords:["fechamento","caixa","diario"] },
+        { nome:"Rateio e Aportes dos Sócios", url:"rateio_socios.html", icon:"fa-people-arrows", keywords:["rateio","aporte","socio","socios","divisao","reembolso"] },
         { nome:"Conciliação Cartões & PIX", url:"conciliacao_cartoes.html", icon:"fa-credit-card", keywords:["cartao","pix","gateway","mdr"] },
         { nome:"Relatórios & BI", url:"relatorios.html", icon:"fa-chart-bar", keywords:["relatorio","bi","indicador"] },
         { nome:"Backup de Dados", url:"backup.html", icon:"fa-database", keywords:["backup","dados","exportar"] },
@@ -138,7 +139,7 @@
 
     /* v7.3: botão do módulo no cabeçalho — mapa tela -> módulo (hub), para toda tela interna ter "Início" + "Módulo" */
     var MODULOS_PAI = [
-        { url: 'modulo_financeiro.html', nome: 'Módulo Financeiro', icone: 'fa-wallet', telas: ['aprovacao_pagamentos', 'bancos_conexoes', 'conciliacao', 'conciliacao_cartoes', 'contas_bancarias', 'contas_pagar', 'contas_receber', 'contratos_recorrentes', 'dre', 'extrato_analitico', 'extrato_bancario', 'faturas', 'fechamento_caixa', 'fluxo_de_caixa', 'open_finance', 'orcamentos', 'relatorio_parceiros_financeiro', 'relatorios', 'transferencias', 'parametros_taxas'] },
+        { url: 'modulo_financeiro.html', nome: 'Módulo Financeiro', icone: 'fa-wallet', telas: ['aprovacao_pagamentos', 'bancos_conexoes', 'conciliacao', 'conciliacao_cartoes', 'contas_bancarias', 'contas_pagar', 'contas_receber', 'contratos_recorrentes', 'dre', 'extrato_analitico', 'extrato_bancario', 'faturas', 'fechamento_caixa', 'fluxo_de_caixa', 'rateio_socios', 'open_finance', 'orcamentos', 'relatorio_parceiros_financeiro', 'relatorios', 'transferencias', 'parametros_taxas'] },
         { url: 'modulo_contabil.html', nome: 'Contabilidade & Fiscal', icone: 'fa-book', telas: ['contabilidade', 'calendario_fiscal', 'configuracoes_fiscais', 'distribuicao_lucros', 'fiscal_apuracao', 'fiscal_presumido', 'fiscal_lucro_real', 'fiscal_dctfweb', 'esocial_historico', 'receita_monitor', 'fiscal_contabil', 'fiscal_esocial', 'fiscal_livros', 'fiscal_nfse_emissao', 'fiscal_notas', 'importar_dados', 'importar_planilhas', 'exportar_contabil', 'integracao_receita', 'certificados_digitais', 'assinar_documento', 'documentos', 'canal_contabil', 'documentos_contabeis', 'acessos_contabilidade', 'gerar_ecd'] },
         { url: 'modulo_tecnologia_pd.html', nome: 'Tecnologia & P&D', icone: 'fa-flask', telas: ['aportes_pd', 'ativos_pd', 'contratos_fomento', 'custos_pd', 'faturamento_pd', 'fomento_contratos', 'painel_saldos', 'projetos_pd', 'relatorio_pd', 'fluxo_caixa_pd', 'relatorios_performance', 'nfse_servicos'] },
         { url: 'cadastros_estrutura.html', nome: 'Cadastros & Estrutura', icone: 'fa-sitemap', telas: ['ativos_equipamentos', 'centros_custo', 'dados_empresa', 'importar_cadastros', 'parceiros', 'socios'] },
