@@ -87,7 +87,7 @@
 
     <div>
         <div class="page-title"><i class="fas fa-credit-card" style="color:var(--primary);"></i> Conciliação de Cartões, PIX & Gateways</div>
-        <div class="page-subtitle">Recebíveis por canal, com taxa MDR parametrizada, valor líquido previsto e situação (recebido ou em aberto)</div>
+        <div class="page-subtitle">Recebíveis por canal (a Forma de recebimento informada no Contas a Receber), com taxa MDR parametrizada, valor líquido previsto e situação</div>
     </div>
 
     <div class="kpi-grid">
@@ -116,7 +116,7 @@
                     <option value="Cartão de Crédito">Cartão de Crédito</option>
                     <option value="Cartão de Débito">Cartão de Débito</option>
                     <option value="Boleto Bancário">Boleto Bancário</option>
-                    <option value="Outros / Gateway">Outros / Gateway</option>
+                    <option value="Dinheiro / Transferência">Dinheiro / Transferência (sem taxa)</option><option value="Outros / Gateway">Outros / Gateway</option>
                 </select></div>
             <div><label for="filtroSit">Situação</label>
                 <select id="filtroSit" class="form-control" onchange="aplicar()">
@@ -212,7 +212,17 @@
     }
 
     // ---------- classificação ----------
-    function canalDe(desc) {
+    // Usa a "Forma de recebimento" do título; sem ela, tenta reconhecer pela descrição
+    function canalDe(desc, forma) {
+        const f = norm(forma);
+        if (f) {
+            if (f.indexOf('pix') >= 0) return 'PIX';
+            if (f.indexOf('credito') >= 0) return 'Cartão de Crédito';
+            if (f.indexOf('debito') >= 0) return 'Cartão de Débito';
+            if (f.indexOf('boleto') >= 0) return 'Boleto Bancário';
+            if (f.indexOf('dinheiro') >= 0 || f.indexOf('transfer') >= 0 || f.indexOf('ted') >= 0) return 'Dinheiro / Transferência';
+            return 'Outros / Gateway';
+        }
         const d = norm(desc);
         if (d.indexOf('pix') >= 0) return 'PIX';
         if (d.indexOf('credito') >= 0) return 'Cartão de Crédito';
@@ -237,7 +247,7 @@
 
             const dados = await lerTudo('contas_receber', cid);
             todos = dados.map(function (r) {
-                const canal = canalDe(r.descricao);
+                const canal = canalDe(r.descricao, r.forma_recebimento);
                 const bruto = numero(r.valor);
                 const cfg = mapa[canal] || { pct: 0, fixa: 0 };
                 let mdr = bruto * (cfg.pct / 100) + cfg.fixa;
@@ -321,7 +331,7 @@
                       { t: 'Bruto (R$)', w: 1.2, a: 'right' }, { t: 'MDR (R$)', w: 1.1, a: 'right' }, { t: 'Líquido (R$)', w: 1.2, a: 'right' }],
             linhas: R.lista.map(function (x) { return [dataBR(x.venc), x.canal, x.cliente, x.descricao, x.recebido ? 'Recebido' : 'Em aberto', fmtBR(x.bruto), x.mdr ? fmtBR(x.mdr) : '—', fmtBR(x.liquido)]; }),
             totais: R.lista.length ? ['TOTAL', '', '', '', '', fmtBR(R.bruto), fmtBR(R.mdr), fmtBR(R.liq)] : null,
-            observacao: 'Canal identificado pela descrição do título (PIX, crédito, débito, boleto). MDR calculado pelas taxas parametrizadas da empresa' +
+            observacao: 'Canal = Forma de recebimento informada no título (sem ela, reconhecido pela descrição: PIX, crédito, débito, boleto). MDR calculado pelas taxas parametrizadas da empresa' +
                 (taxasOk ? '.' : ' (nenhuma taxa cadastrada: MDR igual a zero).') + ' Títulos em aberto representam valores previstos, ainda não recebidos.',
             assinaturas: ['Responsável financeiro', 'Conferência / Contador']
         });

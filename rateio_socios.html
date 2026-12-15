@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rateio de Despesas e Aportes dos Sócios — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; transition: background 0.2s; box-shadow: 0 2px 6px rgba(37,99,235,0.2); font-family: inherit; }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao:disabled { opacity: .55; cursor: not-allowed; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--secondary); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.azul { border-top-color: var(--primary); } .kpi-card.amarelo { border-top-color: var(--warning); } .kpi-card.vermelho { border-top-color: var(--danger); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 24px; font-weight: 800; color: var(--secondary); letter-spacing: -0.5px; }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel.recolhido { display: none; }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .dica { font-size: 11px; color: var(--text-light); margin-top: 5px; }
+        .aviso { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
+        .info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .tabela tfoot td { background: var(--bg); font-weight: 800; border-top: 2px solid var(--border); border-bottom: none; }
+        .tabela tr.adiantado td { background: #f0fdf4; }
+        .tabela tr.estimado td { background: #fffbeb; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; white-space: nowrap; }
+        .b-pago { background: #dbeafe; color: #1e40af; } .b-apagar { background: #e2e8f0; color: #334155; } .b-adiant { background: #dcfce7; color: #166534; }
+        .b-est { background: #fef3c7; color: #92400e; margin-left: 6px; } .b-ok { background: #dcfce7; color: #166534; } .b-pend { background: #fee2e2; color: #991b1b; } .b-parc { background: #fef3c7; color: #92400e; }
+        .btn-mini { border: 1.5px solid var(--border); background: #fff; color: var(--text-main); border-radius: 8px; padding: 6px 9px; font-size: 12px; cursor: pointer; margin-left: 4px; }
+        .btn-mini:hover { background: var(--bg); }
+        .btn-mini.perigo { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+        .filtros { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
+        .filtros > div { min-width: 170px; }
+        .filtros > div.largo { flex: 1; min-width: 260px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 4000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_financeiro.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Voltar ao Financeiro</a>
+        <button class="btn-acao sucesso" type="button" onclick="executarImpressao()"><i class="fas fa-print"></i> Imprimir Relatório aos Sócios</button>
+        <button class="btn-acao cinza" type="button" onclick="exportarCsv()"><i class="fas fa-file-csv"></i> Exportar CSV</button>
+    </div>
+
+    <div>
+        <div class="page-title"><i class="fas fa-people-arrows" style="color:var(--primary);"></i> Rateio de Despesas e Aportes dos Sócios</div>
+        <div class="page-subtitle">Soma as despesas do mês, divide entre os sócios, abate o que cada um já adiantou e mostra quanto cada um precisa depositar</div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-sliders" style="color:var(--primary);"></i> Mês e combinado com os sócios</span></div>
+        <div class="filtros">
+            <div><label>Mês de referência</label><input type="month" id="f_mes" class="form-control" onchange="carregar()"></div>
+            <div><label>Data do aporte</label><input type="date" id="f_data" class="form-control" onchange="recalcular()"></div>
+            <div>
+                <label>Valor por sócio (arredondado)</label>
+                <input type="number" step="0.01" min="0" id="f_valor" class="form-control" placeholder="Valor exato" oninput="recalcular()">
+                <div class="dica" id="dicaValor">Em branco = valor exato do rateio.</div>
+            </div>
+            <div class="largo"><label>Observação para o relatório</label><input type="text" id="f_obs" class="form-control" placeholder="Ex.: correios estimados; diferença coberta pela reserva" oninput="recalcular()"></div>
+            <div style="min-width:auto;"><button class="btn-acao" type="button" id="btnSalvarMes" onclick="salvarMes()"><i class="fas fa-save"></i> Salvar combinado do mês</button></div>
+        </div>
+        <div class="dica">As despesas vêm do Contas a Pagar (pelo vencimento dentro do mês). Despesa paga por um sócio deve ser lançada com a forma de pagamento <strong>"Compensação com aporte"</strong> e o nome do sócio no fornecedor: assim ela é abatida do aporte dele. Despesa com a palavra <strong>"estimado"</strong> na descrição ou na observação aparece marcada como estimativa.</div>
+    </div>
+
+    <div class="kpi-grid">
+        <div class="kpi-card azul"><div class="kpi-title">Despesas do mês</div><div class="kpi-value" id="kpiDesp">R$ 0,00</div><div class="kpi-sub" id="kpiDespSub"></div></div>
+        <div class="kpi-card verde"><div class="kpi-title">Já adiantado por sócios</div><div class="kpi-value" style="color:#166534;" id="kpiAdi">R$ 0,00</div><div class="kpi-sub">Abatido dos aportes, sem passar pelo banco</div></div>
+        <div class="kpi-card amarelo"><div class="kpi-title">Aporte por sócio</div><div class="kpi-value" id="kpiCota">R$ 0,00</div><div class="kpi-sub" id="kpiCotaSub"></div></div>
+        <div class="kpi-card vermelho"><div class="kpi-title">Falta depositar</div><div class="kpi-value" id="kpiFalta">R$ 0,00</div><div class="kpi-sub" id="kpiFaltaSub"></div></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-file-invoice-dollar" style="color:var(--primary);"></i> 1. Despesas do mês</span><a href="contas_pagar.html" class="btn-mini" style="text-decoration:none;"><i class="fas fa-pen"></i> Lançar ou corrigir no Contas a Pagar</a></div>
+        <div id="avisoDesp"></div>
+        <div class="table-wrap" id="tabDesp"><div style="padding:30px; text-align:center; color:var(--text-light);">Carregando...</div></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-hand-holding-dollar" style="color:var(--primary);"></i> 2. Aportes dos sócios</span><a href="transferencias.html" class="btn-mini" style="text-decoration:none;"><i class="fas fa-exchange-alt"></i> Registrar depósito em Transferências</a></div>
+        <div id="avisoAport"></div>
+        <div class="table-wrap" id="tabAport"><div style="padding:30px; text-align:center; color:var(--text-light);">Carregando...</div></div>
+        <div class="dica" style="margin-top:10px;">"Depositado" soma os aportes em dinheiro registrados em Transferências no mês (origem "Capital Próprio" ou descrição com "Aporte" e o nome do sócio). Abatimentos (não em dinheiro) não entram aqui, porque já aparecem na coluna "Já adiantado".</div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-users" style="color:var(--primary);"></i> Quem participa do rateio</span><button class="btn-mini" type="button" onclick="novoParticipante()"><i class="fas fa-user-plus"></i> Incluir quem aporta e ainda não é sócio</button></div>
+        <div class="panel recolhido" id="painelPart" style="padding:16px; margin-bottom:14px; box-shadow:none;">
+            <input type="hidden" id="p_id">
+            <div class="filtros">
+                <div class="largo"><label>Nome *</label><input type="text" id="p_nome" class="form-control" placeholder="Nome completo"></div>
+                <div><label>CPF</label><input type="text" id="p_cpf" class="form-control" placeholder="000.000.000-00"></div>
+                <div><label>% do rateio *</label><input type="number" step="0.01" min="0" max="100" id="p_pct" class="form-control"></div>
+                <div class="largo"><label>Observação</label><input type="text" id="p_obs" class="form-control" placeholder="Ex.: futuro sócio, entra no contrato em 2027"></div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn-acao" type="button" id="btnSalvarPart" onclick="salvarParticipante()"><i class="fas fa-save"></i> Salvar</button>
+                <button class="btn-acao cinza" type="button" onclick="fecharPart()"><i class="fas fa-times"></i> Cancelar</button>
+            </div>
+        </div>
+        <div class="table-wrap" id="tabPart"><div style="padding:30px; text-align:center; color:var(--text-light);">Carregando...</div></div>
+        <div class="dica" style="margin-top:10px;">Os sócios ativos vêm de Cadastros &amp; Estrutura &gt; Sócios &amp; Acionistas (o "% do rateio" é editado lá). Aqui você inclui só quem já divide as despesas mas ainda não está no contrato social, sem mexer no quadro de sócios.</div>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    let socios = [], extras = [], despesasMes = [], transfMes = [], configMes = null, calc = null;
+
+    function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function r2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
+    function num(v) { const n = parseFloat(String(v === null || v === undefined ? '' : v).replace(',', '.')); return isNaN(n) ? 0 : n; }
+    function brl(n) { return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+    function dataBR(d) { const s = String(d || '').substring(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '—'; }
+    function mesBR(c) { const p = String(c || '').split('-'); const nomes = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro']; return p.length === 2 ? nomes[+p[1] - 1] + '/' + p[0] : c; }
+    function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+    function palavras(s) { return norm(s).split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1; }); }
+
+    function obterClienteIdAtivo() {
+        try { if (typeof window.clienteIdAtual === 'function') { const c = window.clienteIdAtual(); if (c) return parseInt(c); } } catch (e) {}
+        try {
+            const u = JSON.parse(localStorage.getItem('usuarioLogado') || '{}');
+            const isMaster = (u.email || '').toLowerCase().trim() === EMAIL_MASTER || (u.perfil || '').toLowerCase().includes('master');
+            if (isMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); }
+            return u.cliente_id ? parseInt(u.cliente_id) : 1;
+        } catch (e) { return 1; }
+    }
+    function toast(msg, type) {
+        type = type || 'success';
+        const c = document.getElementById('toastContainer');
+        const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x);
+        setTimeout(function () { x.remove(); }, type === 'error' ? 7000 : 3500);
+    }
+    function mesAtual() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+    function fimDoMes(c) { const p = c.split('-'); const d = new Date(+p[0], +p[1], 0); return c + '-' + String(d.getDate()).padStart(2, '0'); }
+
+    /* ---------- participantes ---------- */
+    function ehAtivo(s) { return String(s.situacao || 'ATIVO').toUpperCase() === 'ATIVO'; }
+    function participantes() {
+        const lista = [];
+        socios.filter(ehAtivo).forEach(function (s) { lista.push({ chave: 's' + s.id, nome: s.nome, cpf: s.cpf, pct: num(s.percentual_rateio), tipo: 'Sócio' }); });
+        extras.filter(function (p) { return p.ativo !== false; }).forEach(function (p) { lista.push({ chave: 'p' + p.id, nome: p.nome, cpf: p.cpf, pct: num(p.percentual_rateio), tipo: 'Participante (ainda não sócio)', obs: p.observacao }); });
+        lista.sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
+        const soma = lista.reduce(function (a, p) { return a + p.pct; }, 0);
+        const usarIgual = !lista.length || Math.abs(soma - 100) > 0.01;
+        lista.forEach(function (p) { p.pctUsado = usarIgual ? (lista.length ? 100 / lista.length : 0) : p.pct; });
+        lista.somaPct = soma; lista.igual = usarIgual;
+        // palavras que identificam cada um (primeiro nome; se repetido, primeiro + segundo nome)
+        lista.forEach(function (p) {
+            const w = palavras(p.nome); p.chaves = [w[0] || ''];
+            const repetido = lista.filter(function (o) { return o !== p && palavras(o.nome)[0] === w[0]; }).length > 0;
+            if (repetido && w[1]) p.chaves.push(w[1]);
+        });
+        return lista;
+    }
+    function acharParticipante(lista, texto) {
+        const w = palavras(texto); if (!w.length) return null;
+        const achados = lista.filter(function (p) { return p.chaves[0] && p.chaves.every(function (k) { return w.indexOf(k) >= 0; }); });
+        return achados.length === 1 ? achados[0] : null;
+    }
+
+    /* ---------- cálculo ---------- */
+    function ehCompensacao(d) { return /compensa/i.test(d.forma_pagamento || '') || /compensad[oa] com o aporte|compensa[cç][aã]o no aporte/i.test(d.observacao || ''); }
+    function ehEstimado(d) { return /estimad/i.test((d.descricao || '') + ' ' + (d.observacao || '')); }
+    function ehPatrimonial(d) { return /patrim[oô]nio l[ií]quido|aquisi[cç][aã]o de quotas|capital social/i.test(d.conta_contabil || ''); }
+    function ehAporteEmDinheiro(t) {
+        if (!t.conta_destino || num(t.valor) <= 0) return false;
+        return /^capital pr[oó]prio/i.test(t.conta_origem || '') || /aporte/i.test(t.observacao || '');
+    }
+
+    function recalcular() {
+        const mes = document.getElementById('f_mes').value;
+        const lista = participantes();
+        const n = lista.length;
+        const linhas = despesasMes.map(function (d) {
+            const comp = ehCompensacao(d);
+            const quem = comp ? acharParticipante(lista, (d.fornecedor_nome || '') + ' ' + (d.descricao || '')) : null;
+            return { d: d, valor: num(d.valor), compensa: comp, quem: quem, estimado: ehEstimado(d), pago: /pago/i.test(d.status || '') };
+        });
+        const total = r2(linhas.reduce(function (a, l) { return a + l.valor; }, 0));
+        const adiantado = r2(linhas.filter(function (l) { return l.compensa; }).reduce(function (a, l) { return a + l.valor; }, 0));
+        const semDono = linhas.filter(function (l) { return l.compensa && !l.quem; });
+
+        const valorDigitado = document.getElementById('f_valor').value;
+        const cotaExata = n ? r2(total / n) : 0;
+        const cotaBase = valorDigitado !== '' ? r2(num(valorDigitado)) : cotaExata;
+        const aportes = lista.map(function (p) {
+            const aporte = r2(cotaBase * n * p.pctUsado / 100);
+            const adi = r2(linhas.filter(function (l) { return l.compensa && l.quem && l.quem.chave === p.chave; }).reduce(function (a, l) { return a + l.valor; }, 0));
+            const aDepositar = r2(aporte - adi);
+            const dep = r2(transfMes.filter(function (t) { if (!ehAporteEmDinheiro(t)) return false; const q = acharParticipante(lista, (t.favorecido_nome || '') + ' ' + (t.observacao || '') + ' ' + (t.conta_origem || '')); return q && q.chave === p.chave; }).reduce(function (a, t) { return a + num(t.valor); }, 0));
+            const falta = r2(Math.max(aDepositar - dep, 0));
+            return { p: p, aporte: aporte, adi: adi, aDepositar: aDepositar, dep: dep, falta: falta };
+        });
+        const totAporte = r2(aportes.reduce(function (a, x) { return a + x.aporte; }, 0));
+        const totDep = r2(aportes.reduce(function (a, x) { return a + x.dep; }, 0));
+        const totFalta = r2(aportes.reduce(function (a, x) { return a + x.falta; }, 0));
+        const totADep = r2(aportes.reduce(function (a, x) { return a + x.aDepositar; }, 0));
+        const difReserva = r2(totAporte - total); // >0 sobra para a reserva; <0 sai da reserva
+        calc = { mes: mes, lista: lista, linhas: linhas, total: total, adiantado: adiantado, semDono: semDono, cotaExata: cotaExata, cotaBase: cotaBase, aportes: aportes, totAporte: totAporte, totDep: totDep, totFalta: totFalta, totADep: totADep, difReserva: difReserva, estimados: linhas.filter(function (l) { return l.estimado; }) };
+        render();
+    }
+
+    function situacaoDesp(l) {
+        if (l.compensa) return '<span class="badge-st b-adiant">Adiantado por ' + esc(l.quem ? l.quem.nome.split(' ')[0] : '(sócio não identificado)') + '</span>';
+        return l.pago ? '<span class="badge-st b-pago">Pago pela empresa</span>' : '<span class="badge-st b-apagar">A pagar pela empresa</span>';
+    }
+    function situacaoTexto(l) {
+        if (l.compensa) return 'Adiantado por ' + (l.quem ? l.quem.nome.split(' ')[0] : '(sócio não identificado)');
+        return l.pago ? 'Pago pela empresa' : 'A pagar pela empresa';
+    }
+
+    function render() {
+        const c = calc, n = c.lista.length;
+        document.getElementById('kpiDesp').textContent = brl(c.total);
+        document.getElementById('kpiDespSub').textContent = c.linhas.length + ' despesa(s) em ' + mesBR(c.mes) + (c.estimados.length ? ' · ' + c.estimados.length + ' estimada(s)' : '');
+        document.getElementById('kpiAdi').textContent = brl(c.adiantado);
+        document.getElementById('kpiCota').textContent = brl(c.cotaBase);
+        document.getElementById('kpiCotaSub').textContent = n + ' participante(s)' + (document.getElementById('f_valor').value !== '' ? ' · arredondado (exato: ' + brl(c.cotaExata) + ')' : ' · valor exato');
+        document.getElementById('kpiFalta').textContent = brl(c.totFalta);
+        document.getElementById('kpiFaltaSub').textContent = 'Já depositado no mês: ' + brl(c.totDep);
+        const vIn = document.getElementById('f_valor');
+        document.getElementById('dicaValor').textContent = 'Em branco = valor exato (' + brl(c.cotaExata) + ').';
+        if (!vIn.placeholder || vIn.placeholder.indexOf('R$') < 0) vIn.placeholder = 'Exato: ' + brl(c.cotaExata);
+
+        // despesas
+        let av = '';
+        if (c.semDono.length) av += '<div class="aviso"><i class="fas fa-triangle-exclamation"></i> ' + c.semDono.length + ' despesa(s) com "Compensação com aporte" sem o nome de um participante no fornecedor ou na descrição. Elas entram no total, mas não são abatidas de ninguém. Corrija no Contas a Pagar.</div>';
+        document.getElementById('avisoDesp').innerHTML = av;
+        const elD = document.getElementById('tabDesp');
+        if (!c.linhas.length) { elD.innerHTML = '<div style="padding:30px; text-align:center; color:var(--text-light);">Nenhuma despesa com vencimento em ' + esc(mesBR(c.mes)) + '.</div>'; }
+        else {
+            let h = '<table class="tabela"><thead><tr><th>Despesa</th><th>Fornecedor</th><th>Vencimento</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>';
+            c.linhas.forEach(function (l) {
+                h += '<tr class="' + (l.compensa ? 'adiantado' : (l.estimado ? 'estimado' : '')) + '"><td>' + esc(l.d.descricao || '—') + (l.estimado ? '<span class="badge-st b-est">Estimado</span>' : '') + '</td><td>' + esc(l.d.fornecedor_nome || '—') + '</td><td>' + dataBR(l.d.vencimento) + '</td><td class="num">' + brl(l.valor) + '</td><td>' + situacaoDesp(l) + '</td></tr>';
+            });
+            h += '</tbody><tfoot>' +
+                '<tr><td colspan="3">TOTAL DAS DESPESAS DO MÊS</td><td class="num">' + brl(c.total) + '</td><td></td></tr>' +
+                '<tr><td colspan="3" style="font-weight:600;">Já adiantado pelos sócios</td><td class="num" style="font-weight:600;">' + brl(c.adiantado) + '</td><td></td></tr>' +
+                '<tr><td colspan="3" style="font-weight:600;">Pago ou a pagar pela empresa</td><td class="num" style="font-weight:600;">' + brl(r2(c.total - c.adiantado)) + '</td><td></td></tr></tfoot></table>';
+            elD.innerHTML = h;
+        }
+
+        // aportes
+        let aa = '';
+        if (!n) aa += '<div class="aviso">Nenhum participante no rateio. Cadastre os sócios em Sócios &amp; Acionistas ou inclua um participante abaixo.</div>';
+        else if (c.lista.igual && c.lista.somaPct > 0) aa += '<div class="aviso">A soma do "% do rateio" dá ' + c.lista.somaPct.toLocaleString('pt-BR') + '% (deveria dar 100%). Enquanto isso, o rateio está sendo feito em partes iguais.</div>';
+        if (Math.abs(c.difReserva) >= 0.01) aa += '<div class="info"><i class="fas fa-piggy-bank"></i> ' + (c.difReserva > 0 ? 'O arredondamento deixa ' + brl(c.difReserva) + ' a mais no caixa (vai para a reserva).' : 'O arredondamento fica ' + brl(-c.difReserva) + ' abaixo das despesas: a diferença sai da reserva em caixa.') + '</div>';
+        document.getElementById('avisoAport').innerHTML = aa;
+        const elA = document.getElementById('tabAport');
+        if (!n) { elA.innerHTML = ''; }
+        else {
+            let h = '<table class="tabela"><thead><tr><th>Sócio</th><th class="num">% rateio</th><th class="num">Aporte do mês</th><th class="num">(−) Já adiantado</th><th class="num">A depositar</th><th class="num">Depositado</th><th>Situação</th></tr></thead><tbody>';
+            c.aportes.forEach(function (x) {
+                const st = x.aDepositar <= 0.004 ? '<span class="badge-st b-ok">Coberto pelos adiantamentos</span>' : (x.falta <= 0.004 ? '<span class="badge-st b-ok">Depositado</span>' : (x.dep > 0 ? '<span class="badge-st b-parc">Falta ' + brl(x.falta) + '</span>' : '<span class="badge-st b-pend">Pendente</span>'));
+                h += '<tr' + (x.adi > 0 ? ' class="adiantado"' : '') + '><td><strong>' + esc(x.p.nome) + '</strong>' + (x.p.tipo !== 'Sócio' ? '<div class="dica">' + esc(x.p.tipo) + '</div>' : '') + '</td><td class="num">' + x.p.pctUsado.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%</td><td class="num">' + brl(x.aporte) + '</td><td class="num">' + (x.adi ? brl(x.adi) : '—') + '</td><td class="num"><strong>' + brl(x.aDepositar) + '</strong></td><td class="num">' + (x.dep ? brl(x.dep) : '—') + '</td><td>' + st + '</td></tr>';
+            });
+            h += '</tbody><tfoot><tr><td>TOTAL</td><td class="num"></td><td class="num">' + brl(c.totAporte) + '</td><td class="num">' + brl(c.adiantado) + '</td><td class="num">' + brl(c.totADep) + '</td><td class="num">' + brl(c.totDep) + '</td><td></td></tr></tfoot></table>';
+            elA.innerHTML = h;
+        }
+
+        // participantes
+        const elP = document.getElementById('tabPart');
+        let h = '<table class="tabela"><thead><tr><th>Nome</th><th>CPF</th><th>Tipo</th><th class="num">% do rateio</th><th>Observação</th><th style="text-align:right;">Ações</th></tr></thead><tbody>';
+        socios.filter(ehAtivo).forEach(function (s) { h += '<tr><td><strong>' + esc(s.nome) + '</strong></td><td>' + esc(s.cpf || '—') + '</td><td>Sócio</td><td class="num">' + (s.percentual_rateio !== null && s.percentual_rateio !== undefined ? num(s.percentual_rateio).toLocaleString('pt-BR') + '%' : '—') + '</td><td>—</td><td style="text-align:right;"><a class="btn-mini" href="socios.html" title="Editar em Sócios & Acionistas" style="text-decoration:none;"><i class="fas fa-up-right-from-square"></i></a></td></tr>'; });
+        extras.forEach(function (p) { h += '<tr><td><strong>' + esc(p.nome) + '</strong>' + (p.ativo === false ? ' <span class="badge-st b-apagar">fora do rateio</span>' : '') + '</td><td>' + esc(p.cpf || '—') + '</td><td>Participante (ainda não sócio)</td><td class="num">' + num(p.percentual_rateio).toLocaleString('pt-BR') + '%</td><td>' + esc(p.observacao || '—') + '</td><td style="text-align:right; white-space:nowrap;"><button class="btn-mini" title="Editar" onclick="editarParticipante(' + Number(p.id) + ')"><i class="fas fa-pen"></i></button><button class="btn-mini" title="' + (p.ativo === false ? 'Voltar ao rateio' : 'Tirar do rateio') + '" onclick="alternarParticipante(' + Number(p.id) + ')"><i class="fas ' + (p.ativo === false ? 'fa-user-check' : 'fa-user-slash') + '"></i></button><button class="btn-mini perigo" title="Excluir" onclick="excluirParticipante(' + Number(p.id) + ')"><i class="fas fa-trash"></i></button></td></tr>'; });
+        if (!socios.filter(ehAtivo).length && !extras.length) h += '<tr><td colspan="6" style="text-align:center; color:var(--text-light); padding:24px;">Nenhum participante.</td></tr>';
+        elP.innerHTML = h + '</tbody></table>';
+    }
+
+    /* ---------- combinado do mês ---------- */
+    async function salvarMes() {
+        const cid = obterClienteIdAtivo(), mes = document.getElementById('f_mes').value;
+        if (!mes) { toast('Escolha o mês.', 'error'); return; }
+        const v = document.getElementById('f_valor').value;
+        const payload = { cliente_id: cid, competencia: mes, valor_por_socio: v === '' ? null : r2(num(v)), data_aporte: document.getElementById('f_data').value || null, observacao: document.getElementById('f_obs').value.trim() || null, updated_at: new Date().toISOString() };
+        const btn = document.getElementById('btnSalvarMes'); btn.disabled = true;
+        try {
+            const r = configMes ? await sb.from('rateio_aportes_mes').update(payload).eq('id', configMes.id).eq('cliente_id', cid).select().maybeSingle()
+                                : await sb.from('rateio_aportes_mes').insert([payload]).select().maybeSingle();
+            if (r.error) { toast('Erro ao salvar: ' + r.error.message, 'error'); return; }
+            configMes = r.data || configMes; toast('Combinado de ' + mesBR(mes) + ' salvo!');
+        } finally { btn.disabled = false; }
+    }
+
+    /* ---------- participantes extras ---------- */
+    function abrirPart() { document.getElementById('painelPart').classList.remove('recolhido'); }
+    function fecharPart() { ['p_id', 'p_nome', 'p_cpf', 'p_pct', 'p_obs'].forEach(function (i) { document.getElementById(i).value = ''; }); document.getElementById('painelPart').classList.add('recolhido'); }
+    function novoParticipante() { fecharPart(); abrirPart(); document.getElementById('p_nome').focus(); }
+    function editarParticipante(id) {
+        const p = extras.find(function (x) { return Number(x.id) === Number(id); }); if (!p) return;
+        fecharPart();
+        document.getElementById('p_id').value = p.id; document.getElementById('p_nome').value = p.nome || ''; document.getElementById('p_cpf').value = p.cpf || '';
+        document.getElementById('p_pct').value = p.percentual_rateio; document.getElementById('p_obs').value = p.observacao || '';
+        abrirPart();
+    }
+    async function salvarParticipante() {
+        const cid = obterClienteIdAtivo(), id = document.getElementById('p_id').value;
+        const nome = document.getElementById('p_nome').value.trim(), pct = document.getElementById('p_pct').value;
+        if (!nome) { toast('Informe o nome.', 'error'); return; }
+        if (pct === '' || num(pct) < 0 || num(pct) > 100) { toast('Informe o % do rateio (0 a 100).', 'error'); return; }
+        const payload = { cliente_id: cid, nome: nome, cpf: document.getElementById('p_cpf').value.trim() || null, percentual_rateio: num(pct), observacao: document.getElementById('p_obs').value.trim() || null, updated_at: new Date().toISOString() };
+        const r = id ? await sb.from('rateio_participantes').update(payload).eq('id', id).eq('cliente_id', cid) : await sb.from('rateio_participantes').insert([payload]);
+        if (r.error) { toast('Erro ao salvar: ' + r.error.message, 'error'); return; }
+        toast(id ? 'Participante atualizado!' : 'Participante incluído no rateio!'); fecharPart(); await carregar();
+    }
+    async function alternarParticipante(id) {
+        const p = extras.find(function (x) { return Number(x.id) === Number(id); }); if (!p) return;
+        const r = await sb.from('rateio_participantes').update({ ativo: p.ativo === false, updated_at: new Date().toISOString() }).eq('id', id).eq('cliente_id', obterClienteIdAtivo());
+        if (r.error) { toast('Erro: ' + r.error.message, 'error'); return; }
+        await carregar();
+    }
+    async function excluirParticipante(id) {
+        if (!confirm('Excluir este participante do rateio? (Não apaga nenhum lançamento financeiro.)')) return;
+        const r = await sb.from('rateio_participantes').delete().eq('id', id).eq('cliente_id', obterClienteIdAtivo());
+        if (r.error) { toast('Erro ao excluir: ' + r.error.message, 'error'); return; }
+        toast('Participante removido.'); await carregar();
+    }
+
+    /* ---------- carga ---------- */
+    async function carregar() {
+        const cid = obterClienteIdAtivo();
+        const elMes = document.getElementById('f_mes');
+        if (!elMes.value) elMes.value = mesAtual();
+        const mes = elMes.value, ini = mes + '-01', fim = fimDoMes(mes);
+        try {
+            const [rs, rp, rd, rt, rc] = await Promise.all([
+                sb.from('socios').select('id,nome,cpf,percentual_rateio,situacao').eq('cliente_id', cid),
+                sb.from('rateio_participantes').select('*').eq('cliente_id', cid).order('nome'),
+                sb.from('contas_pagar').select('id,descricao,fornecedor_nome,valor,vencimento,status,forma_pagamento,observacao,conta_contabil').eq('cliente_id', cid).gte('vencimento', ini).lte('vencimento', fim).order('vencimento').order('id'),
+                sb.from('transferencias').select('id,conta_origem,conta_destino,valor,data,observacao,favorecido_nome').eq('cliente_id', cid).gte('data', ini).lte('data', fim),
+                sb.from('rateio_aportes_mes').select('*').eq('cliente_id', cid).eq('competencia', mes).maybeSingle()
+            ]);
+            [rs, rd, rt].forEach(function (r) { if (r.error) throw r.error; });
+            socios = rs.data || [];
+            extras = rp.error ? [] : (rp.data || []);
+            despesasMes = (rd.data || []).filter(function (d) { return !/cancel/i.test(d.status || '') && !ehPatrimonial(d); });
+            transfMes = rt.data || [];
+            configMes = rc.error ? null : rc.data;
+            if (rp.error || rc.error) toast('As tabelas do rateio ainda não existem no banco: a tela funciona, mas não salva o combinado nem participantes extras.', 'error');
+        } catch (e) {
+            document.getElementById('tabDesp').innerHTML = '<div style="padding:30px; text-align:center; color:var(--danger); font-weight:600;">Erro ao carregar: ' + esc(e.message || e) + '</div>';
+            return;
+        }
+        document.getElementById('f_valor').value = configMes && configMes.valor_por_socio !== null ? configMes.valor_por_socio : '';
+        document.getElementById('f_valor').placeholder = '';
+        document.getElementById('f_data').value = configMes && configMes.data_aporte ? configMes.data_aporte : (mes + '-15');
+        document.getElementById('f_obs').value = configMes && configMes.observacao ? configMes.observacao : '';
+        recalcular();
+    }
+
+    /* ---------- impressão e CSV ---------- */
+    function executarImpressao() {
+        const c = calc; if (!c) return;
+        if (!c.linhas.length && !c.lista.length) { toast('Não há dados neste mês para imprimir.', 'error'); return; }
+        const linhas = [{ secao: '1. Despesas do mês de ' + mesBR(c.mes) }];
+        c.linhas.forEach(function (l) {
+            linhas.push({ c: [(l.d.descricao || '—') + (l.estimado ? ' (VALOR ESTIMADO)' : ''), l.d.fornecedor_nome || '—', dataBR(l.d.vencimento), brl(l.valor), situacaoTexto(l)], cls: l.compensa ? 'destaque' : '' });
+        });
+        linhas.push({ c: [{ t: 'Total das despesas do mês', cls: 'bold' }, '', '', { t: brl(c.total), cls: 'bold' }, ''] });
+        linhas.push(['Já adiantado pelos sócios (abatido dos aportes)', '', '', brl(c.adiantado), '']);
+        linhas.push(['Pago ou a pagar pela empresa', '', '', brl(r2(c.total - c.adiantado)), '']);
+        linhas.push({ secao: '2. Aportes dos sócios — ' + brl(c.cotaBase) + ' por sócio · data do aporte ' + dataBR(document.getElementById('f_data').value) });
+        c.aportes.forEach(function (x) {
+            const detalhe = 'Aporte ' + brl(x.aporte) + (x.adi ? ' (−) adiantado ' + brl(x.adi) : '');
+            const sit = x.aDepositar <= 0.004 ? 'Coberto pelos adiantamentos' : (x.falta <= 0.004 ? 'Depositado' : (x.dep > 0 ? 'Depositado ' + brl(x.dep) + '; falta ' + brl(x.falta) : 'A depositar'));
+            linhas.push({ c: [{ t: x.p.nome, cls: 'bold' }, detalhe, dataBR(document.getElementById('f_data').value), { t: brl(x.aDepositar), cls: 'bold' }, sit], cls: x.adi ? 'destaque' : '' });
+        });
+        linhas.push({ c: [{ t: 'Total dos aportes: ' + brl(c.totAporte), cls: 'bold' }, '(−) adiantado ' + brl(c.adiantado), '', { t: brl(c.totADep), cls: 'bold' }, 'Total a depositar'] });
+
+        const obs = [];
+        c.aportes.filter(function (x) { return x.adi > 0; }).forEach(function (x) {
+            const itens = c.linhas.filter(function (l) { return l.compensa && l.quem && l.quem.chave === x.p.chave; }).map(function (l) { return (l.d.descricao || '').replace(/^reembolso\s+[^-]+-\s*/i, '') + ' ' + brl(l.valor); });
+            obs.push('Abatimento de ' + x.p.nome.split(' ')[0] + ': adiantou ' + brl(x.adi) + ' em despesas da empresa (' + itens.join('; ') + '). Esse valor já conta como parte do aporte, que é igual ao dos demais sócios; por isso deposita ' + brl(x.aDepositar) + '.');
+        });
+        if (c.estimados.length) obs.push('Valor estimado: ' + c.estimados.map(function (l) { return (l.d.descricao || '').replace(/\s*-\s*valor estimado/i, '') + ' (' + brl(l.valor) + ')'; }).join('; ') + '. Quando o valor real for conhecido, o lançamento é ajustado e a diferença fica por conta da reserva em caixa, sem alterar o aporte dos sócios.');
+        if (Math.abs(c.difReserva) >= 0.01) obs.push(c.difReserva > 0 ? 'O arredondamento do aporte deixa ' + brl(c.difReserva) + ' na reserva em caixa.' : 'O arredondamento do aporte fica ' + brl(-c.difReserva) + ' abaixo das despesas; a diferença sai da reserva em caixa.');
+        else obs.push('Conferência: os aportes somam exatamente o total das despesas do mês; a reserva em caixa não se altera.');
+        const extraObs = document.getElementById('f_obs').value.trim(); if (extraObs) obs.push(extraObs);
+
+        ERPPrint.imprimir({
+            titulo: 'Rateio de Despesas e Aportes dos Sócios', subtitulo: 'Competência ' + mesBR(c.mes), codigo: 'FIN-RAT', orientacao: 'portrait',
+            filtros: [['Mês', mesBR(c.mes)], ['Data do aporte', dataBR(document.getElementById('f_data').value)], ['Participantes', String(c.lista.length)]],
+            resumo: [['Despesas do mês', brl(c.total)], ['Aporte por sócio', brl(c.cotaBase)], ['Já adiantado', brl(c.adiantado)], ['Total a depositar', brl(c.totADep)]],
+            colunas: [{ t: 'Despesa / Sócio', w: 3.2 }, { t: 'Fornecedor / Composição', w: 2.6 }, { t: 'Data', w: 0.9 }, { t: 'Valor (R$)', w: 1.2, a: 'right' }, { t: 'Situação', w: 1.9 }],
+            linhas: linhas,
+            observacao: obs.join('  •  ')
+        });
+    }
+    function exportarCsv() {
+        const c = calc; if (!c) return;
+        const f = function (v) { return Number(v).toFixed(2).replace('.', ','); };
+        const L = [['Despesas do mes ' + mesBR(c.mes)], ['Despesa', 'Fornecedor', 'Vencimento', 'Valor', 'Situacao']];
+        c.linhas.forEach(function (l) { L.push([(l.d.descricao || '') + (l.estimado ? ' (estimado)' : ''), l.d.fornecedor_nome || '', dataBR(l.d.vencimento), f(l.valor), situacaoTexto(l)]); });
+        L.push(['Total', '', '', f(c.total), '']); L.push([]);
+        L.push(['Aportes']); L.push(['Socio', '% rateio', 'Aporte do mes', 'Ja adiantado', 'A depositar', 'Depositado', 'Falta']);
+        c.aportes.forEach(function (x) { L.push([x.p.nome, x.p.pctUsado.toFixed(2).replace('.', ','), f(x.aporte), f(x.adi), f(x.aDepositar), f(x.dep), f(x.falta)]); });
+        const csv = '﻿' + L.map(function (l) { return l.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = 'rateio_aportes_' + c.mes + '.csv'; a.click();
+    }
+
+    window.onload = function () { carregar(); };
+</script>
+<button onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
+    <i class="fas fa-question"></i>
+</button>
+</body>
+</html>

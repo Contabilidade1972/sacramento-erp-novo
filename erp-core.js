@@ -83,7 +83,12 @@
         { nome:"Livros Fiscais", url:"fiscal_livros.html", icon:"fa-book-open", keywords:["livro","livros","fiscal","fiscais","entrada","saida","apuracao","registro"] },
         { nome:"Configurações Fiscais (regime tributário, CNPJ, certificado)", url:"configuracoes_fiscais.html", icon:"fa-sliders", keywords:["configuracoes fiscais","parametros fiscais","regime","regime tributario","simples nacional","lucro presumido","lucro real","mei","emitente","cnpj","cnae","certificado digital","ibs","cbs","reforma tributaria","receita federal","inscricao estadual"] },
         { nome:"Integração com a Receita (Integra Contador / Serpro)", url:"integracao_receita.html", icon:"fa-landmark", keywords:["integra contador","serpro","receita federal","ecac","e-cac","caixa postal","procuracao","autorizacao de acesso","dctfweb","pgdas","situacao fiscal","certificado digital","e-cnpj","integracao receita","consumer key"] },
+        { nome:"Apuração do Lucro Real", url:"fiscal_lucro_real.html", icon:"fa-building-columns", keywords:["lucro real","estimativa mensal","balancete de suspensão","lalur","lacs","prejuízo fiscal","pis não cumulativo","cofins não cumulativa","créditos de pis","ajuste anual"] },
+        { nome:"Apuração do Lucro Presumido", url:"fiscal_presumido.html", icon:"fa-scale-balanced", keywords:["lucro presumido","irpj","csll","pis","cofins","trimestral","lc 224","darf 2089","darf 2372"] },
         { nome:"Apuração de Impostos (mensal)", url:"fiscal_apuracao.html", icon:"fa-calculator", keywords:["apuracao","impostos","simples","das","iss","icms","pis","cofins","fiscal","mensal"] },
+        { nome:"DCTFWeb (declaração e DARF)", url:"fiscal_dctfweb.html", icon:"fa-file-shield", keywords:["dctfweb","dctf","darf","inss","previdencia","contribuicao","esocial","reinf","13","decimo terceiro","integra contador","declaracao"] },
+        { nome:"Histórico do eSocial (trazer folha)", url:"esocial_historico.html", icon:"fa-cloud-arrow-down", keywords:["esocial","historico","folha","trabalhadores","pro-labore","migrar","download","s-1200","s-2200","admissao"] },
+        { nome:"Monitor da Receita (Caixa Postal e Situação Fiscal)", url:"receita_monitor.html", icon:"fa-satellite-dish", keywords:["caixa postal","e-cac","intimacao","situacao fiscal","sitfis","pendencias","receita","monitor","mensagens"] },
         { nome:"Importar plano de contas, saldos e diário por planilha", url:"importar_planilhas.html", icon:"fa-table-list", keywords:["importar","importacao","planilha","csv","plano de contas","balancete","saldo de abertura","diario","lancamentos","migrar","migracao","simples","sem ecd"] },
         { nome:"Conexões Bancárias (extrato automático)", url:"bancos_conexoes.html", icon:"fa-plug", keywords:["conexao","conexoes","bancaria","bancarias","inter","extrato automatico","api","integracao"] },
         { nome:"Contas Bancárias / Caixa", url:"contas_bancarias.html", icon:"fa-university", keywords:["banco","caixa","saldo"] },
@@ -122,6 +127,7 @@
         { nome:"Extrato Bancário", url:"extrato_bancario.html", icon:"fa-file-invoice", keywords:["extrato","banco","movimento"] },
         { nome:"Conciliação OFX", url:"conciliacao.html", icon:"fa-check-double", keywords:["conciliacao","ofx","extrato"] },
         { nome:"Fechamento de Caixa", url:"fechamento_caixa.html", icon:"fa-cash-register", keywords:["fechamento","caixa","diario"] },
+        { nome:"Rateio e Aportes dos Sócios", url:"rateio_socios.html", icon:"fa-people-arrows", keywords:["rateio","aporte","socio","socios","divisao","reembolso"] },
         { nome:"Conciliação Cartões & PIX", url:"conciliacao_cartoes.html", icon:"fa-credit-card", keywords:["cartao","pix","gateway","mdr"] },
         { nome:"Relatórios & BI", url:"relatorios.html", icon:"fa-chart-bar", keywords:["relatorio","bi","indicador"] },
         { nome:"Backup de Dados", url:"backup.html", icon:"fa-database", keywords:["backup","dados","exportar"] },
@@ -133,8 +139,8 @@
 
     /* v7.3: botão do módulo no cabeçalho — mapa tela -> módulo (hub), para toda tela interna ter "Início" + "Módulo" */
     var MODULOS_PAI = [
-        { url: 'modulo_financeiro.html', nome: 'Módulo Financeiro', icone: 'fa-wallet', telas: ['aprovacao_pagamentos', 'bancos_conexoes', 'conciliacao', 'conciliacao_cartoes', 'contas_bancarias', 'contas_pagar', 'contas_receber', 'contratos_recorrentes', 'dre', 'extrato_analitico', 'extrato_bancario', 'faturas', 'fechamento_caixa', 'fluxo_de_caixa', 'open_finance', 'orcamentos', 'relatorio_parceiros_financeiro', 'relatorios', 'transferencias', 'parametros_taxas'] },
-        { url: 'modulo_contabil.html', nome: 'Contabilidade & Fiscal', icone: 'fa-book', telas: ['contabilidade', 'calendario_fiscal', 'configuracoes_fiscais', 'distribuicao_lucros', 'fiscal_apuracao', 'fiscal_contabil', 'fiscal_esocial', 'fiscal_livros', 'fiscal_nfse_emissao', 'fiscal_notas', 'importar_dados', 'importar_planilhas', 'exportar_contabil', 'integracao_receita', 'certificados_digitais', 'assinar_documento', 'documentos', 'canal_contabil', 'documentos_contabeis', 'acessos_contabilidade', 'gerar_ecd'] },
+        { url: 'modulo_financeiro.html', nome: 'Módulo Financeiro', icone: 'fa-wallet', telas: ['aprovacao_pagamentos', 'bancos_conexoes', 'conciliacao', 'conciliacao_cartoes', 'contas_bancarias', 'contas_pagar', 'contas_receber', 'contratos_recorrentes', 'dre', 'extrato_analitico', 'extrato_bancario', 'faturas', 'fechamento_caixa', 'fluxo_de_caixa', 'rateio_socios', 'open_finance', 'orcamentos', 'relatorio_parceiros_financeiro', 'relatorios', 'transferencias', 'parametros_taxas'] },
+        { url: 'modulo_contabil.html', nome: 'Contabilidade & Fiscal', icone: 'fa-book', telas: ['contabilidade', 'calendario_fiscal', 'configuracoes_fiscais', 'distribuicao_lucros', 'fiscal_apuracao', 'fiscal_presumido', 'fiscal_lucro_real', 'fiscal_dctfweb', 'esocial_historico', 'receita_monitor', 'fiscal_contabil', 'fiscal_esocial', 'fiscal_livros', 'fiscal_nfse_emissao', 'fiscal_notas', 'importar_dados', 'importar_planilhas', 'exportar_contabil', 'integracao_receita', 'certificados_digitais', 'assinar_documento', 'documentos', 'canal_contabil', 'documentos_contabeis', 'acessos_contabilidade', 'gerar_ecd'] },
         { url: 'modulo_tecnologia_pd.html', nome: 'Tecnologia & P&D', icone: 'fa-flask', telas: ['aportes_pd', 'ativos_pd', 'contratos_fomento', 'custos_pd', 'faturamento_pd', 'fomento_contratos', 'painel_saldos', 'projetos_pd', 'relatorio_pd', 'fluxo_caixa_pd', 'relatorios_performance', 'nfse_servicos'] },
         { url: 'cadastros_estrutura.html', nome: 'Cadastros & Estrutura', icone: 'fa-sitemap', telas: ['ativos_equipamentos', 'centros_custo', 'dados_empresa', 'importar_cadastros', 'parceiros', 'socios'] },
         { url: 'folha_rh.html', nome: 'Folha e RH', icone: 'fa-users', telas: ['importar_funcionarios'] },
@@ -218,6 +224,13 @@
         return c;
     }
     function salvarCtx(c) { try { if (c) localStorage.setItem('contadorCtx', JSON.stringify(c)); else localStorage.removeItem('contadorCtx'); } catch (e) {} }
+    // Emissão de NFS-e: a contabilidade emite pelo cliente aberto quando ele concedeu "Emitir notas fiscais" e "Usar certificado digital"
+    function nfseLiberadaConsulta() {
+        if (arquivoAtualCore !== 'fiscal_nfse_emissao.html') return false;
+        var c = ctxContador(), u = usuario(); if (!c || !u) return false;
+        var v = (c.vinculadas || []).filter(function (x) { return parseInt(x.id) === parseInt(u.cliente_id); })[0];
+        return !!(v && v.nf && v.cert);
+    }
     function emConsulta() {
         if (ehMasterCore()) return false;
         var c = ctxContador(), u = usuario();
@@ -282,7 +295,7 @@
         var c = ctxContador(), u = usuario();
         var nomeEmp = (c.nomes && c.nomes[u.cliente_id]) || ('Empresa ' + u.cliente_id);
         var h = '<div id="faixaConsultaCore" class="no-print"><span><i class="fas fa-eye"></i> <b>MODO CONSULTA</b> — você está vendo <b>' + escC(nomeEmp) +
-                '</b> como <b>' + escC(c.origemNome || 'Contabilidade') + '</b>. ' + (arquivoAtualCore === 'contabilidade.html' ? 'Nas demais telas é somente leitura; aqui, na Escrituração, a contabilidade lança conforme a permissão do vínculo.' : 'Somente leitura: ver, salvar PDF e imprimir.') + ' Os acessos ficam registrados.</span>' +
+                '</b> como <b>' + escC(c.origemNome || 'Contabilidade') + '</b>. ' + (arquivoAtualCore === 'contabilidade.html' ? 'Nas demais telas é somente leitura; aqui, na Escrituração, a contabilidade lança conforme a permissão do vínculo.' : (nfseLiberadaConsulta() ? 'Nas demais telas é somente leitura; aqui a contabilidade emite a nota pelo cliente, com o certificado dele (permissões concedidas).' : 'Somente leitura: ver, salvar PDF e imprimir.')) + ' Os acessos ficam registrados.</span>' +
                 '<button type="button" onclick="voltarMinhaEmpresaCore()"><i class="fas fa-undo"></i> Voltar para minha empresa</button></div>';
         var header = document.querySelector('.site-header');
         if (header) header.insertAdjacentHTML('afterend', h); else document.body.insertAdjacentHTML('afterbegin', h);
@@ -309,11 +322,11 @@
     function instalarGuardaConsulta() {
         if (window.__guardaConsulta || !emConsulta() || PAGINAS_LIVRES_CONSULTA.indexOf(arquivoAtualCore) > -1) return;
         window.__guardaConsulta = true;
-        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registar)/i;
+        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registrar)/i;
         var LIVRES = /(imprimir|print|pdf|csv|excel|exportar|filtrar|buscar|pesquisar|voltar|fechar|cancelar|limpar|aplicar|visualizar|detalhe|consultar)/i;
         var MSG = 'Modo consulta: a contabilidade só visualiza, salva PDF e imprime. Para lançar ou alterar, volte para a sua empresa.';
         document.addEventListener('click', function (e) {
-            if (!emConsulta()) return;
+            if (!emConsulta() || nfseLiberadaConsulta()) return;
             var el = e.target && e.target.closest ? e.target.closest('button, a, input[type="submit"], input[type="button"], [onclick]') : null;
             if (!el || el.closest('#faixaConsultaCore, .site-header, .search-global-box, #modalAlterarSenhaCore')) return;
             var visivel = (el.innerText || el.value || '').trim();
@@ -322,7 +335,7 @@
             if (VERBOS.test(texto)) { e.preventDefault(); e.stopImmediatePropagation(); avisoCore(MSG); }
         }, true);
         document.addEventListener('submit', function (e) {
-            if (!emConsulta()) return;
+            if (!emConsulta() || nfseLiberadaConsulta()) return;
             if (e.target && e.target.closest && e.target.closest('#faixaConsultaCore, #modalAlterarSenhaCore')) return;
             e.preventDefault(); e.stopImmediatePropagation(); avisoCore(MSG);
         }, true);

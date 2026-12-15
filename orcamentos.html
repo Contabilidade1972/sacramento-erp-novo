@@ -8,6 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="auth-guard.js"></script>
+    <script src="erp-print.js"></script>
     <style>
         :root {
             --primary: #2563eb;
@@ -105,6 +106,7 @@
 <div class="container">
     <div class="page-toolbar">
         <a href="modulo_financeiro.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Voltar ao Hub Financeiro</a>
+        <button class="btn-acao" id="btnImprimirLista" type="button" onclick="imprimirLista()" style="background:var(--success);"><i class="fas fa-print"></i> Imprimir lista</button>
     </div>
 
     <div class="card">
@@ -161,7 +163,7 @@
                     </tr>
                 </thead>
                 <tbody id="tbodyOrcamentos">
-                    <tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-light);">A carregar orçamentos...</td></tr>
+                    <tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-light);">Carregando orçamentos...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -249,7 +251,7 @@ async function carregarOrcamentos() {
     const cid = clienteIdAtual();
     const tbody = document.getElementById('tbodyOrcamentos');
     if(!tbody) return;
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-light);">A carregar orçamentos...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-light);">Carregando orçamentos...</td></tr>';
 
     const { data, error } = await sb.from('orcamentos').select('*').eq('cliente_id', cid).order('id', { ascending: false });
     if (error) {
@@ -297,6 +299,7 @@ function renderTabela() {
                 <td>${dataAlt}</td>
                 <td style="text-align:right; display:flex; gap:6px; justify-content:flex-end; align-items:center;">
                     ${btnAcaoEsteira}
+                    <button class="btn-icon" onclick="imprimirOrcamento(${o.id})" title="Imprimir orçamento para o cliente"><i class="fas fa-print"></i></button>
                     ${btnEditar}
                     <button class="btn-icon" onclick="excluirOrcamento(${o.id})" title="Excluir" style="color:var(--danger);"><i class="fas fa-trash"></i></button>
                 </td>
@@ -376,6 +379,42 @@ async function salvarOrcamento() {
 }
 
 let convertendoOrc = false;
+// Impressão no padrão do sistema (ERPPrint): orçamento individual para o cliente e lista geral
+function dataBRorc(s) { s = String(s || '').substring(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '—'; }
+function imprimirOrcamento(id) {
+    const o = orcamentosCache.find(x => x.id == id);
+    if (!o) return;
+    const conv = /convertid|faturad/i.test(o.status || '');
+    ERPPrint.imprimir({
+        titulo: 'Orçamento nº ' + o.id,
+        subtitulo: 'Proposta comercial',
+        codigo: 'FIN-ORC',
+        orientacao: 'portrait',
+        filtros: [['Cliente', o.cliente_nome || '—'], ['CPF/CNPJ', o.cliente_cnpj || o.cliente_doc || '—'], ['Emitido em', dataBRorc(o.created_at)]],
+        resumo: [['Valor total', formatBRL(valorOrc(o))], ['Vencimento previsto', dataBRorc(o.vencimento)], ['Situação', conv ? 'Aprovado e faturado' : 'Aguardando aprovação do cliente']],
+        colunas: [{ t: 'Descrição dos itens / serviços', w: 5 }, { t: 'Valor (R$)', w: 1.4, a: 'right' }],
+        linhas: [[o.descricao || '—', formatBRL(valorOrc(o)).replace('R$', '').trim()]],
+        totais: ['TOTAL', formatBRL(valorOrc(o)).replace('R$', '').trim()],
+        observacao: 'Proposta sujeita a confirmação. Valores em reais (R$).',
+        assinaturas: ['Pela empresa', 'De acordo do cliente']
+    });
+}
+function imprimirLista() {
+    if (!orcamentosCache.length) { alert('Não há orçamentos para imprimir.'); return; }
+    const conv = o => /convertid|faturad/i.test(o.status || '');
+    const tot = orcamentosCache.reduce((s, o) => s + valorOrc(o), 0);
+    const pend = orcamentosCache.filter(o => !conv(o));
+    ERPPrint.imprimir({
+        titulo: 'Orçamentos Emitidos', subtitulo: 'Propostas comerciais e conversão em fatura', codigo: 'FIN-ORCL', orientacao: 'landscape',
+        filtros: [['Situação', 'Todos']],
+        resumo: [['Orçamentos', String(orcamentosCache.length)], ['Pendentes', String(pend.length) + ' · ' + formatBRL(pend.reduce((s, o) => s + valorOrc(o), 0))], ['Convertidos', String(orcamentosCache.length - pend.length)], ['Valor total', formatBRL(tot)]],
+        colunas: [{ t: 'Nº', w: 0.6 }, { t: 'Cliente', w: 2.4 }, { t: 'Descrição', w: 3 }, { t: 'Vencimento', w: 1 }, { t: 'Situação', w: 1.1 }, { t: 'Valor (R$)', w: 1.2, a: 'right' }],
+        linhas: orcamentosCache.map(o => [String(o.id), o.cliente_nome || '—', o.descricao || '—', dataBRorc(o.vencimento), conv(o) ? 'Convertido' : 'Pendente', formatBRL(valorOrc(o)).replace('R$', '').trim()]),
+        totais: ['TOTAL', '', '', '', '', formatBRL(tot).replace('R$', '').trim()],
+        assinaturas: ['Responsável comercial']
+    });
+}
+
 async function converterOrcamento(id) {
     if (convertendoOrc) return;
     const o = orcamentosCache.find(x => x.id == id);

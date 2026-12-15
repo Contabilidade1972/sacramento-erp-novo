@@ -32,7 +32,7 @@
         'fechamento_caixa.html': 'financeiro', 'fluxo_de_caixa.html': 'financeiro', 'orcamentos.html': 'financeiro',
         'relatorio_parceiros_financeiro.html': 'financeiro', 'relatorios.html': 'financeiro', 'transferencias.html': 'financeiro',
         'open_finance.html': 'financeiro',
-        'modulo_contabil.html': 'contabil_fiscal', 'contabilidade.html': 'contabil_fiscal', 'fiscal_apuracao.html': 'contabil_fiscal',
+        'modulo_contabil.html': 'contabil_fiscal', 'contabilidade.html': 'contabil_fiscal', 'fiscal_apuracao.html': 'contabil_fiscal', 'fiscal_presumido.html': 'contabil_fiscal', 'fiscal_lucro_real.html': 'contabil_fiscal',
         'fiscal_livros.html': 'contabil_fiscal', 'distribuicao_lucros.html': 'contabil_fiscal', 'fiscal_notas.html': 'contabil_fiscal', 'fiscal_contabil.html': 'contabil_fiscal', 'exportar_contabil.html': 'contabil_fiscal', 'gerar_ecd.html': 'contabil_fiscal',
         'calendario_fiscal.html': 'contabil_fiscal', 'configuracoes_fiscais.html': 'contabil_fiscal',
         'certificados_digitais.html': 'contabil_fiscal', 'assinar_documento.html': 'contabil_fiscal',
@@ -43,7 +43,7 @@
         'faturamento_pd.html': 'tecnologia_pd', 'ativos_pd.html': 'tecnologia_pd', 'painel_saldos.html': 'tecnologia_pd',
         'relatorio_pd.html': 'tecnologia_pd',
         'fluxo_caixa_pd.html': 'tecnologia_pd', 'relatorios_performance.html': 'tecnologia_pd', 'nfse_servicos.html': 'tecnologia_pd',
-        'fiscal_esocial.html': 'contabil_fiscal', 'fiscal_nfse_emissao.html': 'contabil_fiscal', 'integracao_receita.html': 'contabil_fiscal',
+        'fiscal_esocial.html': 'contabil_fiscal', 'fiscal_dctfweb.html': 'contabil_fiscal', 'esocial_historico.html': 'contabil_fiscal', 'receita_monitor.html': 'contabil_fiscal', 'fiscal_nfse_emissao.html': 'contabil_fiscal', 'integracao_receita.html': 'contabil_fiscal',
         'importar_dados.html': 'contabil_fiscal', 'importar_planilhas.html': 'contabil_fiscal', 'documentos.html': 'contabil_fiscal',
         'bancos_conexoes.html': 'financeiro', 'parametros_taxas.html': 'financeiro',
         'cte.html': 'transporte',
@@ -129,7 +129,7 @@
     /* ---------- faixa de aviso ---------- */
     function faixa(cor, icone, html, fechavel) {
         if (document.getElementById('faixaLicencaCore')) return;
-        var chave = 'faixaLicFechada_' + new Date().toISOString().slice(0, 10);
+        var chave = 'faixaLicFechada_' + new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
         if (fechavel) { try { if (sessionStorage.getItem(chave)) return; } catch (e) {} }
         var cores = { azul: ['#dbeafe', '#1e3a8a', '#3b82f6'], amarelo: ['#fef3c7', '#78350f', '#f59e0b'], vermelho: ['#fee2e2', '#7f1d1d', '#ef4444'], cinza: ['#e2e8f0', '#1e293b', '#64748b'] };
         var c = cores[cor] || cores.azul;
@@ -165,7 +165,7 @@
     /* ---------- bloqueio parcial: só consulta ---------- */
     function instalarSoConsulta() {
         if (LIVRES_PARCIAL.indexOf(pagina) > -1) return;
-        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registar|enviar)/i;
+        var VERBOS = /(salvar|gravar|excluir|remover|apagar|deletar|cadastrar|incluir|adicionar|\bnov[oa]\b|editar|alterar|importar|lan[cç]ar|emitir|aprovar|reprovar|liquidar|quitar|estornar|conciliar|transmitir|criar|duplicar|restaurar|confirmar|registrar|registrar|enviar)/i;
         var LIVRES = /(imprimir|print|pdf|csv|excel|exportar|filtrar|buscar|pesquisar|voltar|fechar|cancelar|limpar|aplicar|visualizar|detalhe|consultar|sair)/i;
         var MSG = 'Acesso limitado (somente consulta) por pendência na licença. Fale com ' + contato() + '.';
         document.addEventListener('click', function (e) {

@@ -3,307 +3,297 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Contratos & Faturamento Recorrente — Sacramento ERP</title>
+    <title>Contratos & Recorrências — Sacramento ERP</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
     <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
     <style>
         :root {
             --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
             --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
             --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
         }
-
-        body:not(.usuario-master) .empresa-selector {
-            display: none !important;
-            visibility: hidden !important;
-        }
-
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
 
-        .site-header {
-            background: var(--secondary); color: #fff; padding: 14px 30px; display: flex; justify-content: space-between; align-items: center;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 1000;
-        }
-        .site-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
-        .brand-logo-box { width: 38px; height: 38px; background: linear-gradient(135deg, #3b82f6, #2563eb); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
-        .brand-info h1 { font-size: 15px; font-weight: 800; letter-spacing: -0.5px; }
-        .brand-info span { font-size: 9px; color: #93c5fd; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
-
-        .site-nav-right { display: flex; align-items: center; gap: 14px; }
-        .empresa-selector { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 6px 12px; }
-        .empresa-selector select { border: none; background: transparent; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer; outline: none; }
-        .empresa-selector select option { color: #000; }
-        .user-box { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #fff; }
-        .btn-sair { background: #dc2626; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-        .btn-sair:hover { background: #b91c1c; }
-
-        .container { max-width: 1350px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 24px; }
-
-        .page-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-        .btn-voltar { background: #64748b; color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; transition: 0.2s; }
-        .btn-voltar:hover { background: #475569; }
-
-        .toolbar { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); }
-        .filtro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; width: 100%; }
-        .filtro-group { display: flex; flex-direction: column; gap: 6px; }
-        .filtro-group label { font-size: 11px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.5px; }
-        .filtro-group select, .filtro-group input { height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; color: var(--text-main); font-weight: 600; outline: none; }
-        .filtro-group select:focus, .filtro-group input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
-
-        .toolbar-actions { display: flex; gap: 10px; width: 100%; justify-content: flex-end; align-items: center; border-top: 1px solid var(--border); padding-top: 14px; }
-
-        .card-table { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        thead th { background: var(--bg); text-align: left; padding: 12px 16px; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); letter-spacing: 0.5px; }
-        tbody td { padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--text-main); }
-        tbody tr:hover { background: #f8fafc; }
-        .num { text-align: right; }
-        .vazio { text-align: center; color: var(--text-light); padding: 32px; font-weight: 500; }
-
-        .badge-status { padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-        .badge-ativo { background: #d1fae5; color: #065f46; }
-        .badge-suspenso { background: #fee2e2; color: #991b1b; }
-
-        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; transition: background 0.2s; box-shadow: 0 2px 6px rgba(37,99,235,0.2); font-family: inherit; }
         .btn-acao:hover { background: var(--primary-dark); }
-        .btn-secundario { background: #e2e8f0; color: var(--text-main); border: none; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; }
-        .btn-secundario:hover { background: #cbd5e1; }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
 
-        footer { text-align: center; padding: 24px; font-size: 12px; color: var(--text-light); border-top: 1px solid var(--border); background: var(--card); margin-top: auto; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--secondary); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.vermelho { border-top-color: var(--danger); } .kpi-card.cinza { border-top-color: #94a3b8; } .kpi-card.azul { border-top-color: var(--primary); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 24px; font-weight: 800; color: var(--secondary); letter-spacing: -0.5px; }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .filtros-box { display: grid; grid-template-columns: 1fr 1fr 1.2fr 1.6fr 1.6fr auto; gap: 14px; align-items: flex-end; background: var(--bg); padding: 18px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 16px; }
+        .atalhos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        .chip { border: 1.5px solid var(--border); background: #fff; color: var(--text-main); border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+        .chip:hover { background: var(--bg); }
+        .chip.ativo { background: var(--secondary); color: #fff; border-color: var(--secondary); }
+
+        .aviso { display: none; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .tabela tfoot td { background: var(--bg); font-weight: 800; border-top: 2px solid var(--border); border-bottom: none; }
+        .pos { color: #047857; font-weight: 700; } .neg { color: #b91c1c; font-weight: 700; }
+        .sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 2px; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; }
+        .badge-ent { background: #dcfce7; color: #166534; } .badge-sai { background: #fee2e2; color: #991b1b; }
+
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 4000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+
+        .abas { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+        .det td { background:#f8fafc; font-size:12px; }
+        .det table { width:100%; border-collapse:collapse; } .det table td { padding:6px 10px; border-bottom:1px solid var(--border); background:transparent; }
+        .badge-vig { background:#dcfce7; color:#166534; } .badge-atr { background:#fee2e2; color:#991b1b; } .badge-enc { background:#e2e8f0; color:#334155; }
+        .lnk { background:none; border:none; color:var(--primary); font-weight:700; cursor:pointer; font-family:inherit; font-size:12px; }
+        .dica { background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; padding:10px 14px; border-radius:10px; font-size:12.5px; margin-bottom:14px; }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .filtros-box { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 600px) { .kpi-grid, .filtros-box { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
-
-<header class="site-header">
-    <a href="index.html" class="site-brand">
-        <div class="brand-logo-box"><i class="fas fa-cube"></i></div>
-        <div class="brand-info">
-            <h1>Sacramento ERP</h1>
-            <span>Portal Corporativo</span>
-        </div>
-    </a>
-    <div class="site-nav-right">
-        <div class="empresa-selector" id="boxSeletorEmpresa">
-            <i class="fas fa-building" style="color: #93c5fd;"></i>
-            <select id="selectEmpresa" onchange="trocarEmpresa()"></select>
-        </div>
-        <div class="user-box">
-            <i class="fas fa-user-circle" style="font-size: 16px; color: #93c5fd;"></i>
-            <span id="userName">Usuário</span>
-        </div>
-        <button class="btn-sair" onclick="sair()"><i class="fas fa-sign-out-alt"></i> Sair</button>
-    </div>
-</header>
+<div class="toast-container" id="toastContainer"></div>
 
 <div class="container">
-    
     <div class="page-toolbar">
-        <a href="modulo_financeiro.html" class="btn-voltar"><i class="fas fa-arrow-left"></i> Voltar ao Módulo Financeiro</a>
-        <button class="btn-acao" onclick="alert('Funcionalidade de Novo Contrato Recorrente aberta.')"><i class="fas fa-plus"></i> Novo Contrato</button>
+        <a href="modulo_financeiro.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Voltar ao Módulo Financeiro</a>
+        <a href="contas_receber.html?recorrente=1" class="btn-acao" id="btnNovoReceita"><i class="fas fa-plus"></i> Nova receita recorrente</a>
+        <a href="contas_pagar.html?recorrente=1" class="btn-acao cinza" id="btnNovoDespesa"><i class="fas fa-plus"></i> Nova despesa recorrente</a>
+        <button class="btn-acao sucesso" type="button" id="btnImprimir" onclick="executarImpressao()"><i class="fas fa-print"></i> Imprimir</button>
     </div>
 
-    <!-- BARRA DE FILTROS AVANÇADA -->
-    <div class="toolbar">
-        <div class="filtro-grid">
-            <div class="filtro-group">
-                <label>Status do Contrato</label>
-                <select id="filtroStatus" onchange="carregarContratos()">
-                    <option value="todos">Todos os Status</option>
-                    <option value="ativo">Apenas Ativos</option>
-                    <option value="suspenso">Apenas Suspensos</option>
-                </select>
-            </div>
-            <div class="filtro-group">
-                <label>Pesquisar (Cliente / Objeto)</label>
-                <input type="text" id="filtroTexto" placeholder="Ex: Nome do cliente, serviço..." oninput="carregarContratos()">
-            </div>
-        </div>
-        <div class="toolbar-actions">
-            <button class="btn-secundario" onclick="limparFiltros()"><i class="fas fa-eraser"></i> Limpar Filtros</button>
-            <button class="btn-acao" onclick="carregarContratos()"><i class="fas fa-filter"></i> Aplicar Filtros</button>
-            <button class="btn-acao" style="background: var(--success);" onclick="window.print()"><i class="fas fa-print"></i> Imprimir</button>
-        </div>
+    <div>
+        <div class="page-title"><i class="fas fa-file-contract" style="color:var(--primary);"></i> Contratos & Recorrências</div>
+        <div class="page-subtitle">Mensalidades, assinaturas e despesas fixas: cada contrato reúne as parcelas mensais lançadas como recorrentes no Contas a Receber e no Contas a Pagar</div>
     </div>
 
-    <!-- TABELA DE CONTRATOS -->
-    <div class="card-table">
-        <div style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <div>
-                <h3 style="font-size:18px; font-weight:800; color:var(--secondary);">Contratos & Faturamento Recorrente</h3>
-                <p style="font-size:12px; color:var(--text-light); margin-top:2px;">Gestão de assinaturas, mensalidades e geração automática de títulos a receber.</p>
-            </div>
-            <div id="resumoContratos" style="font-size: 13px; font-weight: 700; color: var(--secondary);">
-                Total Contratos Ativos: R\$ 0,00 / mês
-            </div>
-        </div>
-        <table>
-            <thead>
-                <tr>
-                    <th>Cliente / Parceiro</th>
-                    <th>Objeto do Contrato</th>
-                    <th>Dia Venc.</th>
-                    <th>Início / Fim</th>
-                    <th>Status</th>
-                    <th class="num">Valor Mensal (R\$)</th>
-                </tr>
-            </thead>
-            <tbody id="tbodyContratos">
-                <tr><td colspan="6" class="vazio">A carregar contratos ativos...</td></tr>
-            </tbody>
-        </table>
+    <div class="kpi-grid">
+        <div class="kpi-card azul"><span class="kpi-title">Contratos em vigor</span><span class="kpi-value" id="kpiVigor">0</span><span class="kpi-sub" id="kpiVigorSub">&nbsp;</span></div>
+        <div class="kpi-card verde"><span class="kpi-title">Receita recorrente por mês</span><span class="kpi-value" id="kpiReceita" style="color:var(--success);">R$ 0,00</span><span class="kpi-sub">Soma dos contratos de receita em vigor</span></div>
+        <div class="kpi-card vermelho"><span class="kpi-title">Despesa recorrente por mês</span><span class="kpi-value" id="kpiDespesa" style="color:var(--danger);">R$ 0,00</span><span class="kpi-sub">Soma dos contratos de despesa em vigor</span></div>
+        <div class="kpi-card cinza"><span class="kpi-title">Parcelas vencidas em aberto</span><span class="kpi-value" id="kpiAtraso">R$ 0,00</span><span class="kpi-sub" id="kpiAtrasoSub">&nbsp;</span></div>
     </div>
 
+    <div class="panel">
+        <div class="dica"><i class="fas fa-lightbulb"></i> Para criar um contrato, lance o primeiro título no Contas a Receber (ou a Pagar) com <b>Recorrente = Sim (Mensal)</b> e o número de meses. O sistema gera todas as parcelas e o contrato aparece aqui sozinho.</div>
+        <div class="abas">
+            <button class="chip ativo" type="button" data-t="receber" onclick="trocarAba('receber')"><i class="fas fa-arrow-down"></i> Receitas recorrentes</button>
+            <button class="chip" type="button" data-t="pagar" onclick="trocarAba('pagar')"><i class="fas fa-arrow-up"></i> Despesas recorrentes</button>
+        </div>
+        <div class="filtros-box" style="grid-template-columns: 1fr 2fr auto;">
+            <div><label for="filtroStatus">Situação</label>
+                <select id="filtroStatus" class="form-control" onchange="desenhar()">
+                    <option value="todos">Todas</option>
+                    <option value="vigor">Em vigor</option>
+                    <option value="atraso">Com parcela vencida</option>
+                    <option value="encerrado">Encerrados</option>
+                </select></div>
+            <div><label for="filtroTexto">Pesquisar</label><input type="text" id="filtroTexto" class="form-control" placeholder="Cliente, fornecedor ou descrição..." oninput="desenhar()"></div>
+            <div><button class="btn-acao cinza" type="button" onclick="limparFiltros()"><i class="fas fa-eraser"></i> Limpar</button></div>
+        </div>
+        <div class="table-wrap" id="lista"><div style="padding:30px; text-align:center; color:var(--text-light);">Carregando...</div></div>
+    </div>
 </div>
 
-<footer>
-    Sacramento ERP — Sistema de Gestão Empresarial de Alta Performance © 2026
-</footer>
-
 <script>
-    const sb = supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
     const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    let contratos = { receber: [], pagar: [] };
+    let aba = 'receber';
+    let aberto = {};
+    let visiveis = [];
 
-    function obterUsuario() {
-        try { return JSON.parse(localStorage.getItem('usuarioLogado') || 'null'); } catch(e) { return null; }
-    }
-
-    function ehMaster() {
-        const u = obterUsuario();
-        if (!u || !u.email) return false;
-        return u.email.toLowerCase().trim() === EMAIL_MASTER.toLowerCase().trim();
-    }
-
-    function clienteIdAtual() {
-        const u = obterUsuario();
-        if (!u) return 1;
-        if (ehMaster()) {
-            try { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); } catch(e) {}
-            return u.cliente_id ? parseInt(u.cliente_id) : 2;
-        }
-        return u.cliente_id ? parseInt(u.cliente_id) : 2;
-    }
-
-    function formatarMoeda(valor) {
-        let num = parseFloat(valor) || 0;
-        return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    }
-
-    function limparFiltros() {
-        document.getElementById('filtroStatus').value = 'todos';
-        document.getElementById('filtroTexto').value = '';
-        carregarContratos();
-    }
-
-    function sair() {
-        if (confirm('Deseja realmente sair?')) {
-            localStorage.removeItem('usuarioLogado');
-            localStorage.removeItem('empresaSelecionada');
-            location.href = 'login.html';
-        }
-    }
-
-    async function carregarContratos() {
-        const cid = clienteIdAtual();
-        const statusFiltro = document.getElementById('filtroStatus').value;
-        const textoFiltro = document.getElementById('filtroTexto').value.toLowerCase().trim();
-
-        const tbody = document.getElementById('tbodyContratos');
-        tbody.innerHTML = `<tr><td colspan="6" class="vazio">A consultar contratos...</td></tr>`;
-
+    function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+    function fmtBR(n) { return (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function B(n) { return 'R$ ' + fmtBR(n); }
+    function dataBR(s) { s = String(s || '').substring(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '—'; }
+    function hoje() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function obterClienteIdAtivo() {
         try {
-            const { data, error } = await sb.from('contas_receber').select('*').eq('cliente_id', cid);
+            const u = JSON.parse(localStorage.getItem('usuarioLogado') || '{}');
+            const isMaster = (u.email || '').toLowerCase().trim() === EMAIL_MASTER || (u.perfil || '').toLowerCase().includes('master');
+            if (isMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) return parseInt(sel); }
+            return u.cliente_id ? parseInt(u.cliente_id) : 1;
+        } catch (e) { return 1; }
+    }
+    function toast(msg, type) {
+        type = type || 'success';
+        const c = document.getElementById('toastContainer');
+        const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x);
+        setTimeout(function () { x.remove(); }, type === 'error' ? 7000 : 3500);
+    }
 
-            if (error) {
-                tbody.innerHTML = `<tr><td colspan="6" class="vazio" style="color:var(--danger);">Erro ao consultar base: ${error.message}</td></tr>`;
-                return;
-            }
+    // Uma parcela recorrente tem a descrição "Texto (3/12)". O contrato é o conjunto
+    // de parcelas com o mesmo parceiro e o mesmo texto-base.
+    function baseDescricao(d) { return String(d || '').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim(); }
+    function quitado(t, tipo) {
+        const s = norm(t.status);
+        return tipo === 'receber' ? (s === 'recebido' || s === 'pago' || !!t.data_recebimento) : (s === 'pago' || !!t.data_pagamento);
+    }
+    function montar(lista, tipo) {
+        const hj = hoje(), grupos = {};
+        (lista || []).forEach(function (t) {
+            if (norm(t.status) === 'cancelado') return;
+            const parceiro = tipo === 'receber' ? (t.cliente_nome || t.cliente || '—') : (t.fornecedor_nome || t.fornecedor || '—');
+            const desc = baseDescricao(t.descricao);
+            const k = norm(parceiro) + '|' + norm(desc);
+            const g = grupos[k] || (grupos[k] = { tipo: tipo, chave: tipo + '|' + k, parceiro: parceiro, descricao: desc, centro: t.centro_custo || '', parcelas: [] });
+            g.parcelas.push({ id: t.id, venc: String(t.vencimento || '').substring(0, 10), valor: Number(t.valor) || 0, quitado: quitado(t, tipo), descricao: t.descricao });
+        });
+        return Object.keys(grupos).map(function (k) {
+            const g = grupos[k];
+            g.parcelas.sort(function (a, b) { return a.venc < b.venc ? -1 : a.venc > b.venc ? 1 : 0; });
+            const abertas = g.parcelas.filter(function (p) { return !p.quitado; });
+            const vencidas = abertas.filter(function (p) { return p.venc && p.venc < hj; });
+            const prox = abertas.filter(function (p) { return p.venc >= hj; })[0] || null;
+            const ultima = g.parcelas[g.parcelas.length - 1];
+            const dias = {}; g.parcelas.forEach(function (p) { const d = parseInt(p.venc.substring(8, 10), 10); if (d) dias[d] = (dias[d] || 0) + 1; });
+            g.dia = Object.keys(dias).sort(function (a, b) { return dias[b] - dias[a]; })[0] || '';
+            g.inicio = g.parcelas[0].venc; g.fim = ultima.venc;
+            g.valorMensal = (prox || ultima).valor;
+            g.total = g.parcelas.length; g.quitadas = g.parcelas.length - abertas.length;
+            g.vencidas = vencidas.length; g.valorVencido = vencidas.reduce(function (s, p) { return s + p.valor; }, 0);
+            g.proximo = prox ? prox.venc : '';
+            g.situacao = !abertas.length ? 'encerrado' : (vencidas.length ? 'atraso' : 'vigor');
+            return g;
+        }).sort(function (a, b) { return a.parceiro.localeCompare(b.parceiro, 'pt-BR') || a.descricao.localeCompare(b.descricao, 'pt-BR'); });
+    }
 
-            if (!data || data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="vazio">Nenhum contrato recorrente cadastrado para esta empresa.</td></tr>`;
-                document.getElementById('resumoContratos').innerText = `Total Contratos Ativos: R$ 0,00 / mês`;
-                return;
-            }
+    function rotuloSit(s) { return s === 'vigor' ? 'Em vigor' : s === 'atraso' ? 'Parcela vencida' : 'Encerrado'; }
+    function badgeSit(s) { return '<span class="badge-st ' + (s === 'vigor' ? 'badge-vig' : s === 'atraso' ? 'badge-atr' : 'badge-enc') + '">' + rotuloSit(s) + '</span>'; }
 
-            let lista = [];
-            data.forEach((item, index) => {
-                let valor = parseFloat(item.valor) || 1500.00;
-                let cliente = item.cliente || `Cliente Recorrente 0${index + 1}`;
-                let desc = item.descricao || 'Contrato de Prestação de Serviços Logísticos';
-                let status = 'ativo'; // Simulando status padrão ativo
+    function trocarAba(t) {
+        aba = t; aberto = {};
+        document.querySelectorAll('.abas .chip').forEach(function (b) { b.classList.toggle('ativo', b.getAttribute('data-t') === t); });
+        desenhar();
+    }
+    function limparFiltros() { document.getElementById('filtroStatus').value = 'todos'; document.getElementById('filtroTexto').value = ''; desenhar(); }
+    function alternar(i) { const k = visiveis[i].chave; aberto[k] = !aberto[k]; desenhar(); }
 
-                let matchStatus = (statusFiltro === 'todos' || status === statusFiltro);
-                let matchTexto = (!textoFiltro || cliente.toLowerCase().includes(textoFiltro) || desc.toLowerCase().includes(textoFiltro));
+    function kpis() {
+        const todos = contratos.receber.concat(contratos.pagar);
+        const ativos = todos.filter(function (c) { return c.situacao !== 'encerrado'; });
+        const soma = function (l) { return l.reduce(function (s, c) { return s + c.valorMensal; }, 0); };
+        document.getElementById('kpiVigor').textContent = ativos.length;
+        document.getElementById('kpiVigorSub').textContent = contratos.receber.filter(function (c) { return c.situacao !== 'encerrado'; }).length + ' de receita · ' + contratos.pagar.filter(function (c) { return c.situacao !== 'encerrado'; }).length + ' de despesa';
+        document.getElementById('kpiReceita').textContent = B(soma(contratos.receber.filter(function (c) { return c.situacao !== 'encerrado'; })));
+        document.getElementById('kpiDespesa').textContent = B(soma(contratos.pagar.filter(function (c) { return c.situacao !== 'encerrado'; })));
+        const venc = todos.reduce(function (s, c) { return s + c.valorVencido; }, 0), qv = todos.reduce(function (s, c) { return s + c.vencidas; }, 0);
+        document.getElementById('kpiAtraso').textContent = B(venc);
+        document.getElementById('kpiAtrasoSub').textContent = qv ? qv + (qv === 1 ? ' parcela' : ' parcelas') + ' para cobrar ou pagar' : 'Nenhuma parcela vencida';
+    }
 
-                if (matchStatus && matchTexto) {
-                    lista.push({
-                        cliente: cliente,
-                        descricao: desc,
-                        status: status,
-                        valor: valor
-                    });
-                }
-            });
+    function filtrar() {
+        const st = document.getElementById('filtroStatus').value, tx = norm(document.getElementById('filtroTexto').value);
+        return contratos[aba].filter(function (c) {
+            return (st === 'todos' || c.situacao === st) && (!tx || norm(c.parceiro + ' ' + c.descricao).indexOf(tx) >= 0);
+        });
+    }
 
-            if (lista.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="vazio">Nenhum contrato corresponde aos critérios de filtro.</td></tr>`;
-                document.getElementById('resumoContratos').innerText = `Total Contratos Ativos: R$ 0,00 / mês`;
-                return;
-            }
-
-            let totalMensal = 0;
-            let html = '';
-
-            lista.forEach(item => {
-                totalMensal += item.valor;
-                html += `<tr>
-                    <td><strong>${item.cliente}</strong></td>
-                    <td>${item.descricao}</td>
-                    <td>Todo dia 10</td>
-                    <td>01/01/2026 a 31/12/2026</td>
-                    <td><span class="badge-status badge-ativo">Ativo</span></td>
-                    <td class="num" style="font-weight:700; color:var(--success);">${formatarMoeda(item.valor)}</td>
-                </tr>`;
-            });
-
-            tbody.innerHTML = html;
-            document.getElementById('resumoContratos').innerText = `Total Contratos Ativos: ${formatarMoeda(totalMensal)} / mês`;
-
-        } catch (err) {
-            tbody.innerHTML = `<tr><td colspan="6" class="vazio" style="color:var(--danger);">Erro de execução: ${err.message}</td></tr>`;
+    function desenhar() {
+        visiveis = filtrar();
+        const box = document.getElementById('lista');
+        const quem = aba === 'receber' ? 'Cliente' : 'Fornecedor';
+        if (!contratos[aba].length) {
+            box.innerHTML = '<div style="padding:30px; text-align:center; color:var(--text-light);">Nenhum contrato de ' + (aba === 'receber' ? 'receita' : 'despesa') + ' recorrente ainda. Lance um título com <b>Recorrente = Sim (Mensal)</b> no ' + (aba === 'receber' ? 'Contas a Receber' : 'Contas a Pagar') + ' e ele aparece aqui.</div>';
+            return;
         }
+        if (!visiveis.length) { box.innerHTML = '<div style="padding:30px; text-align:center; color:var(--text-light);">Nenhum contrato corresponde aos filtros.</div>'; return; }
+        let h = '<table class="tabela"><thead><tr><th>' + quem + '</th><th>Descrição</th><th>Vencimento</th><th>Vigência</th><th>Parcelas</th><th>Situação</th><th class="num">Valor mensal</th><th></th></tr></thead><tbody>';
+        let total = 0;
+        visiveis.forEach(function (c, i) {
+            if (c.situacao !== 'encerrado') total += c.valorMensal;
+            h += '<tr><td><strong>' + esc(c.parceiro) + '</strong>' + (c.centro ? '<span class="sub">' + esc(c.centro) + '</span>' : '') + '</td>' +
+                '<td>' + esc(c.descricao) + '</td>' +
+                '<td>' + (c.dia ? 'Todo dia ' + c.dia : '—') + (c.proximo ? '<span class="sub">Próximo: ' + dataBR(c.proximo) + '</span>' : '') + '</td>' +
+                '<td>' + dataBR(c.inicio) + ' a ' + dataBR(c.fim) + '</td>' +
+                '<td>' + c.quitadas + ' de ' + c.total + ' ' + (aba === 'receber' ? 'recebidas' : 'pagas') + (c.vencidas ? '<span class="sub neg">' + c.vencidas + ' vencida(s): ' + B(c.valorVencido) + '</span>' : '') + '</td>' +
+                '<td>' + badgeSit(c.situacao) + '</td>' +
+                '<td class="num"><strong>' + B(c.valorMensal) + '</strong></td>' +
+                '<td><button class="lnk" type="button" onclick="alternar(' + i + ')">' + (aberto[c.chave] ? 'Ocultar' : 'Ver parcelas') + '</button></td></tr>';
+            if (aberto[c.chave]) {
+                h += '<tr class="det"><td colspan="8"><table>' + c.parcelas.map(function (p, n) {
+                    const st = p.quitado ? (aba === 'receber' ? 'Recebida' : 'Paga') : (p.venc < hoje() ? 'Vencida' : 'Em aberto');
+                    return '<tr><td style="width:90px;">Parcela ' + (n + 1) + '</td><td style="width:120px;">' + dataBR(p.venc) + '</td><td>' + esc(p.descricao) + '</td><td class="' + (st === 'Vencida' ? 'neg' : st === 'Em aberto' ? '' : 'pos') + '">' + st + '</td><td class="num">' + B(p.valor) + '</td></tr>';
+                }).join('') + '</table><div style="margin-top:8px;"><a class="lnk" href="' + (aba === 'receber' ? 'contas_receber.html' : 'contas_pagar.html') + '">Para receber, pagar, editar ou cancelar uma parcela, abra o ' + (aba === 'receber' ? 'Contas a Receber' : 'Contas a Pagar') + ' <i class="fas fa-arrow-right"></i></a></div></td></tr>';
+            }
+        });
+        h += '</tbody><tfoot><tr><td colspan="6">Total mensal dos contratos em vigor (no filtro)</td><td class="num">' + B(total) + '</td><td></td></tr></tfoot></table>';
+        box.innerHTML = h;
+    }
+
+    function executarImpressao() {
+        const lista = filtrar();
+        if (!lista.length) { toast('Não há contratos para imprimir com estes filtros.', 'info'); return; }
+        const sel = document.getElementById('filtroStatus');
+        const ativos = lista.filter(function (c) { return c.situacao !== 'encerrado'; });
+        ERPPrint.imprimir({
+            titulo: aba === 'receber' ? 'Contratos de Receita Recorrente' : 'Contratos de Despesa Recorrente',
+            subtitulo: 'Parcelas mensais lançadas como recorrentes no ' + (aba === 'receber' ? 'Contas a Receber' : 'Contas a Pagar'),
+            codigo: 'FIN-CTR',
+            orientacao: 'landscape',
+            filtros: [['Situação', sel.options[sel.selectedIndex].text], ['Pesquisa', document.getElementById('filtroTexto').value || 'Todos']],
+            resumo: [['Contratos listados', String(lista.length)], ['Em vigor', String(ativos.length)], ['Valor mensal em vigor', B(ativos.reduce(function (s, c) { return s + c.valorMensal; }, 0))], ['Vencido em aberto', B(lista.reduce(function (s, c) { return s + c.valorVencido; }, 0))]],
+            colunas: [{ t: aba === 'receber' ? 'Cliente' : 'Fornecedor', w: 2.2 }, { t: 'Descrição', w: 2.4 }, { t: 'Vencimento', w: 1 }, { t: 'Vigência', w: 1.8 }, { t: 'Parcelas', w: 1.2 }, { t: 'Situação', w: 1.2 }, { t: 'Valor mensal (R$)', w: 1.2, a: 'right' }],
+            linhas: lista.map(function (c) { return [c.parceiro, c.descricao, c.dia ? 'Dia ' + c.dia : '—', dataBR(c.inicio) + ' a ' + dataBR(c.fim), c.quitadas + ' de ' + c.total, rotuloSit(c.situacao), fmtBR(c.valorMensal)]; }),
+            totais: ['TOTAL MENSAL EM VIGOR', '', '', '', '', '', fmtBR(ativos.reduce(function (s, c) { return s + c.valorMensal; }, 0))],
+            observacao: 'Cada contrato reúne as parcelas mensais lançadas como recorrentes com o mesmo ' + (aba === 'receber' ? 'cliente' : 'fornecedor') + ' e a mesma descrição. O valor mensal é o da próxima parcela em aberto (ou da última, se o contrato estiver encerrado).',
+            assinaturas: ['Responsável financeiro']
+        });
     }
 
     async function inicializarPagina() {
-        let u = obterUsuario();
-        if(!u || !u.email) { location.href = 'login.html'; return; }
-        if (u.email) {
-            const elUserName = document.getElementById('userName');
-            if (elUserName) elUserName.innerText = (u.nome || u.email || 'Usuário').split('@')[0];
+        const cid = obterClienteIdAtivo();
+        try {
+            const campos = 'id, descricao, valor, vencimento, status, centro_custo, recorrente';
+            const [r, p] = await Promise.all([
+                sb.from('contas_receber').select(campos + ', cliente, cliente_nome, data_recebimento').eq('cliente_id', cid).eq('recorrente', 'Sim').order('vencimento'),
+                sb.from('contas_pagar').select(campos + ', fornecedor, fornecedor_nome, data_pagamento').eq('cliente_id', cid).eq('recorrente', 'Sim').order('vencimento')
+            ]);
+            if (r.error) throw r.error; if (p.error) throw p.error;
+            contratos.receber = montar(r.data, 'receber');
+            contratos.pagar = montar(p.data, 'pagar');
+            kpis();
+            if (!contratos.receber.length && contratos.pagar.length) trocarAba('pagar'); else desenhar();
+        } catch (err) {
+            const msg = (err && err.message) ? err.message : 'erro desconhecido';
+            document.getElementById('lista').innerHTML = '<div style="padding:30px; text-align:center; color:var(--danger);">Não foi possível carregar os contratos: ' + esc(msg) + '</div>';
+            toast('Erro ao carregar: ' + msg, 'error');
         }
-
-        const master = ehMaster();
-        if (master) {
-            document.body.classList.add('usuario-master');
-            const select = document.getElementById('selectEmpresa');
-            const { data } = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia').order('id');
-            if (data && select) {
-                select.innerHTML = '';
-                data.forEach(emp => {
-                    select.innerHTML += `<option value="${emp.id}">${emp.nome_fantasia || emp.razao_social}</option>`;
-                });
-                select.value = localStorage.getItem('empresaSelecionada') || String(clienteIdAtual());
-            }
-        } else {
-            document.body.classList.remove('usuario-master');
-        }
-
-        carregarContratos();
     }
-
     window.onload = inicializarPagina;
 </script>
+<button onclick="location.href='central_ajuda.html'" title="Central de Ajuda" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; border: none; font-size: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(37,99,235,0.45); display: flex; align-items: center; justify-content: center; transition: 0.2s;">
+    <i class="fas fa-question"></i>
+</button>
 </body>
 </html>

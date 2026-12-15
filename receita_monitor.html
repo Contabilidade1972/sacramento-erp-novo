@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor da Receita — Sacramento ERP</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script src="erp-core.js"></script>
+    <script src="erp-print.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-dark: #1d4ed8; --secondary: #1e3a8a;
+            --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff; --text-main: #0f172a; --text-light: #64748b; --border: #e2e8f0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+        .container { max-width: 1400px; margin: 30px auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+        .page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .btn-acao { background: var(--primary); color: #fff; border: none; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: inherit; box-shadow: 0 2px 6px rgba(37,99,235,0.2); }
+        .btn-acao:hover { background: var(--primary-dark); }
+        .btn-acao.sucesso { background: var(--success); box-shadow: 0 2px 6px rgba(16,185,129,0.2); }
+        .btn-acao.sucesso:hover { background: #059669; }
+        .btn-acao.cinza { background: #64748b; box-shadow: none; }
+        .btn-acao.cinza:hover { background: #475569; }
+        .btn-acao.perigo { background: var(--danger); box-shadow: none; }
+        .btn-acao.perigo:hover { background: #dc2626; }
+        .btn-acao:disabled { opacity: .55; cursor: not-allowed; }
+        .btn-mini { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+        .page-title { font-size: 22px; font-weight: 800; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        .page-subtitle { font-size: 13px; color: var(--text-light); margin-top: 4px; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--border); }
+        .kpi-card.verde { border-top-color: var(--success); } .kpi-card.amarelo { border-top-color: var(--warning); } .kpi-card.vermelho { border-top-color: var(--danger); } .kpi-card.azul { border-top-color: var(--primary); }
+        .kpi-title { font-size: 10.5px; font-weight: 800; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.6px; }
+        .kpi-value { font-size: 26px; font-weight: 800; color: var(--secondary); }
+        .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--secondary); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .panel-title .t { display: flex; align-items: center; gap: 8px; }
+        label { font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .4px; }
+        .form-control { width: 100%; height: 42px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-main); outline: none; }
+        textarea.form-control { height: 64px; padding: 10px 14px; resize: vertical; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .form-control:disabled { background: #f1f5f9; color: #64748b; }
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: flex-end; }
+        .form-grid .span2 { grid-column: span 2; } .form-grid .span4 { grid-column: span 4; }
+        .dica { font-size: 11.5px; color: var(--text-light); margin-top: 6px; line-height: 1.5; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tabela th { background: var(--bg); padding: 12px 14px; text-align: left; font-weight: 700; font-size: 11px; text-transform: uppercase; color: var(--text-light); border-bottom: 2px solid var(--border); white-space: nowrap; }
+        .tabela td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .tabela tbody tr:hover { background: #f8fafc; }
+        .tabela tfoot td { font-weight: 800; background: #eef2ff; border-top: 2px solid var(--secondary); }
+        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .sub { display: block; font-size: 11px; color: var(--text-light); margin-top: 2px; }
+        .badge-st { padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 10px; text-transform: uppercase; display: inline-block; letter-spacing: .3px; white-space: nowrap; }
+        .st-calculada { background: #fef3c7; color: #92400e; } .st-fechada { background: #dcfce7; color: #166534; }
+        .acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+
+        .abas { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
+        .aba { background: none; border: none; padding: 11px 18px; font-size: 13px; font-weight: 700; color: var(--text-light); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; font-family: inherit; display: flex; gap: 8px; align-items: center; }
+        .aba:hover { color: var(--primary); }
+        .aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+        .painel-aba { display: none; flex-direction: column; gap: 18px; }
+        .painel-aba.ativa { display: flex; }
+        .barra-emp { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+        .barra-emp .f { min-width: 260px; flex: 1; }
+
+        .aviso { border-radius: 10px; padding: 10px 14px; font-size: 12.8px; line-height: 1.5; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; }
+        .aviso.amarelo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+        .aviso.vermelho { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .ajuda-aba { background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 14px 18px; }
+        .ajuda-aba > .ah { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 800; font-size: 13.5px; color: #92400e; }
+        .ajuda-aba .ac { font-size: 13px; line-height: 1.6; color: #451a03; margin-top: 10px; }
+        .ajuda-aba .ac p { margin: 0 0 8px; }
+        .ajuda-aba .ac ul { margin: 4px 0 8px 18px; }
+        .ajuda-aba .ac li { margin-bottom: 4px; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 5000; padding: 16px; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 6000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 12px 16px; border-radius: 10px; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 420px; }
+        .toast.success { background: var(--success); } .toast.error { background: var(--danger); } .toast.info { background: var(--primary); }
+        .btn-voltar-fixo { position: fixed; left: 20px; bottom: 24px; z-index: 900; background: var(--secondary); color: #fff; border: none; border-radius: 999px; padding: 12px 20px; font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(30,58,138,.4); }
+        .btn-voltar-fixo:hover { background: var(--primary-dark); }
+        @media print { .btn-voltar-fixo, .ajuda-aba { display: none !important; } }
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .span4 { grid-column: span 2; } }
+        @media (max-width: 600px) { .kpi-grid, .form-grid { grid-template-columns: 1fr; } .form-grid .span2, .form-grid .span4 { grid-column: span 1; } }
+    </style>
+</head>
+<body>
+<div class="toast-container" id="toastContainer"></div>
+
+<a href="modulo_contabil.html" class="btn-voltar-fixo no-print" title="Voltar ao Módulo Contábil"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+
+<div class="container">
+    <div class="page-toolbar">
+        <a href="modulo_contabil.html" class="btn-acao"><i class="fas fa-arrow-left"></i> Módulo Contábil</a>
+        <a href="integracao_receita.html" class="btn-acao cinza"><i class="fas fa-building-columns"></i> Integração com a Receita</a>
+        <a href="fiscal_dctfweb.html" class="btn-acao cinza"><i class="fas fa-file-shield"></i> DCTFWeb</a>
+        <a href="fiscal_apuracao.html" class="btn-acao cinza"><i class="fas fa-calculator"></i> Apuração do Simples</a>
+    </div>
+    <div>
+        <div class="page-title"><i class="fas fa-satellite-dish" style="color:var(--primary);"></i> Monitor da Receita</div>
+        <div class="page-subtitle">Caixa Postal do e-CAC e Situação Fiscal dos clientes, sem abrir o e-CAC cliente por cliente</div>
+    </div>
+    <select id="selEmpresa" style="display:none;" onchange="trocarEmpresa()"></select>
+    <div class="aviso amarelo no-print"><i class="fas fa-scale-balanced" style="margin-top:2px;"></i><span><b>Atenção à ciência.</b> Listar a Caixa Postal <b>não</b> dá ciência. <b>Abrir</b> uma mensagem dá ciência da intimação, como no e-CAC (Decreto 70.235/1972, art. 23, § 2º, III): o prazo começa a contar. Por isso o sistema pede confirmação antes de abrir.</span></div>
+    <div class="ajuda-aba no-print">
+        <div class="ah" onclick="var c=document.getElementById('ajMo');c.style.display=c.style.display==='none'?'':'none';"><span><i class="fas fa-circle-question"></i> Como usar?</span><i class="fas fa-chevron-down"></i></div>
+        <div class="ac" id="ajMo" style="display:none;">
+            <ul>
+                <li><b>Verificar Caixa Postal de todos:</b> lista as mensagens <b>não lidas</b> de cada cliente da carteira e mostra quantas são relevantes. Não dá ciência.</li>
+                <li><b>Caixa Postal</b> (na linha do cliente): mostra a lista das mensagens daquele cliente (todas ou só as não lidas).</li>
+                <li><b>Abrir</b> uma mensagem: mostra o texto completo e <b>dá ciência</b>. Use quando for tratar o assunto.</li>
+                <li><b>Situação Fiscal:</b> baixa o relatório oficial da Receita (pendências, débitos, declarações em falta). Pode levar alguns segundos.</li>
+                <li>Cada consulta é cobrada pelo Serpro do escritório (cerca de R$ 0,24; a Situação Fiscal, cerca de R$ 0,48). O sistema mostra a estimativa antes.</li>
+            </ul>
+        </div>
+    </div>
+    <div class="panel">
+        <div class="panel-title"><span class="t"><i class="fas fa-list-check" style="color:var(--primary);"></i> Clientes</span>
+            <span class="acoes no-print"><button class="btn-acao" type="button" id="btnTodos" onclick="verificarTodos()"><i class="fas fa-envelope-open-text"></i> Verificar Caixa Postal de todos</button>
+            <button class="btn-acao cinza" type="button" onclick="imprimir()"><i class="fas fa-print"></i> Imprimir</button></span></div>
+        <div id="status" class="dica"></div>
+        <div class="table-wrap"><table class="tabela">
+            <thead><tr><th>Cliente</th><th>CNPJ</th><th>Caixa Postal (última verificação)</th><th>Situação Fiscal</th><th class="no-print"></th></tr></thead>
+            <tbody id="tbCli"></tbody>
+        </table></div>
+    </div>
+    <div class="panel" id="boxMsgs" style="display:none;">
+        <div class="panel-title"><span class="t"><i class="fas fa-envelope" style="color:var(--primary);"></i> <span id="tMsgs">Caixa Postal</span></span>
+            <span class="acoes no-print"><select id="selStatus" class="form-control" style="width:auto;height:36px;"><option value="2">Só não lidas</option><option value="0">Todas</option></select>
+            <button class="btn-acao cinza" type="button" onclick="listarCaixa(empMsgs)"><i class="fas fa-rotate"></i> Atualizar</button></span></div>
+        <div class="table-wrap"><table class="tabela">
+            <thead><tr><th>Enviada em</th><th>Assunto</th><th>Origem</th><th>Situação</th><th class="no-print"></th></tr></thead>
+            <tbody id="tbMsgs"></tbody>
+        </table></div>
+        <div id="msgAberta" style="margin-top:14px;"></div>
+    </div>
+</div>
+
+<script>
+    const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supabase.co', 'sb_publishable_Dee0dPFyiuzYkz8Zbx_hrA_RqSZeWei');
+    const EMAIL_MASTER = "lucianojorgesacramento@gmail.com";
+    let U = {}, ehMaster = false, meuId = 0, empresas = [], emp = 0, ultimo = {}, empMsgs = 0, ocupado = false;
+
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function toast(msg, type) { type = type || 'success'; const c = document.getElementById('toastContainer'); const x = document.createElement('div'); x.className = 'toast ' + type; x.textContent = msg; c.appendChild(x); setTimeout(function () { x.remove(); }, type === 'error' ? 8000 : 3500); }
+    function soDig(s) { return String(s || '').replace(/\D/g, ''); }
+    function fmtDoc(d) { d = soDig(d); if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'); return d; }
+    function dataAAAAMMDD(s) { s = soDig(s); return s.length >= 8 ? s.slice(6, 8) + '/' + s.slice(4, 6) + '/' + s.slice(0, 4) : '—'; }
+    function dataHoraBR(d) { if (!d) return '—'; const x = new Date(d); return x.toLocaleDateString('pt-BR') + ' ' + x.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+    function nomeDe(id) { const e = empresas.find(function (x) { return x.id === id; }); return e ? e.nome : ('Empresa ' + id); }
+    function cnpjDe(id) { const e = empresas.find(function (x) { return x.id === id; }); return e ? (e.cnpj || '') : ''; }
+    function nomeEmp() { return nomeDe(emp); } function cnpjEmp() { return cnpjDe(emp); }
+    async function rpc(fn, args) { const r = await sb.rpc(fn, args); if (r.error) throw new Error(r.error.message); return r.data; }
+    function textoDeHtml(h) { const d = new DOMParser().parseFromString('<div>' + String(h || '') + '</div>', 'text/html'); return (d.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim(); }
+
+    // ---------- contexto (mesma regra das outras telas fiscais) ----------
+    async function descobrirContexto() {
+        try { U = JSON.parse(localStorage.getItem('usuarioLogado') || '{}') || {}; } catch (e) { U = {}; }
+        ehMaster = (U.email || '').toLowerCase().trim() === EMAIL_MASTER || (U.perfil || '').toLowerCase().includes('master');
+        let ativa = U.cliente_id ? parseInt(U.cliente_id) : 1;
+        if (ehMaster) { const sel = localStorage.getItem('empresaSelecionada'); if (sel) ativa = parseInt(sel); }
+        meuId = U.cliente_id_origem ? parseInt(U.cliente_id_origem) : ativa;
+        let ids = [];
+        if (ehMaster) {
+            const r = await sb.from('clientes_contratantes').select('id').order('id');
+            ids = ((r && r.data) || []).map(function (x) { return x.id; });
+            emp = ativa;
+        } else {
+            ids = [meuId];
+            const rv = await sb.from('vinculos_contador').select('empresa_cliente_id, status, pode_visualizar, pode_contabilizar').eq('contador_cliente_id', meuId);
+            ((rv && rv.data) || []).forEach(function (v) {
+                if (String(v.status || '').toLowerCase() === 'ativo' && v.pode_visualizar && v.pode_contabilizar) ids.push(parseInt(v.empresa_cliente_id));
+            });
+            emp = meuId;
+        }
+        ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        const rn = await sb.from('clientes_contratantes').select('id, razao_social, nome_fantasia, cnpj').in('id', ids);
+        const nomes = {};
+        ((rn && rn.data) || []).forEach(function (e) { nomes[e.id] = { nome: e.nome_fantasia || e.razao_social || ('Empresa ' + e.id), cnpj: e.cnpj || '' }; });
+        empresas = ids.map(function (id) { return { id: id, nome: (nomes[id] && nomes[id].nome) || ('Empresa ' + id), cnpj: (nomes[id] && nomes[id].cnpj) || '' }; });
+        if (!ehMaster && ativa !== meuId && ids.indexOf(ativa) > -1) emp = ativa;
+        if (!empresas.some(function (e) { return e.id === emp; })) emp = empresas[0].id;
+        const sel = document.getElementById('selEmpresa');
+        sel.innerHTML = empresas.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nome) + (e.id === meuId ? ' (minha empresa)' : '') + '</option>'; }).join('');
+        sel.value = String(emp);
+        if (empresas.length === 1) sel.disabled = true;
+    }
+
+    async function trocarEmpresa() { emp = parseInt(document.getElementById('selEmpresa').value); }
+    async function carregar() {
+        const ids = empresas.map(function (e) { return e.id; });
+        const r = await sb.from('receita_monitor').select('cliente_id, tipo, dados, criado_em, tem_pdf:pdf').in('cliente_id', ids).in('tipo', ['caixa', 'sitfis']).order('criado_em', { ascending: false }).limit(1000);
+        ultimo = {};
+        ((r && r.data) || []).forEach(function (x) { const k = x.cliente_id + ':' + x.tipo; if (!ultimo[k]) ultimo[k] = x; });
+        render();
+    }
+    function caixaTxt(id) {
+        const u = ultimo[id + ':caixa']; if (!u) return '<span class="sub">Nunca verificada</span>';
+        const r = (u.dados || {}).resumo || {};
+        const st = r.status === 2 ? 'não lidas' : 'mensagens';
+        const cor = r.relevantes > 0 ? '#991b1b' : (r.naoLidas > 0 ? '#92400e' : '#166534');
+        return '<b style="color:' + cor + ';">' + (r.status === 2 ? r.total : r.naoLidas) + ' não lida(s)</b>' + (r.relevantes ? ' · <b style="color:#991b1b;">' + r.relevantes + ' relevante(s)</b>' : '') + '<span class="sub">' + dataHoraBR(u.criado_em) + '</span>';
+    }
+    function sitfisTxt(id) { const u = ultimo[id + ':sitfis']; return u ? '<a href="#" onclick="baixarSitfis(' + id + ');return false;"><i class="fas fa-file-pdf"></i> Relatório</a><span class="sub">' + dataHoraBR(u.criado_em) + '</span>' : '<span class="sub">Nunca emitido</span>'; }
+    function render() {
+        const lista = empresas.filter(function (e) { return soDig(e.cnpj).length === 14; });
+        document.getElementById('tbCli').innerHTML = lista.length ? lista.map(function (e) {
+            return '<tr><td><b>' + esc(e.nome) + '</b></td><td>' + esc(fmtDoc(e.cnpj)) + '</td><td>' + caixaTxt(e.id) + '</td><td>' + sitfisTxt(e.id) + '</td>' +
+                '<td class="no-print"><div class="acoes"><button class="btn-acao btn-mini cinza" type="button" onclick="listarCaixa(' + e.id + ')"><i class="fas fa-envelope"></i> Caixa Postal</button>' +
+                '<button class="btn-acao btn-mini" type="button" onclick="emitirSitfis(' + e.id + ')"><i class="fas fa-file-shield"></i> Situação Fiscal</button></div></td></tr>';
+        }).join('') : '<tr><td colspan="5" style="text-align:center; color:var(--text-light); padding:26px;">Nenhum cliente com CNPJ na carteira.</td></tr>';
+    }
+    async function chamar(corpo) {
+        const s = await sb.auth.getSession(); const tk = s && s.data && s.data.session ? s.data.session.access_token : '';
+        try { const r = await fetch('/api/receita', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify(Object.assign({ confirmar_custo: true }, corpo)) }); return await r.json(); }
+        catch (e) { return { ok: false, erro: 'Sem conexão com o servidor.' }; }
+    }
+    async function verificarTodos() {
+        if (ocupado) return;
+        const lista = empresas.filter(function (e) { return soDig(e.cnpj).length === 14; });
+        if (!confirm('Verificar as mensagens NÃO LIDAS da Caixa Postal de ' + lista.length + ' cliente(s)?\n\nNão dá ciência de nada. Custo estimado pelo Serpro do escritório: cerca de R$ ' + (lista.length * 0.24).toFixed(2).replace('.', ',') + '.')) return;
+        ocupado = true; document.getElementById('btnTodos').disabled = true;
+        const st = document.getElementById('status'); const prob = [];
+        for (let i = 0; i < lista.length; i++) {
+            st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + (i + 1) + ' de ' + lista.length + ': ' + esc(lista[i].nome) + '...';
+            const j = await chamar({ operacao: 'caixa_lista', empresa_id: lista[i].id, status: 2 });
+            if (!j.ok) prob.push(lista[i].nome + ': ' + (j.erro || 'erro'));
+        }
+        ocupado = false; document.getElementById('btnTodos').disabled = false;
+        await carregar();
+        st.innerHTML = '<span style="color:var(--success);font-weight:700;">Verificação concluída.</span>' + (prob.length ? '<br><b>Não foi possível em:</b><br>' + prob.map(esc).join('<br>') : '');
+    }
+    async function listarCaixa(id) {
+        empMsgs = id; const box = document.getElementById('boxMsgs'); box.style.display = '';
+        document.getElementById('tMsgs').textContent = 'Caixa Postal — ' + nomeDe(id);
+        document.getElementById('msgAberta').innerHTML = '';
+        const status = Number(document.getElementById('selStatus').value);
+        if (!confirm('Listar a Caixa Postal de ' + nomeDe(id) + ' (' + (status === 2 ? 'só não lidas' : 'todas') + ')?\n\nListar NÃO dá ciência. Custo estimado: cerca de R$ 0,24.')) return;
+        document.getElementById('tbMsgs').innerHTML = '<tr><td colspan="5"><i class="fas fa-spinner fa-spin"></i> Consultando a Receita...</td></tr>';
+        const j = await chamar({ operacao: 'caixa_lista', empresa_id: id, status: status });
+        if (!j.ok) { document.getElementById('tbMsgs').innerHTML = '<tr><td colspan="5" style="color:#991b1b;">' + esc(j.erro || 'Erro') + '</td></tr>'; return; }
+        await carregar();
+        document.getElementById('tbMsgs').innerHTML = j.lista.length ? j.lista.map(function (m) {
+            return '<tr><td>' + dataAAAAMMDD(m.envio) + '</td><td>' + (m.relevante ? '<b style="color:#991b1b;">[Relevante]</b> ' : '') + esc(m.assunto) + '</td><td class="sub">' + esc(m.origem) + '</td>' +
+                '<td>' + (m.lida ? 'Lida' : '<b>Não lida</b>') + (m.ciencia ? '<span class="sub">Ciência em ' + dataAAAAMMDD(m.ciencia) + '</span>' : '') + '</td>' +
+                '<td class="no-print"><button class="btn-acao btn-mini ' + (m.lida ? 'cinza' : 'perigo') + '" type="button" onclick="abrirMsg(' + id + ',\'' + esc(m.isn) + '\',' + (m.lida ? 'true' : 'false') + ')"><i class="fas fa-envelope-open"></i> Abrir</button></td></tr>';
+        }).join('') : '<tr><td colspan="5" style="text-align:center; color:var(--text-light); padding:20px;">Nenhuma mensagem ' + (status === 2 ? 'não lida' : '') + '.</td></tr>';
+    }
+    async function abrirMsg(id, isn, lida) {
+        if (!lida && !confirm('ATENÇÃO: abrir esta mensagem DÁ CIÊNCIA da intimação em nome do cliente (Decreto 70.235/1972, art. 23, § 2º, III). A partir de hoje começa a contar o prazo.\n\nAbrir agora?')) return;
+        if (lida && !confirm('Abrir a mensagem (já lida antes)? Custo estimado: cerca de R$ 0,24.')) return;
+        const box = document.getElementById('msgAberta'); box.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Abrindo...';
+        const j = await chamar({ operacao: 'caixa_ler', empresa_id: id, isn: isn, ciente: true });
+        if (!j.ok) { box.innerHTML = '<div class="aviso vermelho"><span>' + esc(j.erro || 'Erro') + '</span></div>'; return; }
+        const m = j.mensagem;
+        box.innerHTML = '<div class="panel" style="padding:16px;"><b>' + esc(m.assunto) + '</b><span class="sub">Enviada em ' + dataAAAAMMDD(m.envio) + (m.controle ? ' · Controle ' + esc(m.controle) : '') + '</span>' +
+            '<div style="white-space:pre-wrap; margin-top:10px; font-size:13px; line-height:1.6;">' + esc(textoDeHtml(m.corpo)) + '</div></div>';
+    }
+    async function emitirSitfis(id, protocolo) {
+        if (!protocolo && !confirm('Emitir o relatório de Situação Fiscal de ' + nomeDe(id) + ' na Receita?\n\nPode levar alguns segundos. Custo estimado pelo Serpro: cerca de R$ 0,48.')) return;
+        const st = document.getElementById('status'); st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> A Receita está preparando o relatório de ' + esc(nomeDe(id)) + '...';
+        const j = await chamar({ operacao: 'sitfis', empresa_id: id, protocolo: protocolo || null });
+        if (!j.ok) {
+            if (j.em_processamento) { st.innerHTML = esc(j.erro) + ' <button class="btn-acao btn-mini" type="button" onclick="emitirSitfis(' + id + ',\'' + esc(j.protocolo) + '\')">Tentar de novo</button>'; return; }
+            st.innerHTML = '<span style="color:#991b1b;">' + esc(nomeDe(id)) + ': ' + esc(j.erro || 'Erro') + '</span>'; return;
+        }
+        st.innerHTML = '<span style="color:var(--success);font-weight:700;">Relatório de ' + esc(nomeDe(id)) + ' baixado.</span>';
+        baixarPdf(j.pdf, 'Situacao Fiscal ' + soDig(cnpjDe(id)) + '.pdf'); await carregar();
+    }
+    async function baixarSitfis(id) {
+        const r = await sb.from('receita_monitor').select('pdf, criado_em').eq('cliente_id', id).eq('tipo', 'sitfis').order('criado_em', { ascending: false }).limit(1).maybeSingle();
+        if (r.error || !r.data || !r.data.pdf) { toast('Relatório não disponível.', 'error'); return; }
+        baixarPdf(r.data.pdf, 'Situacao Fiscal ' + soDig(cnpjDe(id)) + '.pdf');
+    }
+    function baixarPdf(b64, nome) {
+        try { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })); const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        } catch (e) { toast('Não consegui abrir o PDF.', 'error'); }
+    }
+    function imprimir() {
+        const lista = empresas.filter(function (e) { return soDig(e.cnpj).length === 14; });
+        ERPPrint.imprimir({ titulo: 'Monitor da Receita', subtitulo: 'Caixa Postal e Situação Fiscal dos clientes', codigo: 'FIS-MONITOR', orientacao: 'portrait', empresa: nomeEmp(), cnpj: cnpjEmp(),
+            colunas: [{ t: 'Cliente', w: 3 }, { t: 'CNPJ', w: 1.6 }, { t: 'Caixa Postal', w: 2.2 }, { t: 'Situação Fiscal', w: 1.6 }],
+            linhas: lista.map(function (e) { const u = ultimo[e.id + ':caixa'], r = u ? (u.dados || {}).resumo || {} : null; const sf = ultimo[e.id + ':sitfis'];
+                return { c: [e.nome, fmtDoc(e.cnpj), r ? ((r.status === 2 ? r.total : r.naoLidas) + ' não lida(s)' + (r.relevantes ? ', ' + r.relevantes + ' relevante(s)' : '') + ' em ' + dataHoraBR(u.criado_em)) : 'Nunca verificada', sf ? 'Emitido em ' + dataHoraBR(sf.criado_em) : 'Nunca emitido'] }; }),
+            observacao: 'Situação conforme a última consulta feita pelo Integra Contador.', assinaturas: ['Contador responsável'] });
+    }
+    async function iniciar() {
+        try { await descobrirContexto(); await carregar(); } catch (err) { toast('Erro ao iniciar: ' + (err.message || err), 'error'); }
+    }
+    window.onload = iniciar;
+</script>
+</body>
+</html>
