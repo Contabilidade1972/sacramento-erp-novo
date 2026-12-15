@@ -394,32 +394,30 @@
         if (!c.linhas.length && !c.lista.length) { toast('Não há dados neste mês para imprimir.', 'error'); return; }
         const linhas = [{ secao: '1. Despesas do mês de ' + mesBR(c.mes) }];
         c.linhas.forEach(function (l) {
-            linhas.push({ c: [(l.d.descricao || '—') + (l.estimado ? ' (VALOR ESTIMADO)' : ''), l.d.fornecedor_nome || '—', dataBR(l.d.vencimento), brl(l.valor), situacaoTexto(l)], cls: l.compensa ? 'destaque' : '' });
+            linhas.push({ c: [(l.d.descricao || '—') + (l.estimado && !/estimad/i.test(l.d.descricao || '') ? ' (VALOR ESTIMADO)' : ''), l.d.fornecedor_nome || '—', dataBR(l.d.vencimento), brl(l.valor), situacaoTexto(l)], cls: l.compensa ? 'destaque' : '' });
         });
-        linhas.push({ c: [{ t: 'Total das despesas do mês', cls: 'bold' }, '', '', { t: brl(c.total), cls: 'bold' }, ''] });
-        linhas.push(['Já adiantado pelos sócios (abatido dos aportes)', '', '', brl(c.adiantado), '']);
-        linhas.push(['Pago ou a pagar pela empresa', '', '', brl(r2(c.total - c.adiantado)), '']);
+        linhas.push({ c: [{ t: 'Total das despesas do mês', cls: 'bold' }, 'Adiantado pelos sócios: ' + brl(c.adiantado), '', { t: brl(c.total), cls: 'bold' }, 'Empresa: ' + brl(r2(c.total - c.adiantado))] });
         linhas.push({ secao: '2. Aportes dos sócios — ' + brl(c.cotaBase) + ' por sócio · data do aporte ' + dataBR(document.getElementById('f_data').value) });
         c.aportes.forEach(function (x) {
             const detalhe = 'Aporte ' + brl(x.aporte) + (x.adi ? ' (−) adiantado ' + brl(x.adi) : '');
             const sit = x.aDepositar <= 0.004 ? 'Coberto pelos adiantamentos' : (x.falta <= 0.004 ? 'Depositado' : (x.dep > 0 ? 'Depositado ' + brl(x.dep) + '; falta ' + brl(x.falta) : 'A depositar'));
             linhas.push({ c: [{ t: x.p.nome, cls: 'bold' }, detalhe, dataBR(document.getElementById('f_data').value), { t: brl(x.aDepositar), cls: 'bold' }, sit], cls: x.adi ? 'destaque' : '' });
         });
-        linhas.push({ c: [{ t: 'Total dos aportes: ' + brl(c.totAporte), cls: 'bold' }, '(−) adiantado ' + brl(c.adiantado), '', { t: brl(c.totADep), cls: 'bold' }, 'Total a depositar'] });
+        linhas.push({ c: [{ t: 'Total a depositar', cls: 'bold' }, 'Aportes ' + brl(c.totAporte) + ' (−) adiantado ' + brl(c.adiantado), '', { t: brl(c.totADep), cls: 'bold' }, ''] });
 
         const obs = [];
         c.aportes.filter(function (x) { return x.adi > 0; }).forEach(function (x) {
             const itens = c.linhas.filter(function (l) { return l.compensa && l.quem && l.quem.chave === x.p.chave; }).map(function (l) { return (l.d.descricao || '').replace(/^reembolso\s+[^-]+-\s*/i, '') + ' ' + brl(l.valor); });
-            obs.push('Abatimento de ' + x.p.nome.split(' ')[0] + ': adiantou ' + brl(x.adi) + ' em despesas da empresa (' + itens.join('; ') + '). Esse valor já conta como parte do aporte, que é igual ao dos demais sócios; por isso deposita ' + brl(x.aDepositar) + '.');
+            obs.push(x.p.nome.split(' ')[0] + ' adiantou ' + brl(x.adi) + ' em despesas da empresa (' + itens.join('; ') + '), valor que já conta como parte do seu aporte (igual ao dos demais); por isso deposita ' + brl(x.aDepositar) + '.');
         });
-        if (c.estimados.length) obs.push('Valor estimado: ' + c.estimados.map(function (l) { return (l.d.descricao || '').replace(/\s*-\s*valor estimado/i, '') + ' (' + brl(l.valor) + ')'; }).join('; ') + '. Quando o valor real for conhecido, o lançamento é ajustado e a diferença fica por conta da reserva em caixa, sem alterar o aporte dos sócios.');
+        if (c.estimados.length) obs.push('Estimado: ' + c.estimados.map(function (l) { return (l.d.descricao || '').replace(/\s*-\s*valor estimado/i, '').split(' - ')[0] + ' (' + brl(l.valor) + ')'; }).join('; ') + '. A diferença para o valor real sai da reserva em caixa, sem alterar o aporte dos sócios.');
         if (Math.abs(c.difReserva) >= 0.01) obs.push(c.difReserva > 0 ? 'O arredondamento do aporte deixa ' + brl(c.difReserva) + ' na reserva em caixa.' : 'O arredondamento do aporte fica ' + brl(-c.difReserva) + ' abaixo das despesas; a diferença sai da reserva em caixa.');
-        else obs.push('Conferência: os aportes somam exatamente o total das despesas do mês; a reserva em caixa não se altera.');
+        else obs.push('Os aportes somam exatamente as despesas do mês; a reserva em caixa não se altera.');
         const extraObs = document.getElementById('f_obs').value.trim(); if (extraObs) obs.push(extraObs);
 
         ERPPrint.imprimir({
             titulo: 'Rateio de Despesas e Aportes dos Sócios', subtitulo: 'Competência ' + mesBR(c.mes), codigo: 'FIN-RAT', orientacao: 'portrait',
-            filtros: [['Mês', mesBR(c.mes)], ['Data do aporte', dataBR(document.getElementById('f_data').value)], ['Participantes', String(c.lista.length)]],
+            filtros: [['Mês', mesBR(c.mes)], ['Data do aporte', dataBR(document.getElementById('f_data').value)]],
             resumo: [['Despesas do mês', brl(c.total)], ['Aporte por sócio', brl(c.cotaBase)], ['Já adiantado', brl(c.adiantado)], ['Total a depositar', brl(c.totADep)]],
             colunas: [{ t: 'Despesa / Sócio', w: 3.2 }, { t: 'Fornecedor / Composição', w: 2.6 }, { t: 'Data', w: 0.9 }, { t: 'Valor (R$)', w: 1.2, a: 'right' }, { t: 'Situação', w: 1.9 }],
             linhas: linhas,
