@@ -165,6 +165,11 @@
 
     <div id="faixaAmb" class="faixa-alerta laranja" style="display:none;"></div>
 
+    <div class="panel" id="boxAtend" style="display:none;">
+        <div class="panel-header"><span><i class="fas fa-notes-medical" style="color:var(--primary)"></i> Atendimentos enviados pelos clientes, aguardando nota</span></div>
+        <div id="listaAtend" style="overflow-x:auto;"></div>
+    </div>
+
     <div class="panel" id="boxEmitirPara">
         <div class="panel-header"><span><i class="fas fa-building-user" style="color:var(--primary)"></i> Empresa e modelos</span></div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; align-items:end;">
@@ -619,6 +624,51 @@ function lerNota(){
     };
 }
 var SENHAS = {}, notaPrevia = null;
+/* Atendimentos clínicos enviados para nota (tela atendimentos.html) */
+var REMESSAS = [], remessaUsada = null;
+async function carregarRemessas(){
+    var box = document.getElementById('boxAtend'); if (!box) return;
+    var ids = EMITIR_PARA.map(function(e){ return e.id; });
+    var r = null; try { r = await sb.from('atend_remessas').select('*').in('cliente_id', ids).eq('status', 'enviada').order('enviado_em'); } catch(e) {}
+    REMESSAS = (r && !r.error && r.data) || [];
+    box.style.display = REMESSAS.length ? '' : 'none';
+    var nome = function(id){ var e = EMITIR_PARA.find(function(x){ return x.id === id; }); return e ? e.nome : 'Empresa ' + id; };
+    document.getElementById('listaAtend').innerHTML = REMESSAS.length ? '<table class="analitica-table"><thead><tr><th>Empresa</th><th>Mês</th><th>Tomador</th><th>Referente a</th><th>Valor (R$)</th><th></th></tr></thead><tbody>' + REMESSAS.map(function(m){
+        return '<tr><td>' + esc(nome(m.cliente_id)) + '</td><td>' + esc(m.competencia.split('-').reverse().join('/')) + '</td><td>' + esc(m.tomador.nome) + '</td><td>' + esc(m.tomador.tipo === 'empresa' ? 'Serviço a empresa' : m.paciente_nome) + '</td><td>' + fmtBR(m.valor_total) + '</td><td style="white-space:nowrap;">' +
+            '<button type="button" class="btn-primary" onclick="usarRemessa(' + m.id + ')">Preencher nota</button> <button type="button" class="btn-secondary" onclick="marcarRemessa(' + m.id + ',\'emitida\')">Já emitida</button> <button type="button" class="btn-secondary" onclick="marcarRemessa(' + m.id + ',\'devolver\')">Devolver</button></td></tr>';
+    }).join('') + '</tbody></table>' : '';
+}
+async function usarRemessa(id){
+    var m = REMESSAS.find(function(x){ return x.id === id; }); if (!m) return;
+    document.getElementById('selEmitirPara').value = String(m.cliente_id);
+    await trocarEmitirPara();
+    var T = m.tomador || {}, set = function(k, v){ var el = document.getElementById(k); if (el) el.value = v || ''; };
+    set('t_doc', T.documento); set('t_nome', T.nome); set('t_email', T.email); set('t_cep', T.cep); set('t_logr', T.logradouro); set('t_num', T.numero); set('t_comp', T.complemento); set('t_bairro', T.bairro);
+    var fis = {}; try { fis = JSON.parse(localStorage.getItem('atend_fiscal_' + m.cliente_id) || '{}'); } catch(e) {}
+    set('s_cod', fis.cod || '040803'); set('s_codmun', fis.codmun); set('s_nbs', fis.nbs); set('s_aliq', fis.aliq);
+    set('s_desc', m.texto_nota); set('s_valor', fmtBR(m.valor_total));
+    TOMADOR_DOC = String(T.documento || '').replace(/\D/g, ''); TOMADOR_CEP = String(T.cep || '').replace(/\D/g, '');
+    remessaUsada = m;
+    toast('Nota preenchida. Confira os códigos fiscais e veja a prévia.', 'info');
+    document.getElementById('t_doc').scrollIntoView({ behavior:'smooth', block:'center' });
+}
+async function marcarRemessa(id, acao){
+    var p = { p_remessa: id, p_acao: acao };
+    if (acao === 'emitida') { p.p_numero = prompt('Número da nota já emitida:'); if (!p.p_numero) return; }
+    else { p.p_motivo = prompt('Motivo da devolução (o cliente vai ler):'); if (!p.p_motivo) return; }
+    var r = await sb.rpc('atend_marcar', p);
+    if (r.error) { toast(r.error.message, 'error'); return; }
+    await carregarRemessas();
+}
+async function baixarRemessa(nota, numero, ambiente){
+    var m = remessaUsada; if (!m || m.cliente_id !== nfseCid()) return;
+    if (String(nota.tomador.documento || '').replace(/\D/g, '') !== String(m.tomador.documento || '').replace(/\D/g, '')) return;
+    try { localStorage.setItem('atend_fiscal_' + m.cliente_id, JSON.stringify({ cod: nota.servico.codigo_trib_nac, codmun: nota.servico.codigo_trib_mun, nbs: nota.servico.cnbs, aliq: document.getElementById('s_aliq').value })); } catch(e) {}
+    if (ambiente === 'homologacao') return;
+    var r = await sb.rpc('atend_marcar', { p_remessa: m.id, p_acao: 'emitida', p_numero: String(numero) });
+    if (r.error) toast('Nota emitida, mas não consegui baixar o envio: ' + r.error.message, 'error');
+    remessaUsada = null; await carregarRemessas();
+}
 async function carregarSenhas(){
     try { var j = await chamarApi({ acao:'senhas_guardadas' }); SENHAS = {}; (j.guardadas || []).forEach(function(g){ SENHAS[g.certificado_id] = g; }); } catch(e) { SENHAS = {}; }
     ajustarSenha();
@@ -684,6 +734,7 @@ async function emitir(){
         var j = await chamarApi({ acao:'emitir', certificado_id: cert, senha: guardada ? '' : senha, guardar_senha: !guardada && document.getElementById('guardarSenha').checked, nota: nota });
         document.getElementById('senhaCert').value = '';
         if (j.ok) { fecharPrevia(); await carregarSenhas(); if (modeloUsado) { try { await sb.from('nfse_modelos').update({ ultima_emissao: hojeISO(), atualizado_em: new Date().toISOString() }).eq('id', modeloUsado); } catch(e) {} modeloUsado = null; await carregarModelos(); } }
+        if (j.ok) await baixarRemessa(nota, j.numero, j.ambiente);
         if (j.ok) {
             var fis = j.fiscal ? (j.fiscal.erro ? ' Atenção: não consegui lançar em Notas Fiscais (' + j.fiscal.erro + '); importe o XML lá.' : ' Lançada em Fiscal > Notas Fiscais (livros e apuração).') : '';
             msg.style.color = '#15803d'; msg.textContent = 'Nota autorizada. Nº DPS ' + j.numero + (j.ambiente === 'homologacao' ? ' (teste, sem validade jurídica; nota de teste não vai para os livros).' : '.') + fis; toast('NFS-e autorizada.');
@@ -733,7 +784,7 @@ function avisoPermissao(consulta, ctx, cliente, ids){
 }
 async function trocarEmitirPara(){
     try { localStorage.setItem('nfse_emitir_para', document.getElementById('selEmitirPara').value); } catch(e) {}
-    fecharPrevia(); modeloUsado = null;
+    fecharPrevia(); modeloUsado = null; remessaUsada = null;
     ['t_doc','t_nome','t_email','t_cep','t_logr','t_num','t_comp','t_bairro','s_cod','s_codmun','s_nbs','s_valor','s_aliq','s_desc','s_cst','s_cclass','s_cindop','senhaCert'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
     ['s_ret','s_indfinal'].forEach(function(id){ var el = document.getElementById(id); if (el) el.checked = false; });
     aplicarRetencoes({}, true);
@@ -802,6 +853,7 @@ async function inicializarPagina(){
     await carregarSenhas();
     try { document.getElementById('optLogo').checked = localStorage.getItem('danfse_logo_empresa') === 'sim'; } catch(e) {}
     await carregarNotas();
+    await carregarRemessas();
 }
 window.onload = inicializarPagina;
 </script>
