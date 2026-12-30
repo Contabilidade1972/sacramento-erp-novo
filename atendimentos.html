@@ -52,6 +52,7 @@ td { padding:9px; border-bottom:1px solid var(--border); vertical-align:middle; 
   <div class="abas">
     <button class="aba ativa" data-aba="sessoes">Atendimentos do dia</button>
     <button class="aba" data-aba="pacientes">Pacientes</button>
+    <button class="aba" data-aba="empresas">Empresas</button>
     <button class="aba" data-aba="fechamento">Fechar mês e enviar</button>
     <button class="aba" data-aba="config">Meus dados e texto da nota</button>
   </div>
@@ -142,6 +143,51 @@ td { padding:9px; border-bottom:1px solid var(--border); vertical-align:middle; 
     <div class="panel" style="margin-top:16px"><h3>Pacientes</h3><input id="buscaPaciente" placeholder="Buscar por paciente ou responsável" style="margin-bottom:10px"><div class="rolagem" id="listaPacientes"></div></div>
   </section>
 
+  <section id="aba-empresas" hidden>
+    <div class="panel">
+      <h3>Enviar nota de empresa</h3>
+      <div class="dica">Para clientes pessoa jurídica: um valor por mês, sem lançar sessão por sessão.</div>
+      <div class="grade">
+        <div><label>Empresa</label><select id="n_empresa"></select></div>
+        <div><label>Mês de referência</label><input type="month" id="n_mes"></div>
+        <div><label>Valor da nota (R$)</label><input id="n_valor" inputmode="decimal"></div>
+      </div>
+      <label>Texto que vai no corpo da nota (confira antes de enviar)</label>
+      <textarea id="n_texto" maxlength="2000" style="min-height:120px; margin-bottom:12px"></textarea>
+      <button class="btn verde" type="button" id="bEnviarEmpresa"><i class="fas fa-paper-plane"></i> Enviar para a contabilidade</button>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3 id="tEmpresa">Nova empresa</h3>
+      <form id="fEmpresa">
+        <div class="grade">
+          <div><label>CNPJ *</label><input id="m_resp_cpf" required maxlength="18"></div>
+          <div><label>Razão social *</label><input id="m_nome" required maxlength="150"></div>
+          <div><label>E-mail</label><input id="m_resp_email" type="email" maxlength="120"></div>
+          <div><label>Telefone / WhatsApp</label><input id="m_resp_telefone" maxlength="20"></div>
+          <div><label>Valor mensal usual (R$)</label><input id="m_valor_sessao" inputmode="decimal"></div>
+        </div>
+        <div class="grade">
+          <div><label>CEP</label><input id="m_cep" maxlength="9"></div>
+          <div><label>Logradouro</label><input id="m_logradouro" maxlength="120"></div>
+          <div><label>Número</label><input id="m_numero" maxlength="12"></div>
+          <div><label>Complemento</label><input id="m_complemento" maxlength="60"></div>
+          <div><label>Bairro</label><input id="m_bairro" maxlength="60"></div>
+          <div><label>Cidade</label><input id="m_municipio" maxlength="60"></div>
+          <div><label>UF</label><input id="m_uf" maxlength="2"></div>
+        </div>
+        <label>Texto da nota desta empresa</label>
+        <textarea id="m_texto_nota" maxlength="1800"></textarea>
+        <div class="dica">O sistema troca sozinho: {empresa} {cnpj} {mes} {ano} {valor_total} {profissional} {registro}. Escreva {MES} para o mês sair em maiúsculas.</div>
+        <div class="acoes">
+          <label style="margin:0; text-transform:none"><input type="checkbox" id="m_ativo" checked> Empresa ativa</label>
+          <button class="btn verde" type="submit"><i class="fas fa-check"></i> Salvar empresa</button>
+          <button class="btn cinza" type="button" id="bNovaEmpresa">Limpar</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel" style="margin-top:16px"><h3>Empresas</h3><div class="rolagem" id="listaEmpresas"></div></div>
+  </section>
+
   <section id="aba-fechamento" hidden>
     <div class="panel">
       <h3>Fechar o mês de um paciente</h3>
@@ -183,7 +229,7 @@ const sb = window.sb || supabase.createClient('https://vcuhkvqrbkyulnnyqnbf.supa
 const TEXTO_PADRAO = 'Atendimento fonoaudiológico prestado a {paciente}, no mês de {mes}/{ano}. Serviços: {servicos}. Quantidade de sessões: {quantidade}, realizadas em {datas_horas}. Valor por sessão: R$ {valor_sessao}. Valor total: R$ {valor_total}. Responsável financeiro: {responsavel}, CPF {cpf_responsavel}. Profissional: {profissional} - {registro}.';
 const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const CAMPOS_P = ['nome','cpf','data_nascimento','resp_nome','resp_cpf','resp_parentesco','resp_email','resp_telefone','cep','logradouro','numero','complemento','bairro','municipio','uf','resp2_nome','resp2_cpf','resp2_telefone','plano_saude','carteirinha','hipotese_cid','servico_padrao','valor_sessao','consentimento_em','texto_nota','observacoes'];
-let CID = 0, CFG = { servicos: [] }, PACIENTES = [], SESSOES = [], editPac = null, editSes = null, sessoesEnvio = [];
+let CID = 0, CFG = { servicos: [] }, PACIENTES = [], SESSOES = [], EMPRESAS = [], editEmp = null, editPac = null, editSes = null, sessoesEnvio = [];
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -213,12 +259,12 @@ async function carregarConfig() {
 }
 async function carregarPacientes() {
   const r = await sb.from('atend_pacientes').select('*').eq('cliente_id', CID).order('nome'); if (falhou(r)) return;
-  PACIENTES = r.data || [];
+  PACIENTES = (r.data || []).filter(p => p.tipo !== 'empresa'); EMPRESAS = (r.data || []).filter(p => p.tipo === 'empresa');
   const op = l => l.map(p => '<option value="' + p.id + '">' + esc(p.nome) + '</option>').join('');
   [['s_paciente', 'Escolha o paciente', true], ['f_paciente', 'Todos', false], ['e_paciente', 'Escolha o paciente', false]].forEach(([id, vazio, soAtivos]) => {
     const v = $(id).value; $(id).innerHTML = '<option value="">' + vazio + '</option>' + op(PACIENTES.filter(p => !soAtivos || p.ativo)); $(id).value = v;
   });
-  listarPacientes();
+  listarPacientes(); listarEmpresas();
 }
 const nomePac = id => (PACIENTES.find(p => p.id === id) || {}).nome || '';
 function listarPacientes() {
@@ -241,8 +287,8 @@ async function carregarSessoes() {
 async function carregarEnvios() {
   const r = await sb.from('atend_remessas').select('*').eq('cliente_id', CID).order('enviado_em', { ascending: false }).limit(200); if (falhou(r)) return;
   const st = { enviada: ['Aguardando nota', 'esp'], emitida: ['Nota emitida', 'ok'], devolvida: ['Cancelado / devolvido', 'ruim'] };
-  $('listaEnvios').innerHTML = (r.data || []).length ? '<table><tr><th>Mês</th><th>Paciente</th><th>Sessões</th><th>Total</th><th>Situação</th><th></th></tr>' + r.data.map(e =>
-    '<tr><td>' + e.competencia.split('-').reverse().join('/') + '</td><td>' + esc(e.paciente_nome) + '</td><td>' + e.quantidade + '</td><td>R$ ' + br(e.valor_total) + '</td><td><span class="tag ' + st[e.status][1] + '">' + st[e.status][0] + '</span>' +
+  $('listaEnvios').innerHTML = (r.data || []).length ? '<table><tr><th>Mês</th><th>Paciente / Empresa</th><th>Sessões</th><th>Total</th><th>Situação</th><th></th></tr>' + r.data.map(e =>
+    '<tr><td>' + e.competencia.split('-').reverse().join('/') + '</td><td>' + esc(e.paciente_nome) + '</td><td>' + (e.tomador.tipo === 'empresa' ? '—' : e.quantidade) + '</td><td>R$ ' + br(e.valor_total) + '</td><td><span class="tag ' + st[e.status][1] + '">' + st[e.status][0] + '</span>' +
     (e.numero_nota && e.status === 'emitida' ? '<br><span class="sub">nº ' + esc(e.numero_nota) + '</span>' : '') + (e.motivo_devolucao ? '<br><span class="sub">' + esc(e.motivo_devolucao) + '</span>' : '') + '</td><td>' +
     (e.status === 'enviada' ? '<button class="btn mini verm" data-cancela="' + e.id + '">Cancelar envio</button>' : '') + '</td></tr>').join('') + '</table>' : '<div class="dica">Nada enviado ainda.</div>';
 }
@@ -276,6 +322,63 @@ async function prepararEnvio() {
   if (t.length > 2000) aviso('O texto passou de 2000 caracteres e foi cortado. Troque {datas_horas} por {datas} no modelo.', true);
 }
 
+/* ---------- empresas ---------- */
+const CAMPOS_E = ['nome','resp_cpf','resp_email','resp_telefone','cep','logradouro','numero','complemento','bairro','municipio','uf','valor_sessao','texto_nota'];
+const TEXTO_EMPRESA = 'O montante refere-se aos serviços prestados no mês de {mes} de {ano}. {profissional} - {registro}';
+const limpaDoc = v => String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+const fmtCNPJ = v => { const d = limpaDoc(v); return d.length === 14 ? d.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5') : (v || ''); };
+// aceita o CNPJ numérico e o alfanumérico
+function cnpjValido(v) {
+  const d = limpaDoc(v); if (!/^[0-9A-Z]{12}\d{2}$/.test(d) || /^(.)\1+$/.test(d)) return false;
+  return [12, 13].every(n => { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += (d.charCodeAt(i) - 48) * p--; if (p < 2) p = 9; } const r = s % 11; return (r < 2 ? 0 : 11 - r) === +d[n]; });
+}
+function listarEmpresas() {
+  const v = $('n_empresa').value;
+  $('n_empresa').innerHTML = '<option value="">Escolha a empresa</option>' + EMPRESAS.filter(p => p.ativo).map(p => '<option value="' + p.id + '">' + esc(p.nome) + '</option>').join(''); $('n_empresa').value = v;
+  $('listaEmpresas').innerHTML = EMPRESAS.length ? '<table><tr><th>Empresa</th><th>CNPJ</th><th>Valor usual</th><th></th></tr>' + EMPRESAS.map(p =>
+    '<tr><td>' + esc(p.nome) + (p.ativo ? '' : ' <span class="tag">inativa</span>') + '</td><td>' + esc(fmtCNPJ(p.resp_cpf)) + '</td><td>R$ ' + br(p.valor_sessao) + '</td><td><button class="btn mini" data-edite="' + p.id + '">Abrir</button></td></tr>').join('') + '</table>' : '<div class="dica">Nenhuma empresa cadastrada.</div>';
+}
+function textoEmpresa() {
+  const p = EMPRESAS.find(x => x.id == $('n_empresa').value), mes = $('n_mes').value;
+  if (!p || !mes) { $('n_texto').value = ''; return; }
+  const [a, m] = mes.split('-');
+  const v = { empresa: p.nome, cnpj: fmtCNPJ(p.resp_cpf), mes: MESES[m - 1], ano: a, valor_total: br(num($('n_valor').value)), profissional: CFG.profissional, registro: CFG.registro_conselho };
+  $('n_texto').value = (p.texto_nota || TEXTO_EMPRESA).replace(/\{(\w+)\}/g, (t, k) => { const c = k.toLowerCase(); if (!(c in v)) return t; const x = String(v[c] || ''); return k === k.toUpperCase() ? x.toUpperCase() : x; }).slice(0, 2000);
+}
+function limparEmpresa() { editEmp = null; $('fEmpresa').reset(); $('tEmpresa').textContent = 'Nova empresa'; }
+$('bNovaEmpresa').onclick = limparEmpresa;
+$('n_empresa').onchange = () => { const p = EMPRESAS.find(x => x.id == $('n_empresa').value); $('n_valor').value = p && p.valor_sessao > 0 ? br(p.valor_sessao) : ''; textoEmpresa(); };
+$('n_mes').onchange = $('n_valor').onchange = textoEmpresa;
+$('fEmpresa').onsubmit = async e => {
+  e.preventDefault();
+  if (!cnpjValido($('m_resp_cpf').value)) return aviso('CNPJ inválido. Confira os números.', true);
+  const d = { cliente_id: CID, tipo: 'empresa', ativo: $('m_ativo').checked, atualizado_em: new Date().toISOString() };
+  CAMPOS_E.forEach(k => d[k] = $('m_' + k).value.trim() || null);
+  d.resp_nome = d.nome; d.valor_sessao = num($('m_valor_sessao').value);
+  const r = editEmp ? await sb.from('atend_pacientes').update(d).eq('id', editEmp).eq('cliente_id', CID) : await sb.from('atend_pacientes').insert(d);
+  if (falhou(r)) return;
+  aviso('Empresa salva.'); limparEmpresa(); carregarPacientes();
+};
+$('m_resp_cpf').onblur = async () => {
+  const c = limpaDoc($('m_resp_cpf').value); if (!cnpjValido(c) || editEmp) return;
+  try { const j = await (await fetch('https://brasilapi.com.br/api/cnpj/v1/' + c)).json(); if (!j.razao_social) return;
+    [['nome', j.razao_social], ['cep', j.cep], ['logradouro', [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' ')], ['numero', j.numero], ['complemento', j.complemento], ['bairro', j.bairro], ['municipio', j.municipio], ['uf', j.uf]]
+      .forEach(([k, v]) => { if (v && !$('m_' + k).value) $('m_' + k).value = v; }); } catch (e) {}
+};
+$('bEnviarEmpresa').onclick = async () => {
+  const id = +$('n_empresa').value, mes = $('n_mes').value, valor = num($('n_valor').value);
+  if (!id || !mes) return aviso('Escolha a empresa e o mês.', true);
+  if (valor <= 0) return aviso('Informe o valor da nota.', true);
+  if (!CFG.profissional || !CFG.registro_conselho) return aviso('Antes de enviar, preencha o profissional e o registro no conselho em "Meus dados e texto da nota".', true);
+  const j = await sb.from('atend_remessas').select('id').eq('cliente_id', CID).eq('paciente_id', id).eq('competencia', mes).neq('status', 'devolvida'); if (falhou(j)) return;
+  if (!confirm((j.data.length ? 'ATENÇÃO: já existe envio desta empresa neste mês. ' : '') + 'Enviar nota de R$ ' + br(valor) + ' para a contabilidade?')) return;
+  $('bEnviarEmpresa').disabled = true;
+  const r = await sb.rpc('atend_enviar_empresa', { p_empresa: id, p_competencia: mes, p_texto: $('n_texto').value, p_valor: valor });
+  $('bEnviarEmpresa').disabled = false;
+  if (falhou(r)) return;
+  aviso('Enviado para a contabilidade.'); $('n_empresa').value = ''; $('n_valor').value = ''; textoEmpresa(); carregarEnvios();
+};
+
 /* ---------- ações ---------- */
 function limparSessao() { editSes = null; $('fSessao').reset(); $('s_data').value = hoje(); $('tSessao').textContent = 'Registrar atendimento'; }
 function limparPaciente() { editPac = null; $('fPaciente').reset(); $('tPaciente').textContent = 'Novo paciente'; }
@@ -284,6 +387,7 @@ function abrirAba(n) {
   document.querySelectorAll('section[id^=aba-]').forEach(s => s.hidden = s.id !== 'aba-' + n);
   if (n === 'fechamento') { prepararEnvio(); carregarEnvios(); }
   if (n === 'sessoes') carregarSessoes();
+  if (n === 'empresas') carregarEnvios();
 }
 document.querySelectorAll('.aba').forEach(b => b.onclick = () => abrirAba(b.dataset.aba));
 
@@ -355,6 +459,12 @@ document.addEventListener('click', async e => {
     CAMPOS_P.forEach(k => $('p_' + k).value = p[k] == null ? '' : p[k]);
     $('p_valor_sessao').value = p.valor_sessao > 0 ? br(p.valor_sessao) : ''; $('p_ativo').checked = p.ativo;
     $('tPaciente').textContent = 'Cadastro de ' + p.nome; $('tPaciente').scrollIntoView({ behavior: 'smooth' });
+  }
+  if (b.dataset.edite) {
+    const p = EMPRESAS.find(x => x.id == b.dataset.edite); editEmp = p.id;
+    CAMPOS_E.forEach(k => $('m_' + k).value = p[k] == null ? '' : p[k]);
+    $('m_valor_sessao').value = p.valor_sessao > 0 ? br(p.valor_sessao) : ''; $('m_ativo').checked = p.ativo;
+    $('tEmpresa').textContent = 'Cadastro de ' + p.nome; $('tEmpresa').scrollIntoView({ behavior: 'smooth' });
   }
   if (b.dataset.edits) {
     const s = SESSOES.find(x => x.id == b.dataset.edits); editSes = s.id;
