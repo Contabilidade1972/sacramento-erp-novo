@@ -110,6 +110,7 @@
         { nome:"Documentos Recebidos", url:"documentos_recebidos.html", icon:"fa-file-invoice", keywords:["xml","nfe","cte","recebido"] },
         { nome:"Contabilidade (ECD/ECF)", url:"modulo_contabil.html", icon:"fa-book", keywords:["contabilidade","ecd","ecf","balanco"] },
         { nome:"Fiscal (EFD/DCTF)", url:"fiscal_contabil.html", icon:"fa-calculator", keywords:["fiscal","efd","dctf","imposto"] },
+        { nome:"Atendimentos Clínicos (pacientes e sessões)", url:"atendimentos.html", icon:"fa-notes-medical", keywords:["atendimento","atendimentos","paciente","pacientes","sessao","sessoes","consulta","fonoaudiologia","fono","clinica","reembolso","plano de saude"] },
         { nome:"Folha / RH (eSocial)", url:"folha_rh.html", icon:"fa-users", keywords:["folha","rh","esocial","salario","rescisao","demissao","ferias","13o","decimo terceiro","guias","inss","fgts","irrf","holerite","funcionario","funcionarios"] },
         { nome:"Gestão do Escritório", url:"gestao_escritorio.html", icon:"fa-briefcase", keywords:["escritorio","tarefas","clientes"] },
         { nome:"Jurídico & Auditoria", url:"juridico_auditoria.html", icon:"fa-gavel", keywords:["juridico","contrato","auditoria","risco"] },

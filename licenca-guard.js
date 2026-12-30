@@ -47,12 +47,13 @@
         'importar_dados.html': 'contabil_fiscal', 'importar_planilhas.html': 'contabil_fiscal', 'documentos.html': 'contabil_fiscal',
         'bancos_conexoes.html': 'financeiro', 'parametros_taxas.html': 'financeiro',
         'cte.html': 'transporte',
+        'atendimentos.html': 'atendimentos',
         'auditoria_sistema.html': 'auditoria', 'logs.html': 'auditoria'
     };
     var NOMES = {
         dashboard: 'Dashboard & Indicadores', comunicacao: 'Comunicação', financeiro: 'Financeiro', contabil_fiscal: 'Contabilidade & Fiscal',
         catalogo_estoque: 'Catálogo & Estoque', escritorio_rh: 'Escritório, RH & Jurídico', tecnologia_pd: 'Tecnologia & P&D',
-        transporte: 'Transporte & Logística', auditoria: 'Trilha de Auditoria'
+        transporte: 'Transporte & Logística', auditoria: 'Trilha de Auditoria', atendimentos: 'Atendimentos Clínicos'
     };
     /* No bloqueio parcial (só consulta) a comunicação continua livre, para o cliente conseguir falar com a contabilidade. */
     var LIVRES_PARCIAL = ['canal_contabil.html', 'documentos_contabeis.html'];
