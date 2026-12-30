@@ -6,15 +6,16 @@ const { URL } = require('url');
 function env(n) { return process.env[n]; }
 
 /* ---------- criptografia dos segredos (AES-256-GCM) ---------- */
-function chave() {
-  // Chave de criptografia: usa BANCO_CRYPTO_KEY (32 bytes em base64) se existir; senao deriva da chave de servico do Supabase,
-  // que so existe no servidor. Assim o navegador e o banco de dados, sozinhos, nunca conseguem abrir os segredos.
+function chaveNova() {
   const k = Buffer.from(env('BANCO_CRYPTO_KEY') || '', 'base64');
-  if (k.length === 32) return k;
+  return k.length === 32 ? k : null;
+}
+function chaveDerivada() {
   const base = env('SUPABASE_SERVICE_ROLE_KEY');
   if (!base || base.length < 20) throw new Error('Servidor sem a chave de serviço do Supabase configurada.');
   return crypto.createHash('sha256').update('banco-conexoes:v1:' + base).digest();
 }
+function chave() { return chaveNova() || chaveDerivada(); }
 function cifrar(txt, aad) {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', chave(), iv);
@@ -22,13 +23,54 @@ function cifrar(txt, aad) {
   const enc = Buffer.concat([c.update(String(txt), 'utf8'), c.final()]);
   return 'v1:' + iv.toString('base64') + ':' + c.getAuthTag().toString('base64') + ':' + enc.toString('base64');
 }
-function decifrar(s, aad) {
-  const p = String(s || '').split(':');
-  if (p[0] !== 'v1' || p.length !== 4) throw new Error('Segredo guardado em formato inválido.');
-  const d = crypto.createDecipheriv('aes-256-gcm', chave(), Buffer.from(p[1], 'base64'));
+function abrirCom(k, p, aad) {
+  const d = crypto.createDecipheriv('aes-256-gcm', k, Buffer.from(p[1], 'base64'));
   d.setAAD(Buffer.from(String(aad)));
   d.setAuthTag(Buffer.from(p[2], 'base64'));
   return Buffer.concat([d.update(Buffer.from(p[3], 'base64')), d.final()]).toString('utf8');
+}
+function decifrar(s, aad) {
+  const p = String(s || '').split(':');
+  if (p[0] !== 'v1' || p.length !== 4) throw new Error('Segredo guardado em formato inválido.');
+  try { return abrirCom(chave(), p, aad); }
+  catch (e) {
+    // Durante a troca de chaves: segredo ainda gravado com a protecao anterior.
+    if (!chaveNova()) throw e;
+    return abrirCom(chaveDerivada(), p, aad);
+  }
+}
+
+/* ---------- regrava os segredos com a chave propria (BANCO_CRYPTO_KEY) ---------- */
+const COFRES = [
+  { tabela: 'banco_conexoes', id: ['id'], campos: ['client_id_enc', 'client_secret_enc', 'cert_enc', 'key_enc'], extra: ['cliente_id', 'banco', 'apelido'], aad: function (r) { return 'cli:' + r.cliente_id + ':' + r.banco + ':' + r.apelido; } },
+  { tabela: 'certificados_senhas', id: ['certificado_id', 'cliente_id'], campos: ['senha_cifrada'], extra: [], aad: function (r) { return 'cert-senha:' + r.certificado_id + ':' + r.cliente_id; } },
+  { tabela: 'integra_contador_config', id: ['cliente_id'], campos: ['consumer_key_enc', 'consumer_secret_enc', 'pfx_enc', 'pfx_senha_enc'], extra: [], aad: function (r) { return 'integra:' + r.cliente_id; } },
+  { tabela: 'integra_contador_config', id: ['cliente_id'], campos: ['procurador_pfx_enc', 'procurador_senha_enc'], extra: [], aad: function (r) { return 'integra:' + r.cliente_id + ':procurador'; } },
+  { tabela: 'push_config', id: ['id'], campos: ['vapid_privada_cifrada'], extra: [], aad: function () { return 'push-vapid:v1'; } }
+];
+async function recifrarTudo() {
+  const nova = chaveNova();
+  if (!nova) return { ativo: false };
+  const out = { ativo: true, regravados: 0, jaProtegidos: 0, falhas: 0 };
+  for (const t of COFRES) {
+    const cols = t.id.concat(t.extra, t.campos).filter(function (c, i, a) { return a.indexOf(c) === i; });
+    const linhas = await sbFetch('/rest/v1/' + t.tabela + '?select=' + cols.join(','), { service: true });
+    for (const r of (linhas || [])) {
+      const muda = {};
+      for (const campo of t.campos) {
+        if (!r[campo]) continue;
+        const p = String(r[campo]).split(':');
+        try { abrirCom(nova, p, t.aad(r)); out.jaProtegidos++; continue; } catch (e) { /* ainda na protecao anterior */ }
+        try { muda[campo] = cifrar(decifrar(r[campo], t.aad(r)), t.aad(r)); } catch (e) { out.falhas++; }
+      }
+      const n = Object.keys(muda).length;
+      if (!n) continue;
+      const filtro = t.id.map(function (c) { return c + '=eq.' + encodeURIComponent(r[c]); }).join('&');
+      await sbFetch('/rest/v1/' + t.tabela + '?' + filtro, { method: 'PATCH', service: true, body: muda, prefer: 'return=minimal' });
+      out.regravados += n;
+    }
+  }
+  return out;
 }
 
 /* ---------- Supabase (REST) ---------- */
@@ -167,4 +209,4 @@ async function sincronizarSeguro(c, dias) {
   }
 }
 
-module.exports = { cifrar, decifrar, sbFetch, podeGerir, emailDoToken, interSaldo, interExtrato, sincronizar, sincronizarSeguro, msgSegura, hojeISO };
+module.exports = { recifrarTudo, cifrar, decifrar, sbFetch, podeGerir, emailDoToken, interSaldo, interExtrato, sincronizar, sincronizarSeguro, msgSegura, hojeISO };
