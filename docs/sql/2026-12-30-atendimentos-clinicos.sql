@@ -26,6 +26,8 @@ create table if not exists public.atend_pacientes (
   criado_em timestamptz not null default now(), atualizado_em timestamptz not null default now(),
   unique (id, cliente_id)
 );
+-- tipo 'empresa': cliente pessoa jurídica (nome = razão social, resp_cpf = CNPJ, valor_sessao = valor mensal usual)
+alter table public.atend_pacientes add column if not exists tipo text not null default 'paciente' check (tipo in ('paciente','empresa'));
 create index if not exists atend_pacientes_cliente on public.atend_pacientes (cliente_id, nome);
 
 create table if not exists public.atend_remessas (
@@ -96,6 +98,7 @@ declare p record; q int; tot numeric(12,2); rid bigint; quem text := coalesce(au
 begin
   select * into p from atend_pacientes where id = p_paciente for update;
   if not found or not (app_is_master() or coalesce(p.cliente_id = app_cliente_id(), false)) then raise exception 'Paciente não encontrado.'; end if;
+  if p.tipo <> 'paciente' then raise exception 'Para empresa, use a aba Empresas.'; end if;
   if coalesce(trim(p.resp_nome),'') = '' or length(regexp_replace(coalesce(p.resp_cpf,''), '\D', '', 'g')) <> 11 then
     raise exception 'Complete o nome e o CPF do responsável no cadastro do paciente.'; end if;
   if coalesce(trim(p_texto),'') = '' or length(p_texto) > 2000 then raise exception 'O texto da nota precisa ter de 1 a 2000 caracteres.'; end if;
@@ -114,6 +117,26 @@ begin
   perform set_config('atend.interno', '', true);
   return rid;
 end $$;
+
+-- nota para empresa: um valor por mês, sem lançar sessões
+create or replace function public.atend_enviar_empresa(p_empresa bigint, p_competencia text, p_texto text, p_valor numeric)
+returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
+declare p record; rid bigint; quem text := coalesce(auth.jwt() ->> 'email', '');
+begin
+  select * into p from atend_pacientes where id = p_empresa and tipo = 'empresa';
+  if not found or not (app_is_master() or coalesce(p.cliente_id = app_cliente_id(), false)) then raise exception 'Empresa não encontrada.'; end if;
+  if length(regexp_replace(upper(coalesce(p.resp_cpf,'')), '[^0-9A-Z]', '', 'g')) <> 14 then raise exception 'Complete o CNPJ no cadastro da empresa.'; end if;
+  if coalesce(trim(p_texto),'') = '' or length(p_texto) > 2000 then raise exception 'O texto da nota precisa ter de 1 a 2000 caracteres.'; end if;
+  if coalesce(p_valor,0) <= 0 then raise exception 'Informe o valor da nota.'; end if;
+  insert into atend_remessas (cliente_id, paciente_id, competencia, tomador, paciente_nome, texto_nota, quantidade, valor_total, enviado_por, atualizado_por)
+  values (p.cliente_id, p.id, p_competencia,
+          jsonb_build_object('documento', p.resp_cpf, 'nome', p.resp_nome, 'email', p.resp_email, 'cep', p.cep, 'logradouro', p.logradouro,
+                             'numero', p.numero, 'complemento', p.complemento, 'bairro', p.bairro, 'municipio', p.municipio, 'uf', p.uf, 'tipo', 'empresa'),
+          p.nome, trim(p_texto), 1, round(p_valor, 2), quem, quem) returning id into rid;
+  return rid;
+end $$;
+revoke execute on function public.atend_enviar_empresa(bigint, text, text, numeric) from public, anon;
+grant execute on function public.atend_enviar_empresa(bigint, text, text, numeric) to authenticated, service_role;
 
 -- p_acao: 'emitida' (contabilidade/quem emite) ou 'devolver' (quem emite; a clínica só enquanto a nota não saiu)
 create or replace function public.atend_marcar(p_remessa bigint, p_acao text, p_numero text default null, p_motivo text default null)
