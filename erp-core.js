@@ -401,24 +401,37 @@
         }
     }
 
+    // Logo do cabeçalho: a da empresa (aparência, Dados da Empresa ou Atendimentos); sem nenhuma, fica a do Sacramento ERP
+    function mostrarLogoEmpresa(src) {
+        var box = document.getElementById('brandLogoBoxCore');
+        if (!box || !src) return;
+        var img = document.createElement('img');
+        img.alt = 'Logo da empresa';
+        img.onerror = function () { img.onerror = null; img.src = 'icon-192.png'; img.style.background = 'transparent'; };
+        img.src = src;
+        box.innerHTML = '';
+        box.appendChild(img);
+    }
+
     var tentativasWL = 0;
     function aplicarWhiteLabel() {
         tentativasWL++;
-        if (!document.getElementById('brandTitleCore')) { if (tentativasWL < 30) setTimeout(aplicarWhiteLabel, 400); return; }
-        var cid = window.clienteIdAtual();
         var sb = getSb();
-        if (!sb) { if (tentativasWL < 30) setTimeout(aplicarWhiteLabel, 400); return; }
-        sb.from('configuracoes_sistema').select('app_name, app_logo_url').eq('cliente_id', cid).limit(1)
-          .then(function (res) {
-              if (res && res.data && res.data.length > 0 && (res.data[0].app_name || res.data[0].app_logo_url)) {
-                  var cfg = res.data[0];
-                  var t = document.getElementById('brandTitleCore');
-                  if (t && cfg.app_name) t.innerText = cfg.app_name;
-                  var box = document.getElementById('brandLogoBoxCore');
-                  if (box && cfg.app_logo_url) box.innerHTML = '<img src="' + cfg.app_logo_url + '" alt="Logo">';
-              } else if (tentativasWL < 30) { setTimeout(aplicarWhiteLabel, 400); }
-          })
-          .catch(function () { if (tentativasWL < 30) setTimeout(aplicarWhiteLabel, 400); });
+        if (!document.getElementById('brandTitleCore') || !sb) { if (tentativasWL < 30) setTimeout(aplicarWhiteLabel, 400); return; }
+        var cid = window.clienteIdAtual();
+        function ler(tabela, coluna, chave) {
+            return sb.from(tabela).select(coluna).eq(chave, cid).limit(1)
+              .then(function (r) { return (r && r.data && r.data[0]) || {}; }, function () { return {}; });
+        }
+        ler('configuracoes_sistema', 'app_name, app_logo_url', 'cliente_id').then(function (cfg) {
+            var t = document.getElementById('brandTitleCore');
+            if (t && cfg.app_name) t.innerText = cfg.app_name;
+            if (cfg.app_logo_url) return mostrarLogoEmpresa(cfg.app_logo_url);
+            return ler('clientes_contratantes', '*', 'id').then(function (emp) {
+                if (emp.logo_url || emp.logotipo_url) return mostrarLogoEmpresa(emp.logo_url || emp.logotipo_url);
+                return ler('atend_config', 'logo', 'cliente_id').then(function (at) { mostrarLogoEmpresa(at.logo); });
+            });
+        });
     }
 
     // v7.3: busca tolerante (várias palavras, plural, sem acento): "notas fiscais" acha "Notas Fiscais (XML)"
@@ -486,7 +499,7 @@
         if (!document.getElementById('brandTitleCore')) {
             var headerHtml = '<header class="site-header">' +
                 '<a href="index.html" class="site-brand">' +
-                    '<div class="brand-logo-box" id="brandLogoBoxCore"><i class="fas fa-cube"></i></div>' +
+                    '<div class="brand-logo-box" id="brandLogoBoxCore"><img src="icon-192.png" alt="Sacramento ERP" width="42" height="42" style="background:transparent"></div>' +
                     '<div class="brand-info"><h1 id="brandTitleCore">Sacramento ERP</h1><span id="brandSubtitleCore">' + mod + '</span></div>' +
                 '</a>' +
                 '<div class="search-global-box"><i class="fas fa-search"></i>' +
