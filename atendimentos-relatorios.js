@@ -46,7 +46,7 @@ function escolherModeloDoPaciente(p, pref = 'e', publico = 'paciente') {
 }
 function montarEditorModelo(pref, publico, refazer) {
   const sel = $(pref + '_modelo'), caixaSel = sel.parentElement;
-  caixaSel.insertAdjacentHTML('afterbegin', '<input id="' + pref + '_busca" placeholder="Buscar modelo por nome ou texto" autocomplete="off" style="margin-bottom:6px">');
+  sel.insertAdjacentHTML('beforebegin', '<input id="' + pref + '_busca" placeholder="Buscar modelo por nome ou texto" autocomplete="off" style="margin-bottom:6px">');
   caixaSel.insertAdjacentHTML('beforeend', '<div class="acoes" style="margin-top:6px"><button type="button" class="btn mini" id="' + pref + '_editar"><i class="fas fa-pen"></i> Editar modelo</button>' +
     '<button type="button" class="btn mini cinza" id="' + pref + '_novo"><i class="fas fa-plus"></i> Novo</button><button type="button" class="btn mini verm" id="' + pref + '_excluir"><i class="fas fa-trash"></i> Excluir</button></div>');
   caixaSel.closest('.grade').insertAdjacentHTML('afterend', '<div id="' + pref + '_editor" hidden style="margin-bottom:12px"><label>Nome do modelo</label><input id="' + pref + '_ed_nome" maxlength="120">' +
