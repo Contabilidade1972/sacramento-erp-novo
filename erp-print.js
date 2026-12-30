@@ -92,6 +92,7 @@
         /* topo completo (1ª página) */
         '.topo-cheio { border-bottom: 2.2px solid #1e3a8a; padding-bottom: 3.5mm; margin-bottom: 3.5mm; }',
         '.topo-linha { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; }',
+        '.emp-logo { max-height: 18mm; max-width: 40mm; object-fit: contain; }',
         '.emp-nome { font-size: 14pt; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: .2px; line-height: 1.15; }',
         '.emp-cnpj { font-size: 8pt; color: #475569; margin-top: 1mm; }',
         '.id-bloco { text-align: right; font-size: 7.5pt; color: #475569; line-height: 1.5; white-space: nowrap; }',
@@ -138,7 +139,8 @@
     function montarTopoCheio(m) {
         var h = '<div class="topo-cheio">' +
             '<div class="topo-linha">' +
-              '<div><div class="emp-nome">' + esc(m.empresa) + '</div>' +
+              (m.logo ? '<img class="emp-logo" src="' + esc(m.logo) + '" alt="">' : '') +
+              '<div style="flex:1"><div class="emp-nome">' + esc(m.empresa) + '</div>' +
               (m.cnpj ? '<div class="emp-cnpj">CNPJ: ' + esc(m.cnpj) + '</div>' : '') + '</div>' +
               '<div class="id-bloco">' +
                 '<div>Relatório: <b>' + esc(m.codigo) + '</b></div>' +
@@ -324,6 +326,7 @@
                 cnpj: cnpj,
                 titulo: cfg.titulo || 'Relatório',
                 subtitulo: cfg.subtitulo || '',
+                logo: /^data:image\/(png|jpe?g|webp);base64,/.test(cfg.logo || '') ? cfg.logo : '',
                 codigo: cfg.codigo || 'REL',
                 docId: docId,
                 emissao: emissao,
@@ -348,6 +351,8 @@
                 '</style></head><body></body></html>');
             doc.close();
 
+            var logoPronto = m.logo ? new Promise(function (ok) { var im = new Image(); im.onload = im.onerror = ok; im.src = m.logo; }) : Promise.resolve();
+            return logoPronto.then(function () {
             var total = paginar(doc, cfg, m);
 
             if (cfg.semDialogo) return { iframe: fr, paginas: total, meta: m };
@@ -367,6 +372,7 @@
             } catch (e) { restaurar(); throw e; }
             setTimeout(restaurar, 120000);
             return { paginas: total };
+            });
         });
     }
 
