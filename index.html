@@ -157,7 +157,7 @@
 
 <header class="site-header">
     <a href="index.html" class="site-brand">
-        <div class="brand-logo-box" id="brandLogoBox"><i class="fas fa-cube"></i></div>
+        <div class="brand-logo-box" id="brandLogoBox"><img src="icon-192.png" alt="Sacramento ERP" width="42" height="42" style="background:transparent"></div>
         <div class="brand-info">
             <h1 id="brandTitle">Sacramento ERP</h1>
             <span>Portal de Gestão Empresarial</span>
@@ -565,28 +565,27 @@
             const selEmpresa = localStorage.getItem('empresaSelecionada');
             if (selEmpresa) clienteId = parseInt(selEmpresa);
 
-            /* 1ª fonte: configuracoes_sistema (a MESMA do módulo White-Label e do erp-core.js) */
-            const { data: cfg } = await sb.from('configuracoes_sistema').select('app_name, app_logo_url').eq('cliente_id', clienteId).limit(1);
-            if (cfg && cfg.length > 0 && (cfg[0].app_name || cfg[0].app_logo_url)) {
-                const titleEl = document.getElementById('brandTitle');
-                if (titleEl && cfg[0].app_name) titleEl.innerText = cfg[0].app_name;
-                const logoBox = document.getElementById('brandLogoBox');
-                if (logoBox && cfg[0].app_logo_url) {
-                    logoBox.innerHTML = `<img src="${cfg[0].app_logo_url}" alt="Logo">`;
-                }
-                return;
-            }
+            /* Nome e logo: aparência do sistema; depois Dados da Empresa e Atendimentos (igual ao erp-core.js) */
+            const { data: cfgs } = await sb.from('configuracoes_sistema').select('app_name, app_logo_url').eq('cliente_id', clienteId).limit(1);
+            const cfg = (cfgs && cfgs[0]) || {};
+            const { data: emp } = await sb.from('clientes_contratantes').select('*').eq('id', clienteId).maybeSingle();
 
-            /* 2ª fonte (fallback): clientes_contratantes */
-            const { data } = await sb.from('clientes_contratantes').select('*').eq('id', clienteId).maybeSingle();
-            if (data) {
-                const nomeEmpresa = data.nome_fantasia || data.razao_social || "Sacramento ERP";
-                const titleEl = document.getElementById('brandTitle');
-                if (titleEl) titleEl.innerText = nomeEmpresa;
-                const logoBox = document.getElementById('brandLogoBox');
-                if (logoBox && data.logotipo_url) {
-                    logoBox.innerHTML = `<img src="${data.logotipo_url}" alt="${nomeEmpresa}">`;
-                }
+            const titleEl = document.getElementById('brandTitle');
+            const nome = cfg.app_name || (emp && (emp.nome_fantasia || emp.razao_social));
+            if (titleEl && nome) titleEl.innerText = nome;
+
+            let logo = cfg.app_logo_url || (emp && (emp.logo_url || emp.logotipo_url));
+            if (!logo) {
+                const { data: at } = await sb.from('atend_config').select('logo').eq('cliente_id', clienteId).limit(1);
+                logo = at && at[0] && at[0].logo;
+            }
+            const logoBox = document.getElementById('brandLogoBox');
+            if (logoBox && logo) {
+                const img = document.createElement('img');
+                img.alt = 'Logo da empresa';
+                img.onerror = () => { img.onerror = null; img.src = 'icon-192.png'; img.style.background = 'transparent'; };
+                img.src = logo;
+                logoBox.replaceChildren(img);
             }
         } catch(e) {}
     }
