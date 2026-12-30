@@ -36,6 +36,55 @@ function listarCatalogo() {
 }
 function limparCatalogo() { editCat = null; ['k_nome', 'k_codigo', 'k_valor', 'k_texto'].forEach(i => $(i).value = ''); }
 
+/* ---------- modelos de texto ao lado do campo (buscar, editar, novo, excluir) ---------- */
+const semAcentos = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function escolherModeloDoPaciente(p, pref = 'e', publico = 'paciente') {
+  const s = $(pref + '_modelo'); if (s.dataset.paciente == p.id || !CATALOGO.length) return;
+  s.dataset.paciente = p.id;
+  const c = itens('texto', publico).find(x => semAcentos(x.nome).includes(semAcentos(p.nome)));
+  s.value = c ? c.id : '';
+}
+function montarEditorModelo(pref, publico, refazer) {
+  const sel = $(pref + '_modelo'), caixaSel = sel.parentElement;
+  caixaSel.insertAdjacentHTML('afterbegin', '<input id="' + pref + '_busca" placeholder="Buscar modelo por nome ou texto" autocomplete="off" style="margin-bottom:6px">');
+  caixaSel.insertAdjacentHTML('beforeend', '<div class="acoes" style="margin-top:6px"><button type="button" class="btn mini" id="' + pref + '_editar"><i class="fas fa-pen"></i> Editar modelo</button>' +
+    '<button type="button" class="btn mini cinza" id="' + pref + '_novo"><i class="fas fa-plus"></i> Novo</button><button type="button" class="btn mini verm" id="' + pref + '_excluir"><i class="fas fa-trash"></i> Excluir</button></div>');
+  caixaSel.closest('.grade').insertAdjacentHTML('afterend', '<div id="' + pref + '_editor" hidden style="margin-bottom:12px"><label>Nome do modelo</label><input id="' + pref + '_ed_nome" maxlength="120">' +
+    '<label style="margin-top:8px">Texto do modelo (as palavras entre chaves são preenchidas sozinhas)</label><textarea id="' + pref + '_ed_texto" maxlength="1800" style="min-height:150px"></textarea>' +
+    '<div class="acoes" style="margin-top:8px"><button type="button" class="btn verde" id="' + pref + '_ed_salvar"><i class="fas fa-check"></i> Salvar modelo</button><button type="button" class="btn cinza" id="' + pref + '_ed_fechar">Cancelar</button></div></div>');
+  let editando = null;
+  const atual = () => CATALOGO.find(x => x.id == sel.value);
+  const abrir = (nome, texto, id) => { editando = id; $(pref + '_ed_nome').value = nome; $(pref + '_ed_texto').value = texto; $(pref + '_editor').hidden = false; };
+  const fechar = () => { $(pref + '_editor').hidden = true; };
+  $(pref + '_busca').oninput = () => {
+    const q = semAcentos($(pref + '_busca').value);
+    const achados = itens('texto', publico).filter(c => semAcentos(c.nome + ' ' + c.texto).includes(q));
+    const v = sel.value, vazio = sel.options[0].outerHTML;
+    sel.innerHTML = vazio + achados.map(c => '<option value="' + c.id + '">' + esc(c.nome) + '</option>').join('');
+    sel.value = q && achados.length ? achados[0].id : v; fechar(); refazer();
+  };
+  $(pref + '_editar').onclick = () => {
+    const c = atual(); if (!c) return aviso('Escolha um modelo na lista para editar, ou clique em Novo.', true);
+    abrir(c.cliente_id ? c.nome : c.nome + ' (minha versão)', c.texto, c.cliente_id ? c.id : null);
+  };
+  $(pref + '_novo').onclick = () => abrir('', atual() ? atual().texto : '', null);
+  $(pref + '_ed_fechar').onclick = fechar;
+  $(pref + '_ed_salvar').onclick = async () => {
+    const nome = $(pref + '_ed_nome').value.trim(), texto = $(pref + '_ed_texto').value.trim();
+    if (!nome || !texto) return aviso('Preencha o nome e o texto do modelo.', true);
+    const d = { cliente_id: CID, tipo: 'texto', publico, nome, texto };
+    const r = editando ? await sb.from('atend_catalogo').update(d).eq('id', editando).eq('cliente_id', CID).select('id') : await sb.from('atend_catalogo').insert(d).select('id');
+    if (r.error) return aviso(r.error.code === '23505' ? 'Já existe um modelo seu com esse nome.' : r.error.message, true);
+    $(pref + '_busca').value = ''; await carregarCatalogo(); sel.value = r.data[0].id; fechar(); refazer(); aviso('Modelo salvo.');
+  };
+  $(pref + '_excluir').onclick = async () => {
+    const c = atual(); if (!c || !c.cliente_id) return aviso('Escolha um modelo criado por você. Os modelos padrão não são excluídos.', true);
+    if (!confirm('Excluir o modelo "' + c.nome + '"?')) return;
+    if (falhou(await sb.from('atend_catalogo').delete().eq('id', c.id).eq('cliente_id', CID))) return;
+    sel.value = ''; await carregarCatalogo(); fechar(); refazer();
+  };
+}
+
 /* ---------- filtros e listas ---------- */
 const faltaDado = p => !p.cpf || !p.data_nascimento || !p.resp_telefone || !p.plano_saude || !p.consentimento_em || !(p.valor_sessao > 0);
 const marcados = classe => [...document.querySelectorAll('input.' + classe + ':checked')].map(i => +i.value);
@@ -144,7 +193,8 @@ async function iniciarExtras() {
   ['fp_ativo', 'fp_plano', 'fp_cidade', 'fp_falta'].forEach(i => $(i).onchange = () => listarPacientes());
   $('fm_busca').oninput = () => listarEmpresas(); $('fm_ativo').onchange = $('fm_cidade').onchange = () => listarEmpresas();
   ['fv_de', 'fv_ate', 'fv_nome', 'fv_tipo', 'fv_status'].forEach(i => $(i).onchange = listarEnvios);
-  $('e_modelo').onchange = () => prepararEnvio(); $('n_modelo').onchange = () => textoEmpresa();
+  $('e_modelo').onchange = () => { $('e_editor').hidden = true; prepararEnvio(); }; $('n_modelo').onchange = () => { $('n_editor').hidden = true; textoEmpresa(); };
+  montarEditorModelo('e', 'paciente', () => prepararEnvio()); montarEditorModelo('n', 'empresa', () => textoEmpresa());
   $('bRelPac').onclick = () => imprimirRel(relPacientes()); $('bCsvPac').onclick = () => baixarCsv('pacientes', relPacientes());
   $('bRelEmp').onclick = () => imprimirRel(relEmpresas()); $('bCsvEmp').onclick = () => baixarCsv('empresas', relEmpresas());
   $('bRelEnv').onclick = () => imprimirRel(relEnvios()); $('bCsvEnv').onclick = () => baixarCsv('envios', relEnvios());
@@ -163,6 +213,7 @@ async function iniciarExtras() {
   };
   document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.lista) { abrirAba('config'); $('k_tipo').value = b.dataset.lista; limparCatalogo(); camposCatalogo(); listarCatalogo(); $('tCat').scrollIntoView({ behavior: 'smooth' }); return; }
     const id = b.dataset.catedit || b.dataset.catcopia;
     if (id) {
       const c = CATALOGO.find(x => x.id == id); editCat = b.dataset.catedit ? c.id : null;
