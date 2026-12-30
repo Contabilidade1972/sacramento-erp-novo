@@ -66,11 +66,11 @@ td { padding:9px; border-bottom:1px solid var(--border); vertical-align:middle; 
           <div><label>Data *</label><input type="date" id="s_data" required></div>
           <div><label>Início *</label><input type="time" id="s_ini" required></div>
           <div><label>Fim *</label><input type="time" id="s_fim" required></div>
-          <div><label>Tipo de atendimento *</label><input id="s_servico" list="listaServicos" maxlength="120" required></div>
+          <div><label>Tipo de atendimento * <button type="button" class="btn mini cinza" data-lista="atendimento"><i class="fas fa-pen"></i> Editar lista</button></label><input id="s_servico" list="listaServicos" maxlength="120" required></div>
           <div><label>Valor (R$) *</label><input id="s_valor" inputmode="decimal" required></div>
           <div><label>Situação</label><select id="s_situacao"><option value="realizada">Realizada</option><option value="falta">Falta do paciente</option><option value="cancelada">Cancelada</option></select></div>
         </div>
-        <label>Descrição do serviço prestado</label>
+        <label>Descrição do serviço prestado <button type="button" class="btn mini cinza" data-lista="descricao"><i class="fas fa-pen"></i> Editar lista</button></label>
         <input id="s_desc" list="listaDescricoes" maxlength="300" style="margin-bottom:12px">
         <datalist id="listaDescricoes"></datalist>
         <datalist id="listaServicos"></datalist>
@@ -249,7 +249,7 @@ td { padding:9px; border-bottom:1px solid var(--border); vertical-align:middle; 
         <div class="acoes"><input type="file" id="c_logo" accept="image/png,image/jpeg,image/webp" style="max-width:320px"><img id="c_logo_previa" alt="" style="max-height:50px" hidden><button class="btn cinza mini" type="button" id="bTiraLogo">Remover</button></div>
         <label style="margin-top:12px">Texto padrão da nota</label>
         <textarea id="c_texto_modelo" maxlength="1800" style="min-height:150px"></textarea>
-        <div class="dica">O sistema troca sozinho o que estiver entre chaves: {paciente} {cpf_paciente} {nascimento} {responsavel} {cpf_responsavel} {plano} {carteirinha} {cid} {mes} {ano} {quantidade} {servicos} {datas} {datas_horas} {datas_duracao} {total_horas} {valor_hora} {descricoes} {valor_sessao} {valor_total} {profissional} {registro}</div>
+        <div class="dica">O sistema troca sozinho o que estiver entre chaves: {paciente} {cpf_paciente} {nascimento} {responsavel} {cpf_responsavel} {plano} {carteirinha} {cid} {mes} {ano} {quantidade} {servicos} {datas} {datas_horas} {datas_duracao} {total_horas} {valor_hora} {descricoes} {dias} {dias_horas} {lista_horas} {lista_sessoes} {valor_sessao} {valor_total} {profissional} {registro}</div>
         <button class="btn verde" type="submit"><i class="fas fa-check"></i> Salvar</button>
       </form>
     </div>
@@ -347,27 +347,42 @@ function montarTexto(p, lista, mes) {
   const min = s => { const [h1, m1] = hm(s.hora_inicio).split(':'), [h2, m2] = hm(s.hora_fim).split(':'); return (h2 * 60 + +m2) - (h1 * 60 + +m1); };
   const totalMin = lista.reduce((t, s) => t + min(s), 0);
   const serv = unicos(lista.map(s => s.servico)).map(n => n + ' (' + lista.filter(s => s.servico === n).length + ')').join(', ');
+  const junta = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : (l[0] || '');
+  const porData = unicos(lista.map(s => s.data)).map(d => { const l = lista.filter(s => s.data === d); return { d, l, min: l.reduce((t, s) => t + min(s), 0) }; });
   const v = {
     paciente: p.nome, cpf_paciente: fmtCPF(p.cpf), nascimento: dataBR(p.data_nascimento), responsavel: p.resp_nome, cpf_responsavel: fmtCPF(p.resp_cpf),
     plano: p.plano_saude, carteirinha: p.carteirinha, cid: p.hipotese_cid, mes: MESES[m - 1], ano: a, quantidade: lista.length, servicos: serv,
     datas: unicos(lista.map(s => dataBR(s.data))).join(', '),
     datas_horas: lista.map(s => dataBR(s.data) + ' das ' + hm(s.hora_inicio) + ' às ' + hm(s.hora_fim)).join('; '),
     datas_duracao: lista.map(s => dataBR(s.data) + ' (' + horas(min(s)) + ')').join(', '), total_horas: horas(totalMin), valor_hora: totalMin ? br(total / (totalMin / 60)) : '',
+    dias: junta(porData.map(x => x.d.slice(8, 10))),
+    dias_horas: junta(porData.map(x => x.d.slice(8, 10) + ' (' + horas(x.min) + ')')),
+    lista_horas: junta(porData.map(x => dataBR(x.d) + ' ' + horas(x.min))),
+    lista_sessoes: porData.map(x => dataBR(x.d) + '  ' + x.l.length + (x.l.length > 1 ? ' sessões' : ' sessão') + ' de R$ ' + unicos(x.l.map(s => br(s.valor))).join(' / ')).join('\n'),
     descricoes: unicos(lista.map(s => s.descricao).filter(Boolean)).join('; '),
     valor_sessao: unicos(lista.map(s => br(s.valor))).join(' / '), valor_total: br(total), profissional: CFG.profissional, registro: CFG.registro_conselho
   };
-  return (modeloEscolhido('e_modelo') || p.texto_nota || CFG.texto_modelo || TEXTO_PADRAO).replace(/\{(\w+)\}/g, (t, k) => k in v ? (v[k] || '') : t);
+  // sem atendimentos lançados, o que depende deles aparece em branco para conferência
+  if (!lista.length) ['quantidade', 'servicos', 'datas', 'datas_horas', 'datas_duracao', 'total_horas', 'valor_hora', 'dias', 'dias_horas', 'lista_horas', 'lista_sessoes', 'descricoes', 'valor_sessao', 'valor_total'].forEach(k => v[k] = '____');
+  return (modeloEscolhido('e_modelo') || p.texto_nota || CFG.texto_modelo || TEXTO_PADRAO).replace(/\{(\w+)\}/g, (t, k) => {
+    const c = k.toLowerCase(); if (!(c in v)) return t;
+    const x = String(v[c] || ''); return k === k.toUpperCase() ? x.toUpperCase() : x;
+  });
 }
 function contar() { const n = $('e_texto').value.length; $('contaTexto').innerHTML = n + ' de 2000 caracteres' + (n >= 2000 ? ' — <b>texto cortado no limite da nota: encurte o modelo</b>' : ''); }
 async function prepararEnvio() {
   sessoesEnvio = []; $('e_texto').value = ''; $('resumoEnvio').textContent = ''; contar();
   const p = PACIENTES.find(x => x.id == $('e_paciente').value), mes = $('e_mes').value; if (!p || !mes) return;
   const [a, m] = mes.split('-').map(Number), ultimo = mes + '-' + new Date(a, m, 0).getDate();
+  escolherModeloDoPaciente(p);
   const r = await sb.from('atend_sessoes').select('*').eq('cliente_id', CID).eq('paciente_id', p.id).eq('situacao', 'realizada').is('remessa_id', null)
     .gte('data', mes + '-01').lte('data', ultimo < hoje() ? ultimo : hoje()).order('data').order('hora_inicio');
   if (falhou(r)) return;
   sessoesEnvio = r.data || [];
-  if (!sessoesEnvio.length) { $('resumoEnvio').textContent = 'Nenhum atendimento realizado e pendente de envio neste mês.'; return; }
+  if (!sessoesEnvio.length) {
+    $('resumoEnvio').textContent = 'Nenhum atendimento realizado e pendente de envio neste mês. O texto abaixo é só para conferir o modelo.';
+    $('e_texto').value = montarTexto(p, [], mes).slice(0, 2000); contar(); return;
+  }
   $('resumoEnvio').innerHTML = '<b>' + sessoesEnvio.length + ' atendimento(s) — total R$ ' + br(sessoesEnvio.reduce((t, s) => t + Number(s.valor), 0)) + '</b> — nota para ' + esc(p.resp_nome) + ', CPF ' + esc(fmtCPF(p.resp_cpf));
   const t = montarTexto(p, sessoesEnvio, mes); $('e_texto').value = t.slice(0, 2000); contar();
   if (t.length > 2000) aviso('O texto passou de 2000 caracteres e foi cortado. Troque {datas_horas} por {datas} no modelo.', true);
@@ -392,6 +407,7 @@ function listarEmpresas() {
 function textoEmpresa() {
   const p = EMPRESAS.find(x => x.id == $('n_empresa').value), mes = $('n_mes').value;
   if (!p || !mes) { $('n_texto').value = ''; return; }
+  escolherModeloDoPaciente(p, 'n', 'empresa');
   const [a, m] = mes.split('-');
   const v = { empresa: p.nome, cnpj: fmtCNPJ(p.resp_cpf), mes: MESES[m - 1], ano: a, valor_total: br(num($('n_valor').value)), profissional: CFG.profissional, registro: CFG.registro_conselho };
   $('n_texto').value = (modeloEscolhido('n_modelo') || p.texto_nota || TEXTO_EMPRESA).replace(/\{(\w+)\}/g, (t, k) => { const c = k.toLowerCase(); if (!(c in v)) return t; const x = String(v[c] || ''); return k === k.toUpperCase() ? x.toUpperCase() : x; }).slice(0, 2000);
