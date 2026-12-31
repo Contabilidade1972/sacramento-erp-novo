@@ -36,8 +36,11 @@ Luciano Sacramento. Não é programador. Responda SEMPRE em português do Brasil
 Rubricas por projeto, fabricante, CPF/CNPJ opcional, financiador, datas de relatório, cronograma, "Lançar outro em seguida", painel "Execução do Fomento", Fluxo de Caixa de P&D (tabela `aportes_previstos_pd`). Não construir: vínculo de gasto de um projeto a outro (juridicamente não permitido).
 
 ## Regras para o navegador (Chrome)
-1. Em produção (sacramento-erp-novo.vercel.app) o navegador só olha. Nunca clicar em salvar, excluir, lançar, aprovar, enviar ou emitir, e nunca preencher formulários.
-2. Testes que precisem de cliques ou lançamentos só na prévia da Vercel do ramo de teste. Os dados de teste criados devem ser apagados no fim, avisando o Luciano.
-3. Nunca digitar senhas. Se for preciso entrar numa prévia, o Luciano digita.
-4. Nunca abrir nem citar, em tela ou mensagem, dados de uma empresa ao trabalhar com outra. Antes de mudar de empresa no seletor, avisar o Luciano.
-5. Se algo inesperado aparecer, parar e avisar o Luciano.
+1. Por padrão o navegador só olha. Nunca salvar, apagar, lançar, aprovar, importar, conciliar ou enviar nada na produção (sacramento-erp-novo.vercel.app) sem antes perguntar ao Luciano.
+2. Para pedir, mostrar ao Luciano, em português simples, exatamente o que será gravado (tela, empresa, valores, campos), e só gravar depois de um "sim" claro dele nesta conversa. Um "sim" vale apenas para aquele pedido, não para os próximos.
+3. Antes de gravar, conferir a empresa selecionada e se já não existe um lançamento igual (evitar duplicar).
+4. Depois de gravar, conferir o resultado na tela e registrar o que foi feito em `extratos-privados/` ou num arquivo de registro.
+5. Testes de mudanças de código do ERP que exijam cliques ou lançamentos: fazer só na prévia da Vercel do ramo de teste, nunca na produção. No fim, apagar os dados de teste criados e avisar o Luciano. (Lançamentos reais do dia a dia na produção seguem as regras 1 a 4: perguntar antes.)
+6. Nunca digitar senhas. Se for preciso entrar numa prévia, o Luciano digita.
+7. Nunca abrir nem citar, em tela ou mensagem, dados de uma empresa ao trabalhar com outra. Antes de mudar de empresa no seletor, avisar o Luciano.
+8. Se algo inesperado aparecer, parar e avisar o Luciano.
